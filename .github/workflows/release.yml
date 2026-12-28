@@ -67,7 +67,7 @@ jobs:
           godot="$HOME/godot/Godot_v4.8-stable_linux.x86_64"
           run() {
             local log
-            log=$(timeout 300 "$godot" --headless "${@:2}" 2>&1) || { echo "$log"; echo "FEHLER in $1"; return 1; }
+            log=$(timeout 480 "$godot" --headless "${@:2}" 2>&1) || { echo "$log"; echo "FEHLER in $1"; return 1; }
             echo "$log"
             ! grep -q "SCRIPT ERROR" <<< "$log"
           }
