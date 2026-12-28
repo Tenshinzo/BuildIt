@@ -34,6 +34,8 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 			m.box(Vector3(), s, Basis(), 0.005)
 		&"gable":
 			m.prism(PackedVector2Array([Vector2(0, 0), Vector2(s.x, 0), Vector2(0, s.y)]), s.z)
+		&"birdfront", &"birdback":
+			_bird_wall(m, s, 0.085 if p.shape == &"birdfront" else 0.0)
 		&"slates":
 			_slates(m, s, p.variant)
 		&"cap":
@@ -65,6 +67,48 @@ static func _frame(m: MeshKit, s: Vector3) -> void:
 	m.box(Vector3(), Vector3(0.05, s.y - w * 2.0, 0.09))
 	for x: float in [-1.0, 1.0]:
 		m.box(Vector3(x * 0.40, 0.18, 0), Vector3(0.74, 0.035, 0.06))
+
+
+## Giebelwand des Vogelhauses, mit rundem Loch oder ohne
+static func _bird_wall(m: MeshKit, s: Vector3, hole: float) -> void:
+	var h := s * 0.5
+	var eave := h.y - h.x * tan(Plan.PITCH)
+	var edge := PackedVector2Array([Vector2(-h.x, -h.y), Vector2(h.x, -h.y), Vector2(h.x, eave), Vector2(0, h.y), Vector2(-h.x, eave)])
+	var c := Vector2(0, -0.01)
+	var angles: Array[float] = []
+	for i in 40:
+		angles.append(TAU * i / 40.0)
+	for q in edge:       # Ecken genau treffen
+		angles.append(fposmod((q - c).angle(), TAU))
+	angles.sort()
+	var rim := PackedVector2Array()
+	for a in angles:
+		var d := Vector2.from_angle(a)
+		for i in 5:
+			var hit: Variant = Geometry2D.segment_intersects_segment(c, c + d * 3.0, edge[i], edge[(i + 1) % 5])
+			if hit != null:
+				rim.append(hit)
+				break
+		if rim.size() < angles.find(a) + 1:
+			rim.append(c + d * h.x)
+	var z := h.z
+	for i in angles.size():
+		var j := (i + 1) % angles.size()
+		var a := rim[i]
+		var b := rim[j]
+		if a.distance_to(b) < 0.0005:
+			continue
+		var p := c + Vector2.from_angle(angles[i]) * hole
+		var q := c + Vector2.from_angle(angles[j]) * hole
+		for f: float in [-1.0, 1.0]:
+			m.quad(Vector3(p.x, p.y, z * f), Vector3(a.x, a.y, z * f), Vector3(b.x, b.y, z * f), Vector3(q.x, q.y, z * f), Vector3(0, 0, f), p, a, b, q)
+		var n := (b - a).orthogonal().normalized()
+		if n.dot(a - c) < 0.0:
+			n = -n
+		m.quad(Vector3(a.x, a.y, -z), Vector3(b.x, b.y, -z), Vector3(b.x, b.y, z), Vector3(a.x, a.y, z), Vector3(n.x, n.y, 0), a, b, b + Vector2(0, 0.05), a + Vector2(0, 0.05))
+		if hole > 0.0:
+			var o := -Vector2.from_angle((angles[i] + angles[j]) * 0.5 if j > 0 else (angles[i] + TAU) * 0.5)
+			m.quad(Vector3(p.x, p.y, -z), Vector3(q.x, q.y, -z), Vector3(q.x, q.y, z), Vector3(p.x, p.y, z), Vector3(o.x, o.y, 0), p, q, q + Vector2(0, 0.05), p + Vector2(0, 0.05))
 
 
 ## Drei überlappende Reihen Schiefer, jeder Schindel ein eigenes Feld der Textur

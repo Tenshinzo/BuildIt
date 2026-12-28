@@ -74,8 +74,15 @@ jobs:
           pids=()
           run Regeln --path . -s tests/site.gd & pids+=($!)
           run Update --path . -s tests/update.gd & pids+=($!)
-          for t in reach play sound hold; do
-            run "$t" --main-pack build/windows/BuildIt.exe -- "run=$t" & pids+=($!)
+          for t in reach play sound "bird kind=birdhouse" "first user=neu fresh"; do
+            run "$t" --main-pack build/windows/BuildIt.exe -- run=$t & pids+=($!)
+          done
+          run hold --fixed-fps 97 --main-pack build/windows/BuildIt.exe -- run=hold & pids+=($!)
+          for p in "${pids[@]}"; do wait "$p"; done
+          pids=()
+          # Mehrspieler: drei Spiele gleichzeitig, wegen der Linux-Fassung von WebRTC aus dem Projektordner
+          for u in host mia tom; do
+            run "net $u" --path . -- run=net user=$u & pids+=($!)
           done
           for p in "${pids[@]}"; do wait "$p"; done
       - uses: actions/upload-artifact@v4

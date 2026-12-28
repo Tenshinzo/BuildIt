@@ -1,0 +1,183 @@
+class_name Mate
+extends Node3D
+## Ein Mitspieler. Es kommen 20 Zustände je Sekunde an. Gezeigt wird er eine Zehntelsekunde später,
+## dann liegt fast immer schon der nächste Zustand vor und die Bewegung ist glatt.
+
+const BYTES := 30
+const DELAY := 0.11
+const FORGET := 4.0             ## Sekunden ohne Nachricht, bis die Figur verschwindet
+
+var pid := 0
+var title := ""
+var color := 0
+var sounds: Sounds
+var raw := PackedByteArray()    ## letzter Zustand, reicht der Host an die anderen weiter
+var robot: Robot
+var voice := VoiceOut.new()
+
+var _log: Array[Dictionary] = []
+var _offset := INF              ## Unterschied der Uhren, das schnellste Paket zählt
+var _heard := -100.0
+var _strikes := -1
+var _walked := 0.0
+var _stroke := 0.0
+var _label := Label3D.new()
+var _lamp := SpotLight3D.new()
+var _body := AnimatableBody3D.new()
+var _ear := {}
+
+
+static func _now() -> float:
+	return Time.get_ticks_msec() * 0.001
+
+
+func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	robot = Robot.new(Robot.COLORS[color])
+	add_child(robot)
+	_label.text = title
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.shaded = false
+	_label.pixel_size = 0.0030
+	_label.font_size = 56
+	_label.outline_size = 16
+	_label.modulate = Robot.COLORS[color].lerp(Color.WHITE, 0.45)
+	_label.outline_modulate = Color(0.03, 0.03, 0.05, 0.8)
+	_label.position.y = 2.06
+	_label.visibility_range_end = 60.0
+	add_child(_label)
+	_lamp.light_color = Color(1.0, 0.87, 0.68)
+	_lamp.light_energy = 7.0
+	_lamp.spot_angle = 27.0
+	_lamp.spot_range = 18.0
+	_lamp.position = Vector3(0, 1.72, -0.24)
+	_lamp.visible = false
+	add_child(_lamp)
+	voice.bus = Sounds.VOICES
+	voice.position.y = 1.6
+	add_child(voice)
+	# Nur zum Anvisieren. Mitspieler laufen durcheinander hindurch, damit keiner den anderen einsperrt.
+	var c := CollisionShape3D.new()
+	var s := CapsuleShape3D.new()
+	s.radius = 0.32
+	s.height = 1.8
+	c.shape = s
+	c.position.y = 0.9
+	_body.add_child(c)
+	_body.collision_layer = Yard.USE_LAYER
+	_body.collision_mask = 0
+	_body.sync_to_physics = false      # die Figur bewegt ihn in jedem Bild selbst
+	_body.set_meta("mate", pid)
+	add_child(_body)
+	visible = false
+
+
+func silent() -> float:
+	return _now() - _heard
+
+
+# --- Übertragung ---
+
+static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(BYTES)
+	b[0] = tint
+	b.encode_u32(1, Time.get_ticks_msec())
+	for i in 3:
+		b.encode_float(5 + i * 4, p.global_position[i])
+		b.encode_half(21 + i * 2, p.velocity[i])
+	b.encode_half(17, wrapf(p.yaw, -PI, PI))
+	b.encode_half(19, p.pitch)
+	b[27] = int(p.is_on_floor()) | int(p.stun > 0.0) << 1 | int(p.lamp.visible) << 2
+	b[28] = w.tool | w.tier() << 2 | (w.action() + 1) << 4
+	b[29] = w.strikes & 255
+	return b
+
+
+func receive(b: PackedByteArray) -> void:
+	if b.size() != BYTES:
+		return
+	var at := Vector3(b.decode_float(5), b.decode_float(9), b.decode_float(13))
+	var v := Vector3(b.decode_half(21), b.decode_half(23), b.decode_half(25))
+	var yaw := b.decode_half(17)
+	var pitch := b.decode_half(19)
+	# Unsinnige Werte einer kaputten Gegenstelle gar nicht erst anfassen
+	if not (at.is_finite() and v.is_finite() and is_finite(yaw) and is_finite(pitch)) or at.length() > 500.0 or (b[28] & 3) > 2:
+		return
+	var t := b.decode_u32(1) * 0.001
+	if not _log.is_empty() and t <= _log[-1].t and _log[-1].t - t < 5.0:
+		return
+	raw = b
+	_heard = _now()
+	_offset = minf(_offset + 0.0005, _heard - t)
+	if absf(_heard - t - _offset) > 3.0 or not _log.is_empty() and t < _log[-1].t:
+		_offset = _heard - t
+		_log.clear()
+	_log.append({"t": t, "at": at, "v": v, "yaw": yaw, "pitch": pitch, "flags": b[27], "tool": b[28], "strikes": b[29]})
+	if _log.size() > 20:
+		_log.pop_front()
+
+
+# --- Anzeige ---
+
+func _process(delta: float) -> void:
+	visible = not _log.is_empty() and silent() < FORGET
+	_body.collision_layer = Yard.USE_LAYER if visible else 0
+	if not visible:
+		return
+	var t := _now() - _offset - DELAY
+	while _log.size() > 2 and _log[1].t <= t:
+		_log.pop_front()
+	var a: Dictionary = _log[0]
+	var b: Dictionary = _log[1] if _log.size() > 1 else a
+	var before := global_position
+	var k := clampf((t - a.t) / maxf(b.t - a.t, 0.001), 0.0, 1.0) if b != a else 1.0
+	if (a.at as Vector3).distance_to(b.at) > 4.0:     # zurückgesetzt, nicht gelaufen
+		k = 1.0
+	var at: Vector3 = (a.at as Vector3).lerp(b.at, k)
+	if t > b.t:                  # Paket verloren: kurz weiterlaufen lassen
+		at += b.v * minf(t - b.t, 0.12)
+	global_position = at
+	var yaw := lerp_angle(a.yaw, b.yaw, k)
+	var s: Dictionary = b if k > 0.5 else a
+	robot.rotation.y = yaw
+	robot.pitch = lerpf(a.pitch, b.pitch, k)
+	robot.velocity = Basis(Vector3.UP, -yaw) * (a.v as Vector3).lerp(b.v, k)
+	robot.grounded = s.flags & 1
+	robot.stunned = s.flags & 2
+	robot.tool = s.tool & 3
+	robot.tier = s.tool >> 2 & 3
+	robot.action = (s.tool >> 4) - 1
+	robot.swing += delta
+	_lamp.visible = s.flags & 4
+	_lamp.rotation = Vector3(robot.pitch, yaw, 0)
+	if s.strikes != _strikes:
+		if _strikes >= 0:
+			robot.swing = 0.0
+			_play("hammer_stone")
+		_strikes = s.strikes
+	robot.talking = voice.talking > 0.0
+	robot.animate(delta)
+	var ear := get_viewport().get_camera_3d()
+	voice.set_loudness(Net.loudness(voice.global_position.distance_to(ear.global_position)) if ear else 0.0)
+	_label.position.y = lerpf(_label.position.y, 1.35 if robot.stunned else 2.06, 1.0 - exp(-delta * 8.0))
+	if robot.grounded and not robot.stunned:
+		_walked += Vector2(at.x - before.x, at.z - before.z).length()
+		if _walked > 1.9:
+			_walked = 0.0
+			_play("step_wood" if at.y > 0.2 else "step_grass")
+	if robot.action == Plan.SAW:
+		var half := floori(_stroke / PI)
+		_stroke += delta * 9.5
+		if floori(_stroke / PI) != half:
+			_play("saw_push" if half % 2 == 0 else "saw_pull")
+
+
+func _play(what: String) -> void:
+	if sounds == null:
+		return
+	if not _ear.has(what):
+		_ear[what] = sounds.in_space(what)
+		_ear[what].position.y = 1.0
+		add_child(_ear[what])
+	_ear[what].play()

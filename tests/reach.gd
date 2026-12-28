@@ -1,7 +1,7 @@
 extends Node
 ## Ist jedes Bauteil zu Fuß erreichbar? Baut das Haus der Reihe nach und sucht für jeden Arbeitsgang
 ## einen Standplatz, von dem aus das Fadenkreuz die Stelle trifft.
-## godot --headless --path . -- run=reach
+## godot --headless --path . -- run=reach        mit kind=birdhouse für die Tutorial-Welt
 
 var game: Node
 var shape := CapsuleShape3D.new()
@@ -60,7 +60,7 @@ func _spots() -> Array[Vector3]:
 	for ix in range(-13, 14):
 		for iz in range(-15, 16):
 			for top: float in [2.6, 1.4]:
-				var a := Vector3(ix * 0.4, top, iz * 0.4)
+				var a: Vector3 = game.plan.center + Vector3(ix * 0.4, top, iz * 0.4)
 				var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + Vector3.DOWN * 3.0, 1))
 				if not h or h.normal.y < 0.9:
 					continue

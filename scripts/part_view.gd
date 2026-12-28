@@ -40,7 +40,7 @@ func setup(p: Plan.Part, s: Site) -> void:
 		_holo.set_instance_shader_parameter("half_size", p.size * 0.5)
 	add_child(_holo)
 
-	if p.shape == &"gable":
+	if p.shape in [&"gable", &"birdfront", &"birdback"]:
 		_shape.shape = mesh.create_convex_shape()
 	else:
 		var b := BoxShape3D.new()
@@ -196,7 +196,7 @@ func cut_axis() -> Vector3:
 func cut_spot(eye: Vector3) -> Dictionary:
 	var t := site.step_progress(part.id, 0)
 	if part.cut.mode == &"long":
-		var n := Vector3.BACK if part.shape in [&"door", &"frame"] else Vector3.UP
+		var n := Vector3.BACK if part.shape in [&"door", &"frame", &"birdfront", &"birdback"] else Vector3.UP
 		if n == Vector3.BACK and to_local(eye).z < 0.0:
 			n = Vector3.FORWARD
 		var at: Vector3 = part.cut.a.lerp(part.cut.b, t)

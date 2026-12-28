@@ -32,6 +32,7 @@ const LIST := {
 const FLAT: Array[String] = ["deny", "perfect", "done", "stage", "buy"]
 const MATERIALS: Array[String] = ["take_stone", "take_wood", "take_screws"]
 const SILENT := -80.0
+const VOICES := &"Voices"         ## Stimmen der Mitspieler
 
 var _one := {}
 var _screw: AudioStreamPlayer
@@ -77,6 +78,18 @@ func play(key: String, pitch := 1.0) -> void:
 	p.play()
 
 
+## Dasselbe Geräusch an einem Ort im Raum, für Mitspieler
+func in_space(key: String) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = (_one[key] as AudioStreamPlayer).stream
+	p.volume_db = LIST[key][1]
+	p.max_polyphony = 2
+	p.unit_size = 5.0
+	p.max_distance = 45.0
+	p.bus = &"Work"
+	return p
+
+
 func hammer(material: StringName, perfect: bool) -> void:
 	var key := "hammer_stone"
 	if material == &"plaster":
@@ -114,6 +127,11 @@ static func set_volume(value: float) -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(value * value, 0.0001)))
 
 
+## value 0 bis 1, bei 0.5 unverändert
+static func set_voices(value: float) -> void:
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(VOICES), linear_to_db(maxf(value * value * 4.0, 0.0001)))
+
+
 static func _db(gain: float) -> float:
 	return maxf(linear_to_db(maxf(gain, 0.0001)), SILENT)
 
@@ -141,6 +159,9 @@ func _buses() -> void:
 	_reverb.hipass = 0.15
 	_reverb.dry = 1.0
 	_reverb.wet = 0.0
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(AudioServer.bus_count - 1, VOICES)
+	AudioServer.set_bus_send(AudioServer.bus_count - 1, &"Master")
 	for q in [[&"Work", _reverb], [&"Outside", _muffle]]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
