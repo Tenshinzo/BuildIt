@@ -294,12 +294,12 @@ func hanging() -> bool:
 	return not _rope.is_empty()
 
 
-const ROPE := 2.15             ## Höhe des Seils über den Fußpunkten
+const ROPE := Robot.HANG_ROPE  ## Höhe des Seils über den Fußpunkten
 
 
 ## So tief hängt das Seil in der Mitte durch
 static func sag(far: float) -> float:
-	return 0.15 * clampf(far / 30.0, 0.0, 1.0)
+	return 0.10 * clampf(far / 30.0, 0.0, 1.0)
 
 
 func ride(ends: Array[Vector3], from: int) -> void:

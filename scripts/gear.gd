@@ -63,24 +63,7 @@ static func _mesh(key: String, make: Callable) -> Mesh:
 
 static func _crate() -> Node3D:
 	var n := Node3D.new()
-	_show(n, _mesh("crate_frame", func(k: MeshKit) -> void:
-		for x: float in [-1.0, 1.0]:
-			for z: float in [-1.0, 1.0]:
-				k.box(Vector3(x * 0.355, 0.23, z * 0.215), Vector3(0.045, 0.46, 0.045), Basis(), 0.006)
-			k.box(Vector3(x * 0.355, 0.44, 0), Vector3(0.040, 0.040, 0.40), Basis(), 0.006)
-			k.box(Vector3(x * 0.355, 0.05, 0), Vector3(0.040, 0.040, 0.40), Basis(), 0.006)
-		for z: float in [-1.0, 1.0]:
-			k.box(Vector3(0, 0.44, z * 0.215), Vector3(0.68, 0.040, 0.040), Basis(), 0.006)
-			k.box(Vector3(0, 0.05, z * 0.215), Vector3(0.68, 0.040, 0.040), Basis(), 0.006)), Mats.graphite())
-	_show(n, _mesh("crate_wood", func(k: MeshKit) -> void:
-		k.box(Vector3(0, 0.06, 0), Vector3(0.68, 0.02, 0.40), Basis(), 0.003)
-		for h in 3:
-			for s: float in [-1.0, 1.0]:
-				k.box(Vector3(0, 0.125 + h * 0.105, s * 0.212), Vector3(0.665, 0.085, 0.018), Basis(), 0.004, Vector2(h * 0.3, s))
-				k.box(Vector3(s * 0.352, 0.125 + h * 0.105, 0), Vector3(0.018, 0.085, 0.385), Basis(), 0.004, Vector2(h * 0.5, s))), Mats.build(&"oak"))
-	_show(n, _mesh("crate_grip", func(k: MeshKit) -> void:
-		for s: float in [-1.0, 1.0]:
-			k.box(Vector3(s * 0.385, 0.34, 0), Vector3(0.022, 0.030, 0.16), Basis(), 0.006)), Mats.safety())
+	Blend.put(Blend.SITE, "Materialkiste", n)
 	return n
 
 
@@ -96,59 +79,25 @@ static func _barrow() -> Node3D:
 ## Leuchtet nach -z
 static func _lamp() -> Node3D:
 	var n := Node3D.new()
-	_show(n, _mesh("lamp_legs", func(k: MeshKit) -> void:
-		for i in 3:
-			var a := TAU * i / 3.0 + PI * 0.5
-			k.tube(MeshKit.seg(Vector3(0, 0.75, 0), Vector3(cos(a) * 0.36, 0.012, sin(a) * 0.36)), 0.014, 8)
-		k.tube(MeshKit.seg(Vector3(0, 0.60, 0), Vector3(0, 1.62, 0)), 0.016, 10)
-		k.box(Vector3(0, 1.62, 0), Vector3(0.50, 0.030, 0.030), Basis(), 0.005)), Mats.graphite())
-	_show(n, _mesh("lamp_heads", func(k: MeshKit) -> void:
-		for s: float in [-1.0, 1.0]:
-			k.box(Vector3(s * 0.15, 1.74, -0.02), Vector3(0.25, 0.18, 0.055), Basis(Vector3.RIGHT, -0.12), 0.012)), Mats.safety())
-	_show(n, _mesh("lamp_glass", func(k: MeshKit) -> void:
-		for s: float in [-1.0, 1.0]:
-			k.box(Vector3(s * 0.15, 1.737, -0.051), Vector3(0.21, 0.14, 0.008), Basis(Vector3.RIGHT, -0.12), 0.002)), null).name = "Glass"
+	Blend.put(Blend.SITE, "Baustrahler", n)
+	Blend.put(Blend.SITE, "Baustrahler_Glas", n).name = "Glass"
 	return n
 
 
 static func _mast() -> Node3D:
 	var n := Node3D.new()
-	_show(n, _mesh("mast_frame", func(k: MeshKit) -> void:
-		for s: float in [-1.0, 1.0]:
-			k.tube(MeshKit.seg(Vector3(s * 0.75, 0.03, -0.45), Vector3(s * 0.75, 0.03, 0.45)), 0.03, 10)
-			k.tube(MeshKit.seg(Vector3(s * 0.75, 0.03, 0), Vector3(0, 1.1, 0)), 0.022, 10)
-		k.tube(MeshKit.seg(Vector3(-0.75, 0.03, 0), Vector3(0.75, 0.03, 0)), 0.03, 10)
-		k.tube(MeshKit.seg(Vector3(0, 0.03, 0), Vector3(0, 3.2, 0)), 0.055, 14)
-		k.tube(MeshKit.seg(Vector3(0, 3.0, 0), Vector3(0, 6.0, 0)), 0.038, 14)
-		k.box(Vector3(0, 6.0, 0), Vector3(1.30, 0.06, 0.06), Basis(), 0.01)), Mats.graphite())
-	_show(n, _mesh("mast_heads", func(k: MeshKit) -> void:
-		k.box(Vector3(0, 0.38, 0.0), Vector3(0.62, 0.46, 0.42), Basis(), 0.03)
-		for i in 4:
-			k.box(Vector3(-0.48 + i * 0.32, 5.86, -0.06), Vector3(0.28, 0.24, 0.09), Basis(Vector3.RIGHT, -0.55), 0.015)), Mats.safety())
-	_show(n, _mesh("mast_glass", func(k: MeshKit) -> void:
-		for i in 4:
-			k.box(Vector3(-0.48 + i * 0.32, 5.834, -0.103), Vector3(0.24, 0.20, 0.008), Basis(Vector3.RIGHT, -0.55), 0.002)), null).name = "Glass"
+	Blend.put(Blend.SITE, "Flutlichtmast", n)
+	Blend.put(Blend.SITE, "Flutlichtmast_Glas", n).name = "Glass"
 	return n
 
 
 static func _drone() -> Node3D:
 	var n := Node3D.new()
-	_show(n, _mesh("drone_body", func(k: MeshKit) -> void:
-		k.box(Vector3(), Vector3(0.24, 0.09, 0.30), Basis(), 0.03)
-		for x: float in [-1.0, 1.0]:
-			for z: float in [-1.0, 1.0]:
-				k.tube(MeshKit.seg(Vector3(x * 0.08, 0.01, z * 0.10), Vector3(x * 0.27, 0.05, z * 0.27)), 0.014, 8)
-				k.lathe(Vector3(x * 0.27, 0.03, z * 0.27), [Vector2(0.0, 0.0), Vector2(0.026, 0.0), Vector2(0.026, 0.05), Vector2(0.0, 0.055)], 16)), Mats.graphite())
-	_show(n, _mesh("drone_cover", func(k: MeshKit) -> void:
-		k.box(Vector3(0, 0.055, 0), Vector3(0.17, 0.035, 0.22), Basis(), 0.012)), Mats.safety())
-	for x: float in [-1.0, 1.0]:
-		for z: float in [-1.0, 1.0]:
-			var r := _show(n, _mesh("drone_rotor", func(k: MeshKit) -> void:
-				k.box(Vector3(), Vector3(0.30, 0.004, 0.022), Basis(), 0.001)), Mats.rubber(), Transform3D(Basis(), Vector3(x * 0.27, 0.092, z * 0.27)))
-			r.add_to_group("rotor")
-	var load := _show(n, _mesh("drone_load", func(k: MeshKit) -> void:
-		k.box(Vector3(0, -0.23, 0), Vector3(0.26, 0.20, 0.26), Basis(), 0.012)), Mats.build(&"oak"))
-	load.name = "Load"
+	Blend.put(Blend.SITE, "Drohne", n)
+	for x: float in [-0.27, 0.27]:
+		for z: float in [-0.27, 0.27]:
+			Blend.put(Blend.SITE, "Drohnenrotor", n, Transform3D(Basis(), Vector3(x, 0.092, z))).add_to_group("rotor")
+	Blend.put(Blend.SITE, "Drohnenladung", n).name = "Load"
 	return n
 
 
@@ -248,10 +197,10 @@ func _build(id: int, q: Dictionary) -> Dictionary:
 			v.body = _body(node, Vector3(0, 0.42, -0.62), Vector3(0.72, 0.70, 1.40), Yard.USE_LAYER, "thing", id)
 			v.fill = _heaps(node, Vector3(0.46, 0.26, 0.56), 0.40, -0.74)
 		Field.LAMP:
-			v.light = _spot(node, Vector3(0, 1.74, -0.10), -0.10, 5.0, 58.0, 15.0)
+			v.light = _spot(node, Vector3(0, 1.74, -0.10), -0.10, 14.0, 58.0, 18.0)
 		Field.MAST:
 			_body(node, Vector3(0, 0.30, 0), Vector3(0.70, 0.62, 0.50), 1)
-			v.light = _spot(node, Vector3(0, 5.8, -0.20), -0.42, 14.0, 52.0, 32.0)
+			v.light = _spot(node, Vector3(0, 5.8, -0.20), -0.50, 60.0, 58.0, 36.0)
 	if v.has("light"):
 		_switch(v)
 	return v
@@ -269,10 +218,10 @@ func _heaps(to: Node3D, size: Vector3, floor_at: float, z := 0.0) -> Array:
 		for i in 9:
 			var turn := Basis(Vector3.UP, rng.randf_range(-0.25, 0.25))
 			var at := Vector3(rng.randf_range(-0.02, 0.02), size.y * (i / 3 + 0.4) / 3.0, (i % 3 - 1) * size.z / 3.1)
-			var s := 1.0
+			var s := 1.4
 			if m == 2:
 				turn = Basis(Vector3.RIGHT, PI * 0.5 + rng.randf_range(-0.3, 0.3)) * turn
-				s = 1.6
+				s = 2.2
 			elif m == 1:
 				at.z = rng.randf_range(-0.01, 0.01)
 				at.x += (i % 3 - 1) * 0.065
@@ -284,7 +233,7 @@ func _heaps(to: Node3D, size: Vector3, floor_at: float, z := 0.0) -> Array:
 func _fill(v: Dictionary, bag: Array, room: int) -> void:
 	for m in 3:
 		var n: Node3D = v.fill[m]
-		var show := ceili(9.0 * bag[m] / (room * 0.5))
+		var show := ceili(9.0 * bag[m] / (room * 0.3))
 		for i in n.get_child_count():
 			n.get_child(i).visible = i < show
 
@@ -321,16 +270,8 @@ func _refresh_zip() -> void:
 	_show(_zip, rope.mesh(), Mats.graphite())
 
 
-func _post(to: Node3D, at: Vector3) -> Node3D:
-	var n := Node3D.new()
-	n.position = at
-	to.add_child(n)
-	_show(n, _mesh("post", func(k: MeshKit) -> void:
-		k.lathe(Vector3(), [Vector2(0.0, 0.0), Vector2(0.20, 0.0), Vector2(0.20, 0.025), Vector2(0.05, 0.05), Vector2(0.032, 0.06), Vector2(0.032, 2.27), Vector2(0.0, 2.27)], 24)), Mats.graphite())
-	_show(n, _mesh("post_cap", func(k: MeshKit) -> void:
-		k.lathe(Vector3(0, 2.12, 0), [Vector2(0.033, 0.0), Vector2(0.060, 0.02), Vector2(0.060, 0.14), Vector2(0.0, 0.18)], 24)
-		k.lathe(Vector3(0, 0.9, 0), [Vector2(0.033, 0.0), Vector2(0.038, 0.01), Vector2(0.038, 0.24), Vector2(0.033, 0.25)], 24)), Mats.safety())
-	return n
+func _post(to: Node3D, at: Vector3) -> void:
+	Blend.put(Blend.SITE, "Seilpfosten", to, Transform3D(Basis(), at))
 
 
 func _build_lifts() -> void:
@@ -341,14 +282,7 @@ func _build_lifts() -> void:
 		var frame := Node3D.new()
 		frame.position = at
 		add_child(frame)
-		_show(frame, _mesh("lift_frame", func(k: MeshKit) -> void:
-			for x: float in [-1.0, 1.0]:
-				k.box(Vector3(x * 0.60, 1.55, -0.42), Vector3(0.07, 3.10, 0.10), Basis(), 0.01)
-			k.box(Vector3(0, 3.06, -0.42), Vector3(1.27, 0.08, 0.10), Basis(), 0.01)
-			k.box(Vector3(0, 0.02, 0), Vector3(1.20, 0.04, 1.14), Basis(), 0.01)), Mats.graphite())
-		_show(frame, _mesh("lift_panel", func(k: MeshKit) -> void:
-			for h: float in [1.15, 2.75]:
-				k.box(Vector3(0.60, h, -0.35), Vector3(0.13, 0.22, 0.07), Basis(), 0.015)), Mats.safety())
+		Blend.put(Blend.SITE, "Aufzug_Rahmen", frame)
 		_body(frame, Vector3(0, 1.6, -0.46), Vector3(1.30, 3.2, 0.12), Yard.USE_LAYER | 1, "lift", i)
 		var deck := AnimatableBody3D.new()
 		var c := CollisionShape3D.new()
@@ -356,11 +290,7 @@ func _build_lifts() -> void:
 		b.size = Vector3(1.10, 0.08, 0.98)
 		c.shape = b
 		deck.add_child(c)
-		_show(deck, _mesh("lift_deck", func(k: MeshKit) -> void:
-			k.box(Vector3(), Vector3(1.10, 0.06, 0.98), Basis(), 0.008)), Mats.bright())
-		_show(deck, _mesh("lift_edge", func(k: MeshKit) -> void:
-			for x: float in [-1.0, 1.0]:
-				k.box(Vector3(x * 0.535, 0.045, 0), Vector3(0.035, 0.035, 0.98), Basis(), 0.006)), Mats.safety())
+		Blend.put(Blend.SITE, "Aufzug_Plattform", deck)
 		deck.collision_layer = 1
 		deck.collision_mask = 0
 		deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
@@ -380,10 +310,7 @@ func _physics_process(delta: float) -> void:
 func _build_mark() -> Node3D:
 	var n := Node3D.new()
 	add_child(n)
-	var glow := Mats.glowing(Mats.TONES[1], 1.8)
-	_show(n, _mesh("mark", func(k: MeshKit) -> void:
-		k.ring(Vector3(0, 0.02, 0), 0.42, 0.018, 40)
-		k.lathe(Vector3(0, 1.0, 0), [Vector2(0.0, -0.22), Vector2(0.11, 0.0), Vector2(0.0, 0.14)], 4)), glow).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Blend.put(Blend.SITE, "Auftragsmarke", n)
 	return n
 
 
@@ -391,12 +318,7 @@ func _build_box() -> void:
 	_box = Node3D.new()
 	_box.position = World.DEPOT + Vector3(-1.9, 0, -3.4)
 	add_child(_box)
-	_show(_box, _mesh("donation", func(k: MeshKit) -> void:
-		k.box(Vector3(0, 0.45, 0), Vector3(0.10, 0.90, 0.10), Basis(), 0.01)
-		k.box(Vector3(0, 0.02, 0), Vector3(0.40, 0.04, 0.40), Basis(), 0.01)
-		k.box(Vector3(0, 1.06, 0), Vector3(0.40, 0.34, 0.28), Basis(), 0.02)), Mats.graphite())
-	_show(_box, _mesh("donation_lid", func(k: MeshKit) -> void:
-		k.box(Vector3(0, 1.245, 0), Vector3(0.44, 0.04, 0.32), Basis(), 0.012)), Mats.safety())
+	Blend.put(Blend.SITE, "Spendenbox", _box)
 	for side in 2:
 		var l := Label3D.new()
 		l.text = "Donations"
@@ -405,7 +327,7 @@ func _build_box() -> void:
 		l.pixel_size = 0.0011
 		l.outline_size = 0
 		l.modulate = Color(1.0, 0.86, 0.45)
-		l.transform = Transform3D(Basis(Vector3.UP, PI * side), Vector3(0, 1.07, 0.142 * (1.0 - side * 2.0)))
+		l.transform = Transform3D(Basis(Vector3.UP, PI * side), Vector3(0, 1.07, 0.1435 * (1.0 - side * 2.0)))
 		_box.add_child(l)
 	_body(_box, Vector3(0, 0.65, 0), Vector3(0.42, 1.3, 0.32), 1)
 
