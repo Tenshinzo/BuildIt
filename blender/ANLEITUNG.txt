@@ -1,0 +1,81 @@
+3D-MODELLE IN BLENDER BEARBEITEN
+================================
+
+Kurz gesagt
+-----------
+1. Datei in Blender öffnen, ändern, mit Strg+S am selben Ort speichern. Exportieren musst du nichts.
+2. Entweder Claude sagen:
+      "Ich hab Powerdrill.blend überarbeitet, exportier das Modell und bau es ein."
+   oder selbst Einbauen.bat in diesem Ordner doppelklicken (baut alle Modelle ein).
+3. Spiel neu starten.
+
+Die .blend-Datei ist das Original. Das Spiel lädt nur, was daraus exportiert wurde (Ordner models).
+Kein Skript schreibt in deine .blend-Dateien, deine Änderungen werden also nicht überschrieben.
+Bitte nichts im Ordner models von Hand ändern, das wird bei jedem Einbauen neu erzeugt.
+
+
+Welche Datei ist was?
+---------------------
+Werkzeuge\Hammer.blend            Hammer, Start
+Werkzeuge\Mallet.blend            Hammer, Stufe 2
+Werkzeuge\Electric_hammer.blend   Hammer, Stufe 3
+Werkzeuge\Jackhammer.blend        Hammer, Stufe 4
+Werkzeuge\Saw.blend               Säge, Start
+Werkzeuge\Japanese_saw.blend      Säge, Stufe 2
+Werkzeuge\Jigsaw.blend            Säge, Stufe 3 (Stichsäge)
+Werkzeuge\Circular_saw.blend      Säge, Stufe 4 (Kreissäge)
+Werkzeuge\Screwdriver.blend       Schraubenzieher, Start
+Werkzeuge\Ratchet.blend           Schraubenzieher, Stufe 2
+Werkzeuge\Powerdrill.blend        Schraubenzieher, Stufe 3 (im Spiel "Cordless driver")
+Werkzeuge\Impact_driver.blend     Schraubenzieher, Stufe 4 (Schlagschrauber)
+Den Dateinamen bitte lassen, daran erkennt das Spiel das Modell.
+
+
+Darauf achten
+-------------
+Größe:      Echte Maße, angezeigt in Millimetern. Ein Akkuschrauber ist etwa 270 mm lang.
+
+Lage:       Das Werkzeug nicht als Ganzes verschieben oder drehen. Der Nullpunkt der Szene ist
+            die Stelle, an der es das Bauteil berührt:
+              Schrauber   Spitze des Bits im Nullpunkt, Gerät zeigt nach oben (+Z)
+              Sägen       Schnittpunkt im Nullpunkt, Bodenplatte bei Z = 0, gesägt wird nach +X
+              Hämmer      Schlagfläche bei X = -104 mm, Gerät liegt nach +X
+
+"Griff":    Der kleine Pfeil (Leerobjekt) sagt, wo die Hand zufasst. Er sitzt in der Mitte des
+            Griffs, der Pfeil läuft am Griff entlang. Verschiebst du den Griff, verschieb ihn mit.
+            Nicht löschen und nicht umbenennen.
+
+"Dreht":    Alles, was an diesem Leerobjekt hängt, bewegt sich im Spiel (Bit, Bohrfutter,
+            Sägeblatt). Es liegt auf der Drehachse. Ein neues Teil soll sich mitdrehen?
+            Teil anklicken, dann mit Umschalt "Dreht" anklicken, Strg+P, "Object (Keep Transform)".
+
+Modifier:   Dürfen bleiben und werden beim Export angewendet. "Rundung" macht die Kanten rund,
+            "Glatt" die Form weich. Mehr Stufen bei "Glatt" heißt mehr Dreiecke. Bis etwa
+            60 000 Dreiecke je Werkzeug ist alles gut.
+
+Teile:      Du kannst beliebig viele Teile hinzufügen, löschen und umbenennen. Beim Export werden
+            sie zusammengefasst, in deiner Datei bleiben sie getrennt.
+            Etwas nur zum Vergleichen in der Datei? Kamera-Symbol rechts in der Liste ausschalten,
+            dann kommt es nicht mit. Das Auge allein reicht dafür nicht.
+
+
+Materialien
+-----------
+Materialien, deren Name mit "Spiel_" beginnt, ersetzt das Spiel durch seine eigenen, damit Holz und
+Metall überall gleich aussehen:
+   Spiel_Eiche, Spiel_Messing, Spiel_Stahl_dunkel, Spiel_Stahl_hell, Spiel_Saegeblatt
+Farbänderungen daran siehst du nur in Blender. Teile mit Spiel_Eiche brauchen eine UV-Map.
+
+Alle anderen (Gummi, Gehaeuse_violett, LED_gruen und deine eigenen) kommen genau so ins Spiel, wie
+du sie einstellst. Es zählt der Shader "Principled BSDF" mit Base Color, Metallic, Roughness und
+Emission, dazu Bildtexturen und Normal Maps. Berechnete Texturen wie Noise oder Color Ramp kennt
+das Spiel nicht, die müsstest du vorher in ein Bild backen.
+Willst du ein "Spiel_"-Material selbst bestimmen, gib dem Teil einfach ein neues mit anderem Namen.
+
+
+Wenn etwas nicht klappt
+-----------------------
+Einbauen.bat prüft Größe, Griff, Lage und Material und schreibt "FEHLER" mit dem Grund dazu.
+Nur ein Modell einbauen, im Projektordner:   blender\Einbauen.bat Powerdrill
+Blender legt beim Speichern Kopien mit der Endung .blend1 an. Das ist deine vorige Fassung,
+zum Zurückholen umbenennen in .blend.

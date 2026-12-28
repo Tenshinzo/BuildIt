@@ -7,3 +7,4 @@
 *.wav binary
 *.webp binary
 *.bat text eol=crlf
+*.txt text eol=crlf
