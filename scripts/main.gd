@@ -13,6 +13,7 @@ var hud := Hud.new()
 var guide := Guide.new()
 var shop := Shop.new()
 var menu := Menu.new()
+var updater := Updater.new()
 var net := Net.new()
 var online := Online.new()
 var lan := Lan.new()
@@ -111,6 +112,8 @@ func _ready() -> void:
 	start.setup(net, online, lan, mic)
 	ui.add_child(start)
 	_wire_net()
+	updater.setup()
+	ui.add_child(updater)
 
 	site.part_changed.connect(_on_part_changed)
 	site.part_done.connect(_on_part_done)
@@ -137,6 +140,10 @@ func _ready() -> void:
 		sounds.play("early", 0.6))
 	menu.changed.connect(_settings)
 	menu.tips_again.connect(guide.forget)
+	updater.opened.connect(func() -> void:
+		save()
+		_capture(false))
+	updater.closed.connect(func() -> void: _capture(playing and not menu.visible and not shop.visible))
 	player.stepped.connect(func() -> void: sounds.play(_ground()))
 	player.landed.connect(func() -> void: sounds.play("land"); sounds.play(_ground()))
 	world.apply_time(site.clock)
@@ -158,6 +165,8 @@ func _ready() -> void:
 			_begin_tutorial.call_deferred()
 		else:
 			_begin.call_deferred(next)
+	if args.is_empty():
+		updater.start()
 	for a in args:
 		if a.begins_with("run="):
 			var t: Node = load("res://tests/%s.gd" % a.trim_prefix("run=")).new()
