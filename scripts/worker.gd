@@ -576,10 +576,10 @@ func _rest_pose() -> Transform3D:
 		return c * Transform3D(hold, at + off - hold * ToolModels.grip(tool, t)[0])
 	match tool:
 		Plan.HAMMER:
-			return c * Transform3D(Basis(Vector3.RIGHT, -0.42) * Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, 0.62), Vector3(0.29, -0.13, -0.56) + off)
+			return c * Transform3D(Basis(Vector3.RIGHT, -0.42) * Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, -1.25), Vector3(0.29, -0.13, -0.56) + off)
 		Plan.SAW:
 			return c * Transform3D(Basis(Vector3.UP, PI * 0.5 + 0.35) * Basis(Vector3.BACK, 0.35) * Basis(Vector3.RIGHT, 0.25), Vector3(0.17, -0.22, -0.52) + off)
-	return c * Transform3D(Basis(Vector3.UP, -0.3) * Basis(Vector3.RIGHT, -2.05) * Basis(Vector3.BACK, 0.25), Vector3(0.21, -0.13, -0.62) + off)
+	return c * Transform3D(Basis(Vector3.UP, 0.22) * Basis(Vector3.RIGHT, 1.85), Vector3(0.21, -0.17, -0.74) + off)
 
 
 ## Das Werkzeug arbeitet direkt an der Stelle, der Arm fährt dafür aus. So sieht man auch in der Höhe, was passiert.
@@ -599,7 +599,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 		away = eye.distance_to(cut.pos)
 		size = 1.12 + 0.18 * away
 		quick = 26.0
-		goal = ToolPose.saw(tier(), cut.pos, cut.normal, cut.along, eye, _stroke, size)
+		goal = ToolPose.saw(tier(), cut.pos, cut.normal, cut.along, eye, _stroke, size, cut.through)
 	elif driving:
 		var s := views[target].screw_spot()
 		away = eye.distance_to(s.origin)

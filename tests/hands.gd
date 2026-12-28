@@ -1,6 +1,6 @@
 extends Node
 ## Bilder von Arm, Werkzeugstufen, Ausrüstung und wanderndem Material:
-## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass nur einzelne Reihen
+## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long nur einzelne Reihen
 
 var game: Node
 var only := []
@@ -24,7 +24,7 @@ func _ready() -> void:
 	game._settings()
 	game.hud.visible = false
 	await get_tree().process_frame
-	for what in ["gear", "work", "flow", "feet", "glass"]:
+	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long"]:
 		if only.is_empty() or what in only:
 			await call(what)
 	get_tree().quit()
@@ -254,3 +254,106 @@ func _feed(m: Mate, at: Vector3, yaw: float) -> void:
 	b.encode_half(19, 0.0)
 	b[27] = 1
 	m.receive(b)
+
+
+## Jede Stufe beim Laufen, in der eigenen Sicht und an der Figur von der Seite
+func hold() -> void:
+	var s: Site = game.site
+	var pid: int = game.player.pid
+	for t in 4:
+		if t > 0:
+			_tiers(pid, t)
+		game.worker.refresh_models()
+		for tool in 3:
+			_go(Vector3(8, 0, 25), Vector3(8, 1.2, 10))
+			game.player.auto_move = Vector2(0, -1)
+			game.worker.select(tool)
+			await shot("hold%d%d" % [tool, t], 45)
+			game.player.auto_move = Vector2.ZERO
+	game.worker.visible = false
+	game.player.active = false
+	_go(Vector3(8, 0, 27.6), Vector3(8, 0.9, 24))
+	for tool in 3:
+		var all := []
+		for t in 4:
+			var r := Robot.new(Robot.COLORS[t])
+			game.add_child(r)
+			r.position = Vector3(8.0 + (t - 1.5) * 1.15, 0, 24.6)
+			r.rotation.y = -PI * 0.5
+			r.tool = tool
+			r.tier = t
+			r.velocity = Vector3(0, 0, -2.2)
+			all.append(r)
+		for f in 50:
+			for r: Robot in all:
+				r.animate(0.016)
+			await get_tree().process_frame
+		await shot("walk%d" % tool, 1)
+		for r: Robot in all:
+			r.queue_free()
+	game.worker.visible = true
+	game.player.active = true
+
+
+## Längsschnitt mit jeder Säge, dazu eine Figur daneben
+func long() -> void:
+	var s: Site = game.site
+	var pid: int = game.player.pid
+	var id := -1
+	for n in 400:
+		for p in s.plan.parts:
+			if id < 0 and s.is_open(p.id) and s.act(p.id) == Plan.SAW and p.cut.mode == &"long":
+				id = p.id
+		if id >= 0:
+			break
+		for p in s.plan.parts:
+			if s.is_open(p.id) and s.act(p.id) >= 0:
+				s.players[pid].bag = [99, 99, 99]
+				s.work(pid, p.id, s.act(p.id), 2.0)
+				break
+	print("Längsschnitt an ", s.plan.parts[id].label)
+	var mate := Robot.new(Robot.COLORS[2])
+	game.add_child(mate)
+	mate.global_position = Vector3(0, -50, 0)
+	var v: PartView = game.views[id]
+	game.player.set_physics_process(false)
+	for t in 4:
+		if t > 0:
+			_tiers(pid, t)
+		game.worker.refresh_models()
+		s.players[pid].bag = [99, 99, 99]
+		var c := v.cut_spot(Vector3(0, 2, 5))
+		var from: Vector3 = c.pos + c.along * 0.9 + c.along.cross(Vector3.UP) * 0.7
+		from.y = c.pos.y
+		_go(from, c.pos)
+		game.worker.select(Plan.SAW)
+		for i in 30:
+			await get_tree().physics_frame
+		game.worker.press()
+		await shot("long%d" % t, 20)
+		var spot: Array[Vector3] = game.worker.spot()
+		game.worker.release()
+		if spot.is_empty():
+			print("nichts getroffen: ", t)
+			continue
+		mate.global_position = from
+		mate.rotation.y = game.player.yaw
+		mate.pitch = game.player.pitch
+		mate.tool = Plan.SAW
+		mate.tier = t
+		mate.action = Plan.SAW
+		mate.through = true
+		mate.spot = spot
+		game.worker.visible = false
+		game.player.shade.visible = false
+		c = v.cut_spot(from)
+		_go(c.pos + c.along.cross(Vector3.UP) * -1.0 + c.along * 0.1 + Vector3(0, 0.25 - Player.EYE, 0), c.pos)      # Augen knapp über dem Brett
+		for i in 40:
+			mate.animate(0.016)
+			await get_tree().process_frame
+		await shot("longmate%d" % t, 1)
+		game.worker.visible = true
+		game.player.shade.visible = true
+		mate.global_position = Vector3(0, -50, 0)
+	game.player.set_physics_process(true)
+	mate.queue_free()
