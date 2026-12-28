@@ -10,7 +10,10 @@ Kurz gesagt
 3. Spiel neu starten.
 
 Die .blend-Datei ist das Original. Das Spiel lädt nur, was daraus exportiert wurde (Ordner models).
-Kein Skript schreibt in deine .blend-Dateien, deine Änderungen werden also nicht überschrieben.
+Kein Skript erzeugt deine .blend-Dateien neu, deine Änderungen werden also nicht überschrieben.
+Eine Ausnahme ohne Folgen fürs Modell: Blender merkt sich in der Datei, in welchem Ordner deines PCs
+du gearbeitet hast. Claude leert diese Angabe, bevor die Datei auf GitHub kommt
+(tools\blender\pfade.py).
 Bitte nichts im Ordner models von Hand ändern, das wird bei jedem Einbauen neu erzeugt.
 
 
