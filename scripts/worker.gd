@@ -10,7 +10,6 @@ const SWEET_AFTER := 0.17
 const ZONE_END := 0.97                      ## der goldene Bereich beim Schrauben endet hier
 const ZONE_SECONDS := 0.26                  ## und dauert mit jedem Schrauber mindestens so lange
 const HOLD := REACH + 0.4                   ## angefangene Schnitte und Schrauben halten bis hier
-const GRIP: Array[Vector3] = [Vector3(0, -0.20, 0), Vector3(-0.09, 0.06, 0), Vector3(0, 0.22, 0)]
 const NAMES: Array[String] = ["Hammer", "Saw", "Screwdriver"]
 
 signal struck(perfect: bool)
@@ -26,7 +25,7 @@ var views: Array[PartView] = []
 var tool := Plan.HAMMER
 var target := -1                 ## Bauteil unter dem Fadenkreuz, zum Werkzeug passend
 var other := -1                  ## Bauteil, das ein anderes Werkzeug braucht
-var use := {}                    ## {"bench"}, {"supply": 0..2} oder {"mate": Spieler}
+var use := {}                    ## {"bench"}, {"supply": 0..2}, {"mate": Spieler}, {"rack"}, {"pane": Nummer} oder {"slot": Bauteil}
 var held := false                ## linke Maustaste
 var take_held := false
 var back_held := false
@@ -71,6 +70,8 @@ var _by_hand := 0.0              ## selbst gewähltes Werkzeug eine Weile nicht 
 var _speed := 0.0                ## Tempo des Sägepunkts in m/s
 var _last_cut := Vector3.INF
 var _spark := OmniLight3D.new()
+var _arm := Arm.new()
+var _size := 1.0
 
 
 func _ready() -> void:
@@ -91,6 +92,8 @@ func _ready() -> void:
 	_spark.omni_range = 1.8
 	_spark.light_energy = 0.0
 	add_child(_spark)
+	add_child(_arm)
+	_arm.set_shadow(false)       # den Schatten wirft die ganze Figur
 	_dust = [_particles(Color(0.72, 0.68, 0.60), 0.028, 26, 1.5), _particles(Color(0.80, 0.56, 0.30), 0.009, 60, 1.1), _particles(Color(1.0, 0.75, 0.35), 0.006, 14, 1.3)]
 	_dust[1].one_shot = false
 	_dust[1].explosiveness = 0.0
@@ -140,6 +143,7 @@ func _particles(color: Color, size: float, count: int, push: float) -> GPUPartic
 
 
 func _refresh_model(i: int) -> void:
+	_arm.gloves(site.has(player.pid, "t0"))
 	var tier := site.tier(player.pid, i)
 	if _tiers[i] == tier:
 		return
@@ -175,6 +179,10 @@ func select(i: int, by_hand := true) -> void:
 
 
 func press() -> void:
+	if site.carrying(player.pid) >= 0:
+		if use.has("slot"):
+			_glass_pressed()
+		return
 	held = true
 	_press = 0.0
 	_grab = target
@@ -292,6 +300,16 @@ func _physics_process(_delta: float) -> void:
 		use = {"supply": u.collider.get_meta("supply")}
 	elif u and u.collider.has_meta("mate"):
 		use = {"mate": u.collider.get_meta("mate")}
+	elif u and u.collider.has_meta("rack"):
+		use = {"rack": true}
+	elif u and u.collider.has_meta("pane"):
+		use = {"pane": u.collider.get_meta("pane")}
+	elif u and u.collider.has_meta("part") and u.collider.collision_layer == Yard.USE_LAYER:
+		use = {"slot": u.collider.get_meta("part")}
+	if site.carrying(player.pid) >= 0:      # beide Hände voll
+		_set_target(-1)
+		_chain = false
+		return
 	# Angefangene Schnitte und Schrauben festhalten, solange gedrückt ist
 	if (held or _chain) and working and tool != Plan.HAMMER and target >= 0 and site.is_open(target) and site.act(target) == tool:
 		var spot: Vector3 = views[target].cut_spot(player.cam.global_position).pos if tool == Plan.SAW else views[target].screw_spot().origin
@@ -474,7 +492,40 @@ func _carry(delta: float) -> void:
 		fetched.emit(m)
 
 
+## E oder Klick mit einer Scheibe in den Händen, oder E am Gestell und an einer abgestellten Scheibe
+func _glass_pressed() -> bool:
+	if site.carrying(player.pid) >= 0:
+		if use.has("slot"):
+			if site.pane_set(player.pid, use.slot):
+				sounds.play("screw_tight")
+		elif use.has("rack"):
+			site.pane_return(player.pid)
+			sounds.play("swap")
+		elif site.pane_drop(player.pid, _pane_spot()):
+			sounds.play("swap")
+		return true
+	if use.has("rack"):
+		sounds.play("swap" if site.pane_take(player.pid) else "deny")
+	elif use.has("pane"):
+		sounds.play("swap" if site.pane_lift(player.pid, use.pane) else "deny")
+	else:
+		return false
+	return true
+
+
+## Wo die Scheibe stehen soll: am Fadenkreuz, sonst dicht vor den Füßen
+func _pane_spot() -> Transform3D:
+	var turn := Basis(Vector3.UP, player.yaw)
+	var h := _ray(1)
+	if not h or h.normal.y < 0.7:
+		var ahead := player.global_position - turn.z * 0.7 + Vector3.UP * 1.0
+		h = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN * 4.0, 1))
+	return Transform3D(turn, h.position if h else player.global_position)
+
+
 func use_pressed() -> void:
+	if _glass_pressed():
+		return
 	if use.has("bench"):
 		bench_used.emit()
 	elif use.has("supply") and site.carried(player.pid) >= site.capacity(player.pid):
@@ -494,50 +545,66 @@ func tier(i := tool) -> int:
 	return maxi(_tiers[i], 0)
 
 
+## Wo gearbeitet wird: Stelle, Normale und Richtung, damit Mitspieler das Werkzeug genau dort sehen
+func spot() -> Array[Vector3]:
+	if action() < 0 or target < 0:
+		return []
+	match tool:
+		Plan.HAMMER: return [_hit, _normal, _up_basis(_normal).x]
+		Plan.SAW: return [cut.pos, cut.normal, cut.along]
+	var s := views[target].screw_spot()
+	return [s.origin, s.basis.y, s.basis.x]
+
+
+const SHOULDER := Vector3(0.27, -0.33, 0.10)     ## vom Auge aus
+
+
 func _rest_pose() -> Transform3D:
 	var c := player.cam.global_transform
-	var drop := Vector3(0, -0.30 * _swap * _swap - 0.45 * player.lying, 0)
-	var sway := Vector3(cos(player._bob) * 0.006, sin(player._bob * 2.0) * 0.006, 0)
+	var off := Vector3(cos(player._bob) * 0.006, sin(player._bob * 2.0) * 0.006 - 0.30 * _swap * _swap - 0.45 * player.lying, 0)
+	var t := tier()
+	if t > 1:            # elektrische Werkzeuge liegen am Griff in der Hand
+		var hold := Basis(Vector3.UP, 0.14) * Basis(Vector3.RIGHT, 0.10) * ToolPose.carried(tool, t)
+		var at: Vector3 = [Vector3(0.27, -0.27, -0.44), Vector3(0.24, -0.20, -0.50), Vector3(0.25, -0.25, -0.50)][tool]
+		if tool == Plan.HAMMER and t == 3:
+			at = Vector3(0.27, -0.24, -0.34)
+		return c * Transform3D(hold, at + off - hold * ToolPose.grip(tool, t)[0])
 	match tool:
 		Plan.HAMMER:
-			return c * Transform3D(Basis(Vector3.RIGHT, -0.42) * Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, 0.62), Vector3(0.29, -0.13, -0.56) + drop + sway)
+			return c * Transform3D(Basis(Vector3.RIGHT, -0.42) * Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, 0.62), Vector3(0.29, -0.13, -0.56) + off)
 		Plan.SAW:
-			return c * Transform3D(Basis(Vector3.UP, PI * 0.5 + 0.35) * Basis(Vector3.BACK, 0.35) * Basis(Vector3.RIGHT, 0.25), Vector3(0.17, -0.22, -0.52) + drop + sway)
-	return c * Transform3D(Basis(Vector3.UP, -0.3) * Basis(Vector3.RIGHT, -2.05) * Basis(Vector3.BACK, 0.25), Vector3(0.21, -0.13, -0.62) + drop + sway)
+			return c * Transform3D(Basis(Vector3.UP, PI * 0.5 + 0.35) * Basis(Vector3.BACK, 0.35) * Basis(Vector3.RIGHT, 0.25), Vector3(0.17, -0.22, -0.52) + off)
+	return c * Transform3D(Basis(Vector3.UP, -0.3) * Basis(Vector3.RIGHT, -2.05) * Basis(Vector3.BACK, 0.25), Vector3(0.21, -0.13, -0.62) + off)
 
 
-## Die Werkzeuge arbeiten direkt an der Stelle, damit man auch in der Höhe sieht, was passiert.
+## Das Werkzeug arbeitet direkt an der Stelle, der Arm fährt dafür aus. So sieht man auch in der Höhe, was passiert.
 func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	var goal := _rest_pose()
 	var size := 1.0
 	var quick := 16.0
 	var eye := player.cam.global_position
+	var side := player.cam.global_basis.x
+	var away := 0.0
 	if tool == Plan.HAMMER and target >= 0 and site.supplied(player.pid, tool) and (_swing < BEAT * 1.6 or held):
-		size = 1.5
+		away = eye.distance_to(_hit)
+		size = 1.12 + 0.18 * away       # weiter weg etwas größer, damit man es noch gut sieht
 		quick = 40.0
-		var to_eye := (eye - _hit)
-		var down := (to_eye - _normal * to_eye.dot(_normal))
-		down = down.normalized() if down.length() > 0.05 else player.cam.global_basis.x
-		var b := Basis(_normal, -down, _normal.cross(-down))
-		var lift := 1.0 - exp(-maxf(_swing - 0.05, 0.0) * 9.0)       # nach dem Schlag ausholen
-		var fall := smoothstep(BEAT - 0.10, BEAT, _swing) * 0.25
-		lift = maxf(lift - fall, 0.0)
-		b = Basis(b.z.normalized(), -lift * 0.95) * b
-		goal = Transform3D(b, _hit + _normal * (ToolModels.FACE * size + lift * 0.20) + (-down) * lift * 0.10)
+		goal = ToolPose.hammer(tier(), _hit, _normal, eye, side, _swing, size)
 	elif sawing:
-		size = 1.35
+		away = eye.distance_to(cut.pos)
+		size = 1.12 + 0.18 * away
 		quick = 26.0
-		var n: Vector3 = cut.normal
-		var along: Vector3 = cut.along
-		if along.dot(eye - cut.pos) > 0.0:
-			along = -along
-		var b := Basis(along, n, along.cross(n))
-		goal = Transform3D(Basis(b.z, 0.22) * b, cut.pos - along * (0.17 + sin(_stroke) * 0.09) * size - n * 0.012)
+		goal = ToolPose.saw(tier(), cut.pos, cut.normal, cut.along, eye, _stroke, size)
 	elif driving:
-		size = 1.35
-		quick = 34.0
 		var s := views[target].screw_spot()
-		goal = Transform3D(s.basis * Basis(Vector3.UP, -_spin), s.origin + s.basis.y * 0.004)
+		away = eye.distance_to(s.origin)
+		size = 1.12 + 0.18 * away
+		quick = 34.0
+		goal = ToolPose.screw(tier(), s.origin, s.basis.y, eye, side, _spin, size)
+	goal.basis = goal.basis.orthonormalized()
+	ToolPose.run(_models[tool], tool, tier(), _stroke, _spin)
+	# Bei weiter Arbeit lehnt man sich ein wenig vor.
+	player.lean = lerpf(player.lean, clampf((away - 1.1) * 0.10, 0.0, 0.16), 1.0 - exp(-delta * 7.0))
 	if not _posed:
 		_pose = goal
 		_posed = true
@@ -547,9 +614,15 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 		_pose = cam_now * _last_cam.affine_inverse() * _pose
 	_last_cam = cam_now
 	_pose.origin = _pose.origin.lerp(goal.origin, k)
-	if driving:
+	if driving and tier() < 2:
 		_pose.basis = goal.basis
 	else:
-		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.orthonormalized().get_rotation_quaternion(), k))
-	_models[tool].global_transform = Transform3D(_pose.basis.scaled(Vector3.ONE * lerpf(_models[tool].scale.x, size, k)), _pose.origin)
-	player.hand = _models[tool].global_transform * GRIP[tool]
+		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
+	_size = lerpf(_size, size, k)
+	_models[tool].visible = site.carrying(player.pid) < 0
+	_arm.visible = _models[tool].visible
+	_models[tool].global_transform = Transform3D(_pose.basis.scaled(Vector3.ONE * _size), _pose.origin)
+	var g := ToolPose.grip(tool, tier())
+	player.shade.tool = tool
+	player.hand = _models[tool].global_transform * g[0]
+	_arm.pose(cam_now * SHOULDER, player.hand, _pose.basis * g[1], cam_now.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _size, 0.5))

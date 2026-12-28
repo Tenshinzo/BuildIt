@@ -44,10 +44,9 @@ func _ready() -> void:
 			var near := INF
 			for q in spots:
 				near = minf(near, (q + Vector3(0, Player.EYE, 0)).distance_to(game.views[id].screw_spot().origin if act == Plan.SCREW else (game.views[id].cut_spot(q).pos if act == Plan.SAW else game.views[id].global_position)))
-			print("unerreichbar: %d %s %s bei %s, nächster Platz %.2f m" % [id, s.plan.parts[id].label, Worker.NAMES[act], s.plan.parts[id].xform.origin, near])
-		s.players[1].bag[act] = 999
+			print("unerreichbar: %d %s %s bei %s, nächster Platz %.2f m" % [id, s.plan.parts[id].label, (Worker.NAMES + ["Glass"])[act], s.plan.parts[id].xform.origin, near])
 		while s.act(id) == act:
-			s.work(1, id, act, 2.0)
+			s.push(1, id)
 	print("%d Arbeitsgänge geprüft, %d Standplätze zuletzt" % [checked, spots.size()])
 	print("OK" if bad == 0 else "FEHLER: %d" % bad)
 	get_tree().quit(int(bad > 0))

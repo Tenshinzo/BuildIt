@@ -210,12 +210,12 @@ func _steel() -> void:
 func _tools() -> void:
 	var flat := level == 0
 	var spots := [
-		[Plan.HAMMER, Transform3D(Basis(Vector3.UP, 0.5) * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(-0.55, TOP + 0.026, 0.10)) if flat else Transform3D(Basis(), Vector3(-0.78, 1.72, 0.345))],
-		[Plan.SAW, Transform3D(Basis(Vector3.UP, 0.15) * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(-0.14, TOP + 0.018, 0.14)) if flat else Transform3D(Basis(Vector3.BACK, -0.12), Vector3(-0.42, 1.52, 0.355))],
+		[Plan.HAMMER, Transform3D(Basis(Vector3.UP, 0.5) * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(-0.55, TOP + 0.026, 0.10)) if flat else Transform3D(Basis(), Vector3(-0.78, 1.72, 0.345 if level < 3 else 0.31))],
+		[Plan.SAW, Transform3D(Basis(Vector3.UP, 0.15) * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(-0.14, TOP + 0.018, 0.14)) if flat else Transform3D(Basis(Vector3.BACK, -0.12), Vector3(-0.42 if level < 3 else -0.22, 1.52 if level < 3 else 1.44, 0.355 if level < 3 else 0.32))],
 		[Plan.SCREW, Transform3D(Basis(Vector3.UP, 0.9) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.40, TOP + 0.024, -0.12)) if flat else Transform3D(Basis(), Vector3(0.08, 1.52, 0.345))],
 	]
 	for q in spots:
-		var t := ToolModels.make(q[0], 0 if flat else 1)
+		var t := ToolModels.make(q[0], maxi(0, level - 1) if level > 1 else level)
 		t.transform = q[1]
 		_model.add_child(t)
 	if flat:

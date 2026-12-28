@@ -74,7 +74,7 @@ jobs:
           pids=()
           run Regeln --path . -s tests/site.gd & pids+=($!)
           run Update --path . -s tests/update.gd & pids+=($!)
-          for t in reach climb play sound "bird kind=birdhouse" "first user=neu fresh"; do
+          for t in reach climb glass play sound "bird kind=birdhouse" "first user=neu fresh"; do
             run "$t" --main-pack build/windows/BuildIt.exe -- run=$t & pids+=($!)
           done
           run hold --fixed-fps 97 --main-pack build/windows/BuildIt.exe -- run=hold & pids+=($!)

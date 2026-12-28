@@ -26,6 +26,7 @@ Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspiele
 | W A S D, Leertaste, Maus | laufen, springen, umsehen |
 | 1, 2, 3 oder Mausrad | Hammer, Säge, Schraubendreher |
 | Linke Maustaste | arbeiten (Hammer: im Takt klicken, Säge und Schrauben: halten) |
+| E mit Glas | Scheibe nehmen, abstellen, aufheben, einsetzen |
 | E / Q halten | Material nehmen / zurücklegen, E öffnet die Werkbank und gibt Mitspielern Material |
 | Umschalt, C, F | Sprint, Scanner, Stirnlampe, wenn gekauft |
 | V | Mikrofon an oder aus, nach jedem Start aus |
@@ -54,6 +55,7 @@ godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß errei
 godot --headless --path . -- run=bird kind=birdhouse    Testspieler baut das ganze Vogelhaus der Tutorial-Welt
 godot --headless --path . -- run=first user=neu fresh   erster Start: Sperre, Tutorial, Überspringen
 godot --headless --path . -- run=climb                 klettern auf Mauer, Balken und Dach, übers Geländer springen
+godot --headless --path . -- run=glass                 Glasscheiben tragen, abstellen, einsetzen, zerbrechen
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
 godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
 godot --headless --path . -- run=net user=host    Mehrspieler, gleichzeitig mit user=mia und user=tom starten

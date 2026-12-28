@@ -2,7 +2,7 @@ class_name Mats
 extends RefCounted
 ## Alle Materialien, je einmal angelegt und von allen Teilen gemeinsam benutzt.
 
-const TONES: Array[Color] = [Color(0.16, 0.62, 1.0), Color(1.0, 0.50, 0.10), Color(0.74, 0.30, 1.0)]
+const TONES: Array[Color] = [Color(0.16, 0.62, 1.0), Color(1.0, 0.50, 0.10), Color(0.74, 0.30, 1.0), Color(0.10, 0.85, 0.60)]
 
 ## Bauteil-Material -> [Textur, Einstellungen]
 const BUILD := {

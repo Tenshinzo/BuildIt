@@ -302,6 +302,8 @@ func _voices() -> void:
 
 
 func tool_name(i: int) -> String:
+	if i == Plan.PLACE:
+		return "glass pane"
 	var t := site.tier(player.pid, i)
 	return Upgrades.find(Site.TOOL_UPGRADE[i][t - 1]).name if t > 0 else ACTION[i]
 
@@ -336,6 +338,16 @@ func _hint() -> String:
 		return ""
 	if player.stun > 0.0:
 		return "Ouch! That was a long way down"
+	if site.carrying(player.pid) >= 0:
+		if worker.use.has("slot"):
+			return "[E]  Fit the pane"
+		return "[E]  Put it back" if worker.use.has("rack") else "[E]  Set the pane down"
+	if worker.use.has("rack"):
+		return "[E]  Take a glass pane" if site.panes.size() < Site.MAX_PANES else "%d loose panes are enough. Use those first" % Site.MAX_PANES
+	if worker.use.has("pane"):
+		return "[E]  Pick up the pane"
+	if worker.use.has("slot"):
+		return "%s     needs a pane from the glass rack" % site.plan.parts[worker.use.slot].label
 	if worker.use.has("bench"):
 		return "[E]  Open workbench"
 	if worker.use.has("supply"):

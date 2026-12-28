@@ -44,7 +44,7 @@ func _build(stage: int, extra := 0) -> void:
 		if s.stage >= stage:
 			extra -= 1
 		while not s.is_done(id):
-			s.work(1, id, s.act(id), 2.0)
+			s.push(1, id)
 	for m in 3:
 		s.players[1].bag[m] = 10
 
