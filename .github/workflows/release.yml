@@ -90,7 +90,7 @@ jobs:
       - name: Selbst-Update der fertigen exe
         shell: bash
         run: |
-          unzip -q BuildIt-Windows.zip -d fertig
+          python -m zipfile -e BuildIt-Windows.zip fertig
           python tests/selfupdate.py fertig/BuildIt.exe
 
   veroeffentlichen:
