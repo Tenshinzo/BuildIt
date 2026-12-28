@@ -52,7 +52,7 @@ func setup() -> void:
 	rows.add_theme_constant_override("separation", 10)
 	rows.custom_minimum_size.x = 440
 	add_child(rows)
-	rows.add_child(UiKit.label("BuildIt", 32, UiKit.BRASS))
+	rows.add_child(UiKit.label("BuildIt %s" % Updater.current(), 32, UiKit.BRASS))
 	rows.add_child(_note)
 	var go := UiKit.button("Continue")
 	go.pressed.connect(func() -> void: closed.emit())
