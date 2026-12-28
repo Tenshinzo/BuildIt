@@ -12,6 +12,7 @@ var camera_attributes := CameraAttributesPractical.new()
 var quality := 2
 
 var _sky := ProceduralSkyMaterial.new()
+var _bounce := OmniLight3D.new()
 var _dust := FogVolume.new()
 var _grass: MultiMeshInstance3D
 
@@ -78,6 +79,16 @@ func _ready() -> void:
 	_dust.material = fm
 	add_child(_dust)
 	set_dust(0.0)
+	# Vom Fensterfleck zurückgeworfenes Licht, das die Näherung in kleinen Räumen verschluckt
+	_bounce.position = Vector3(0.1, 1.5, -0.6)
+	_bounce.omni_range = 5.0
+	_bounce.omni_attenuation = 0.6
+	_bounce.light_color = Color(1.0, 0.86, 0.72)
+	_bounce.light_specular = 0.0
+	_bounce.light_bake_mode = Light3D.BAKE_DISABLED
+	_bounce.light_volumetric_fog_energy = 0.0
+	_bounce.visible = false
+	add_child(_bounce)
 
 	_ground()
 	_forest()
@@ -250,7 +261,9 @@ func apply_time(clock: float) -> void:
 	_sky.ground_bottom_color = Color(0.05, 0.06, 0.08).lerp(Color(0.16, 0.15, 0.11), light)
 	_sky.sky_curve = 0.22
 	_sky.sun_angle_max = 9.0
-	env.ambient_light_energy = lerpf(1.0, 1.0, light)
+	env.ambient_light_energy = 1.0
+	_bounce.light_energy = 0.65 * light
+	_bounce.visible = quality == 2 and _dust.visible and light > 0.01
 	env.fog_light_color = _sky.sky_horizon_color
 	env.fog_light_energy = lerpf(0.6, 0.9, light)
 	RenderingServer.global_shader_parameter_set("sky_light", _sky.sky_horizon_color.lerp(Color.WHITE, 0.3) * lerpf(0.30, 1.0, light))
