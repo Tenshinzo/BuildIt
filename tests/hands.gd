@@ -1,6 +1,6 @@
 extends Node
 ## Bilder von Arm, Werkzeugstufen, Ausrüstung und wanderndem Material:
-## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long nur einzelne Reihen
+## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long,moves,own nur einzelne Reihen
 
 var game: Node
 var only := []
@@ -24,7 +24,7 @@ func _ready() -> void:
 	game._settings()
 	game.hud.visible = false
 	await get_tree().process_frame
-	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long"]:
+	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own"]:
 		if only.is_empty() or what in only:
 			await call(what)
 	get_tree().quit()
@@ -357,3 +357,72 @@ func long() -> void:
 		mate.global_position = Vector3(0, -50, 0)
 	game.player.set_physics_process(true)
 	mate.queue_free()
+
+
+## Figuren mit aller Ausrüstung und jeder Bewegung
+func moves() -> void:
+	game.worker.visible = false
+	game.player.active = false
+	game.player.shade.visible = false
+	game.player.set_physics_process(false)
+	var none := {}
+	for u in Robot.VISIBLE:
+		none[u] = false
+	var line := func(name: String, list: Array, side: float) -> void:
+		var all := []
+		for i in list.size():
+			var r := Robot.new(Robot.COLORS[i])
+			game.add_child(r)
+			r.position = Vector3(8.0 + (i - (list.size() - 1) * 0.5) * 1.5, list[i].get("up", 0.0), 24.0)
+			r.rotation.y = side
+			var on := none.duplicate()
+			for u: String in list[i].get("on", []):
+				on[u] = true
+			r.tier = list[i].get("tier", 4)
+			r.tool = i % 3
+			r.equip(on, [r.tier, r.tier, r.tier])
+			for key: String in list[i]:
+				if key not in ["on", "up", "tier"]:
+					r.set(key, r.to_global(list[i][key]) if key == "hook" else list[i][key])
+			r.grounded = r.position.y == 0.0
+			all.append(r)
+		_go(Vector3(8, -0.3, 27.1), Vector3(8, 1.15, 24))
+		for f in 60:
+			for r: Robot in all:
+				r.animate(0.016)
+			await get_tree().process_frame
+		await shot(name, 1)
+		for r: Robot in all:
+			r.queue_free()
+	var pack: Array = ["v0", "v1", "v2", "v3", "mj", "mt", "mh", "mn", "mk", "v4"]
+	await line.call("gear_back", [{"on": ["v0", "v2"]}, {"on": ["v2", "v3", "mk"]}, {"on": ["mj"]}, {"on": pack}, {"on": ["rk", "rh"]}], 0.45)
+	await line.call("gear_front", [{"on": ["v0", "v2"]}, {"on": ["v2", "v3", "mk"]}, {"on": ["mj"]}, {"on": pack}, {"on": ["rk", "rh"]}], PI - 0.4)
+	await line.call("moves", [{"on": pack, "jet": 1.0, "up": 0.6, "velocity": Vector3(0, 2, -4)}, {"on": ["mj", "mh"], "hover": true, "up": 0.5},
+		{"push": true, "velocity": Vector3(0, 0, -2)}, {"hang": true, "up": 0.4, "on": ["mk"]}, {"drink": 0.5}], -PI * 0.5)
+	await line.call("moves2", [{"hook": Vector3(0.3, 2.6, -1.2)}, {"throwing": 0.7}, {"throwing": 0.4}, {"swap": 0.5}, {"swap": 0.8}], -PI * 0.5 - 0.3)
+	game.worker.visible = true
+	game.player.active = true
+	game.player.shade.visible = true
+	game.player.set_physics_process(true)
+
+
+## Dieselben Bewegungen in der eigenen Sicht
+func own() -> void:
+	var r: Robot = game.player.shade.robot
+	game.player.set_physics_process(false)
+	for q: Array in [["push", true, -0.35], ["hang", true, 0.35], ["drink", 0.5, 0.0], ["hook", Vector3(6.5, 5.0, 15.0), 0.3], ["throwing", 0.35, 0.0], ["fly", 1.0, -1.1]]:
+		_go(Vector3(8, 0, 25), Vector3(8, 1.62 + tan(q[2]) * 5.0, 20))
+		game.worker.visible = q[0] not in ["push", "hang"]
+		if q[0] == "fly":
+			r.jet = 1.0
+			game.player.global_position.y = 1.0
+		else:
+			var before: Variant = r.get(q[0])
+			r.set(q[0], q[1])
+			await shot("own_" + q[0], 40)
+			r.set(q[0], before)
+			continue
+		await shot("own_fly", 40)
+		r.jet = 0.0
+	game.worker.visible = true
+	game.player.set_physics_process(true)

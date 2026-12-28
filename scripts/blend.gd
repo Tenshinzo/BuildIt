@@ -4,6 +4,7 @@ extends RefCounted
 ## Figur, Werkbank und Lager bestehen aus benannten Teilen, jedes mit seinem Gelenk als Ursprung.
 
 const FIGURE := "figure/Figur"
+const GEAR := "figure/Ausruestung"
 const BENCH := "yard/Werkbank"
 const YARD := "yard/Lager"
 
