@@ -92,7 +92,7 @@ func finish(stage: int) -> void:
 func _host() -> void:
 	var glass := [0]
 	game.panes.child_entered_tree.connect(func(n: Node) -> void: glass[0] += int(n is AudioStreamPlayer3D))
-	for f in ["open", "tom_in", "gave", "arm", "push", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
+	for f in ["open", "tom_in", "gave", "arm", "push", "map", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
 		DirAccess.remove_absolute("user://flag_" + f)
 	for d in ["host", "mia", "tom"]:
 		if DirAccess.dir_exists_absolute("user://test_worlds_" + d):
@@ -133,8 +133,11 @@ func _host() -> void:
 	s._own(mia, "r1")
 	await until(func() -> bool: return s.field.count(Field.CRATE) == 1, "Mias Kiste steht auch hier")
 	await until(func() -> bool: return m.robot.push and s.field.pushing(mia) >= 0, "Tristan sieht Mia die Schubkarre schieben")
+	s._own(mia, "ik")
 	check(not s.field.grab(pid, s.field.pushing(mia)), "Eine geschobene Karre lässt sich nicht wegnehmen")
 	flag("push")
+	await until(func() -> bool: return s.field.maps.has(mia) and game.chart._open.has(mia) and game.chart._open[mia].progress >= 1.0, "Mias Karte liegt auch hier ausgerollt")
+	flag("map")
 	await until(func() -> bool: return seen("mia_far"), "Mia ist weit weg")
 	check(glass[0] == 2, "Tristan hört Mia das Glas nehmen und abstellen: %d" % glass[0])
 	await wait(1.0)
@@ -224,6 +227,10 @@ func _mia() -> void:
 	await until(func() -> bool: return seen("push"), "Tristan hat es gesehen")
 	f.let_go(pid, Transform3D(Basis(), Vector3(5, 0, 24)))
 	await until(func() -> bool: return not game.player.pushing, "Karre abgestellt")
+	await until(func() -> bool: return s.has(pid, "ik"), "Mia hat die Karte")
+	f.unroll(pid, Transform3D(Basis(), game.player.global_position))
+	await until(func() -> bool: return seen("map"), "Tristan liest die Karte mit")
+	f.roll_up(pid)
 	game.player.global_position = Vector3(20, 0, 26)
 	await wait(0.7)
 	s.give(pid, tris.pid, 0, 2)

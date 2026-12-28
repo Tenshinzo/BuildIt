@@ -543,6 +543,8 @@ static func _around(from: Vector3, to: Vector3) -> PackedVector3Array:
 func route(from: Vector3, to: Vector3, _part: Plan.Part = null) -> PackedVector3Array:
 	if site.plan.kind == Plan.BIRDHOUSE or from.distance_to(to) < 1.6:
 		return PackedVector3Array([from, to])
+	if site.plan.kind == Plan.TEST and _clear(from, to):
+		return PackedVector3Array([from, to])
 	var out := PackedVector3Array([from])
 	var leave := _exit(from)
 	var enter := _exit(to)
@@ -552,6 +554,15 @@ func route(from: Vector3, to: Vector3, _part: Plan.Part = null) -> PackedVector3
 	out.append_array(enter)
 	out.append(to)
 	return out
+
+
+## Führt der gerade Weg am Bauplatz in der Mitte vorbei?
+static func _clear(from: Vector3, to: Vector3) -> bool:
+	for i in 21:
+		var at := from.lerp(to, i / 20.0)
+		if RING.has_point(Vector2(at.x, at.z)):
+			return false
+	return true
 
 
 ## Aus dem Haus bis auf den Ring. Stehen die Wände, geht es durch die Tür.

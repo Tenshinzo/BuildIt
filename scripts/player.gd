@@ -46,6 +46,9 @@ var fuel := 1.0                ## Tank des Jetpacks, 0 bis 1
 var hook := Vector3.INF        ## dorthin zieht der Seilhaken gerade
 var flown := false             ## seit dem letzten Bodenkontakt mit dem Jetpack unterwegs
 var unroll := -1.0             ## rollt gerade die Karte aus oder ein, 0 bis 1, setzt chart.gd
+var map_out := false           ## die eigene Karte liegt am Boden
+var reading := false           ## schaut auf eine Karte, setzt chart.gd
+var _kneel := 0.0
 var sip := 0.0                 ## trinkt gerade Kaffee, Sekunden bis zum Ende
 var toss := 0.0                ## wirft gerade Material
 var auto_jet := false          ## für die Testläufe
@@ -377,7 +380,9 @@ func _process(delta: float) -> void:
 	_bob += delta * v * 1.75
 	var amp := clampf(v / 4.0, 0.0, 1.2)
 	var body := get_global_transform_interpolated().origin
-	cam.global_position = body + Vector3(0, EYE - 0.98 * lying - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)
+	cam.fov = lerpf(cam.fov, 46.0 if reading else 74.0, 1.0 - exp(-delta * 6.0))
+	_kneel = lerpf(_kneel, 1.0 if unroll >= 0.0 and stun <= 0.0 else 0.0, 1.0 - exp(-delta * 7.0))
+	cam.global_position = body + Vector3(0, EYE - Robot.KNEEL * _kneel - 0.98 * lying - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)
 	cam.rotation = Vector3(pitch + sin(daze) * 0.06 * lying + randf_range(-1, 1) * _shake * 0.4, yaw + randf_range(-1, 1) * _shake * 0.4, cos(_bob) * 0.0016 * amp + cos(daze) * 0.11 * lying)
 	cam.global_position -= cam.global_basis.z * lean
 

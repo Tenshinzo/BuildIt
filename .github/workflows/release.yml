@@ -74,9 +74,13 @@ jobs:
           pids=()
           run Regeln --path . -s tests/site.gd & pids+=($!)
           run Update --path . -s tests/update.gd & pids+=($!)
-          for t in reach climb glass gadgets play sound "bird kind=birdhouse" "first user=neu fresh release"; do
+          for t in reach climb glass gadgets play sound "bird kind=birdhouse" "first user=neu fresh"; do
             run "$t" --main-pack build/windows/BuildIt.exe -- run=$t & pids+=($!)
           done
+          # Aus einem leeren Ordner: findet das Spiel hier die Testwelt nicht, fehlt sie wirklich im Paket
+          exe="$PWD/build/windows/BuildIt.exe"
+          (cd "$(mktemp -d)" && run "Testwelt versteckt" --main-pack "$exe" -- run=first user=release fresh release) & pids+=($!)
+          run "sandbox" --path . -- run=sandbox kind=test & pids+=($!)
           run hold --fixed-fps 97 --main-pack build/windows/BuildIt.exe -- run=hold & pids+=($!)
           for p in "${pids[@]}"; do wait "$p"; done
           pids=()

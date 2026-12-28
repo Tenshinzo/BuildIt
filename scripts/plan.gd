@@ -134,8 +134,11 @@ func _long_cut(p: Part, a: Vector3, b: Vector3, stub_dir: Vector3) -> void:
 
 ## Sägen im Bogen, für die Form "arch": der Schnitt folgt der gewölbten Oberkante
 func _curve_cut(p: Part) -> void:
-	var a := Vector3(-p.size.x * 0.5, 0, p.size.z * 0.5 + 0.001)
-	p.cut = {"mode": &"curve", "a": a, "b": a * Vector3(-1, 1, 1), "rise": p.size.y * 0.5, "dir": Vector3.UP}
+	var half := p.size.x * 0.5
+	var x := half - 0.05                # etwas vor dem Rand, damit das Fadenkreuz den Anfang trifft
+	var y := p.size.y * 0.5 * (1.0 - x * x / (half * half))
+	var a := Vector3(-x, y, p.size.z * 0.5 + 0.001)
+	p.cut = {"mode": &"curve", "a": a, "b": a * Vector3(-1, 1, 1), "rise": p.size.y * 0.5 - y, "dir": Vector3.UP}
 
 
 static func _screw_at(pos: Vector3, normal: Vector3) -> Transform3D:

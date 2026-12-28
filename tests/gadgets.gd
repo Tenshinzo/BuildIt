@@ -73,7 +73,7 @@ func _ready() -> void:
 	get_tree().quit(int(fails > 0))
 
 
-const LIST := ["kiste", "karre", "lampen", "jetpack", "haken", "aufzug", "seil", "rueckruf", "kaffee", "drohne", "robos", "einsicht"]
+const LIST := ["kiste", "karre", "lampen", "jetpack", "haken", "aufzug", "seil", "rueckruf", "kaffee", "drohne", "robos", "einsicht", "karte"]
 const HIGH := 6.0
 
 var _top := Vector3.INF
@@ -380,6 +380,37 @@ func _robos() -> void:
 		print("   %d Bilder je Sekunde bei %s" % [Engine.get_frames_per_second(), get_window().size])
 	await look("besucher", Vector3(6, 2.2, 14), Vector3(0, 1.2, 4))
 	await look("spende", World.DEPOT + Vector3(-1.4, 1.5, -5.4), World.DEPOT + Vector3(-1.9, 0.8, -3.4))
+
+
+## Blaupausen-Karte: ausrollen, lesen, einrollen, weggehen
+func _karte() -> void:
+	var p: Player = game.player
+	var f: Field = game.site.field
+	await _put(Vector3(2.0, 0, 16.0))
+	await aim(Vector3(2.0, 0.9, 12.0))
+	await tap(KEY_M)
+	check(f.maps.is_empty(), "Ohne Upgrade keine Karte")
+	await own("ik")
+	await tap(KEY_M)
+	await _wait(0.5)
+	check(f.maps.has(1) and p.unroll > 0.0 and p.map_out, "M rollt die Karte aus")
+	check(not p.can_act(), "Dabei bleibt die Figur stehen")
+	await look("karte_rollt", Vector3(4.2, 1.5, 14.6), Vector3(2.0, 0.6, 15.3))
+	await _wait(2.0)
+	check(p.unroll < 0.0 and p.can_act(), "Danach geht es weiter")
+	await aim(Vector3(2.0, 0.0, 15.0))
+	await _wait(1.5)
+	check(p.reading and p.cam.fov < 50.0, "Wer auf die Karte schaut, sieht sie größer")
+	await shot("karte")
+	await tap(KEY_M)
+	await _wait(2.5)
+	check(f.maps.is_empty() and not p.map_out and game.chart._open.is_empty(), "Noch einmal M rollt sie ein")
+	await tap(KEY_M)
+	await _wait(2.5)
+	await _put(Vector3(2.0, 0, 21.0))
+	await _wait(2.5)
+	check(f.maps.is_empty() and game.chart._open.is_empty(), "Beim Weggehen rollt sie sich ein")
+	check(p.cam.fov > 72.0, "Blick ist wieder normal")
 
 
 func _einsicht() -> void:

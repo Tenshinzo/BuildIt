@@ -32,7 +32,8 @@ func _process(delta: float) -> void:
 	robot.push = player.pushing
 	robot.hang = player.hanging()
 	robot.hook = player.hook
-	robot.set("unroll", player.unroll)      # set() übergeht, was die Figur noch nicht kennt
+	robot.unroll = player.unroll
+	robot.map_out = player.map_out
 	robot.drink = 1.0 - player.sip / Player.SIP if player.sip > 0.0 else 0.0
 	robot.throwing = player.toss / Player.TOSS
 	if player.site.players.has(player.pid):

@@ -9,7 +9,6 @@ const MOST_LEVELS := 2           ## so viele Ebenen passen nebeneinander, gezeig
 const LINE := Color(0.72, 0.89, 1.0)
 
 var game: Node
-var _bounds := Rect2()
 var _shapes: Array = []          ## je Bauteil die vier Ecken im Grundriss
 
 
@@ -24,8 +23,6 @@ func _ready() -> void:
 		var half := Vector2(absf(a.x) + absf(b.x) + absf(c.x), absf(a.z) + absf(b.z) + absf(c.z))
 		var r := Rect2(Vector2(x.origin.x, x.origin.z) - half, half * 2.0)
 		_shapes.append(r)
-		_bounds = r if _shapes.size() == 1 else _bounds.merge(r)
-	_bounds = _bounds.grow(0.4)
 
 
 ## Die Ebene, auf der jemand steht, und ihre Nachbarn
@@ -48,7 +45,7 @@ func _text(at: Vector2, text: String, px: int, c := LINE, width := -1.0, align :
 func _draw() -> void:
 	var site: Site = game.site
 	var plan: Plan = game.plan
-	draw_rect(Rect2(Vector2(), SIZE), Color(0.035, 0.125, 0.235))
+	draw_rect(Rect2(Vector2(), SIZE), Color(0.016, 0.075, 0.170))
 	for i in range(1, 60):
 		var c := Color(LINE, 0.16 if i % 5 == 0 else 0.06)
 		draw_line(Vector2(i * 25, 0), Vector2(i * 25, SIZE.y), c)
@@ -61,13 +58,37 @@ func _draw() -> void:
 	_text(Vector2(LIST_X, 92), "%d %% built" % floori(100.0 * total / plan.total_points() + 0.001), 50, LINE)
 
 	var levels := _levels()
-	var wide := (LIST_X - 80.0) / levels.size()
-	for i in levels.size():
-		_level(levels[i], Rect2(45 + i * wide, 130, wide - 20, 800))
+	# Nebeneinander oder übereinander, je nachdem, wie die Zeichnung größer wird
+	var n := levels.size()
+	var beside := Vector2((LIST_X - 80.0) / n, 830.0)
+	var above := Vector2(LIST_X - 80.0, 830.0 / n)
+	var a := INF
+	var b := INF
+	for l: Dictionary in levels:
+		a = minf(a, _scale(_around(l), beside - Vector2(20, 85)))
+		b = minf(b, _scale(_around(l), above - Vector2(20, 85)))
+	for i in n:
+		var cell := beside if a >= b else above
+		_level(levels[i], Rect2(Vector2(45, 115) + cell * (Vector2(i, 0) if a >= b else Vector2(0, i)), cell - Vector2(20, 20)))
 	_list(site, plan)
 
 
+## Der Ausschnitt einer Ebene: alle ihre Bauteile mit etwas Rand
+func _around(level: Dictionary) -> Rect2:
+	var out := Rect2()
+	for p: Plan.Part in game.plan.parts:
+		if p.xform.origin.y >= level.from and p.xform.origin.y < level.to:
+			out = _shapes[p.id] if out.size == Vector2.ZERO else out.merge(_shapes[p.id])
+	return out.grow(1.0)
+
+
+static func _scale(r: Rect2, room: Vector2) -> float:
+	return minf(room.x / r.size.x, room.y / r.size.y)
+
+
 func net_name() -> String:
+	if game.sandbox:
+		return "Test world"
 	return game.net.world_name if game.net.world_name else "Building site"
 
 
@@ -76,8 +97,9 @@ func _level(level: Dictionary, room: Rect2) -> void:
 	_text(Vector2(room.position.x, room.position.y + 34), level.name, 34, LINE)
 	var box := Rect2(room.position + Vector2(0, 55), room.size - Vector2(0, 55))
 	draw_rect(box, Color(LINE, 0.35), false, 2.0)
-	var k := minf(box.size.x / _bounds.size.x, box.size.y / _bounds.size.y) * 0.94
-	var o := box.get_center() - _bounds.get_center() * k
+	var bounds := _around(level)
+	var k := _scale(bounds, box.size)
+	var o := box.get_center() - bounds.get_center() * k
 	for p: Plan.Part in game.plan.parts:
 		var y := p.xform.origin.y
 		if y < level.from or y >= level.to:
