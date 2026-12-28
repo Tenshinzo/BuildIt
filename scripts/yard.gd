@@ -12,6 +12,7 @@ var station: Bench               ## das Modell der Werkbank, wird mit den Invest
 var glass := true               ## Gestell mit Scheiben, nur beim Haus
 var lantern: OmniLight3D
 var _scaffold: Node3D
+var _ends: Node3D                ## Geländer am hinteren Ende, weicht den Aufzügen
 
 
 func _ready() -> void:
@@ -126,6 +127,9 @@ func raise_scaffold() -> void:
 	_scaffold = Node3D.new()
 	_scaffold.position = -World.DEPOT
 	add_child(_scaffold)
+	_ends = Node3D.new()
+	_scaffold.add_child(_ends)
+	var rail := MeshKit.new()
 	var wood := MeshKit.new()
 	var steel := MeshKit.new()
 	var y := 1.9
@@ -138,7 +142,7 @@ func raise_scaffold() -> void:
 			steel.tube(MeshKit.seg(Vector3(s * (a - 0.05), y - 0.05, z), Vector3(s * (b + 0.05), y - 0.05, z)), 0.024, 8)
 		for h: float in [0.55, 1.03]:
 			steel.tube(MeshKit.seg(Vector3(s * b, y + h, -3.15), Vector3(s * b, y + h, 3.15)), 0.022, 8)
-			steel.tube(MeshKit.seg(Vector3(s * a, y + h, -3.1), Vector3(s * b, y + h, -3.1)), 0.022, 8)
+			rail.tube(MeshKit.seg(Vector3(s * a, y + h, -3.1), Vector3(s * b, y + h, -3.1)), 0.022, 8)
 		steel.tube(MeshKit.seg(Vector3(s * a, y, -3.1), Vector3(s * a, y + 1.05, -3.1)), 0.022, 8)
 		for q in [[-3.1, -1.05], [1.05, 3.1]]:
 			steel.tube(MeshKit.seg(Vector3(s * b, 0.1, q[0]), Vector3(s * b, y, q[1])), 0.020, 8)
@@ -155,13 +159,21 @@ func raise_scaffold() -> void:
 		steel.tube(MeshKit.seg(Vector3(s * b, 0.0, 3.2 + run), Vector3(s * b, 1.0, 3.2 + run)), 0.022, 8)
 		_wall(Vector3(s * (a + b) * 0.5, y, 0), Vector3(1.16, 0.05, 6.4))
 		_wall(Vector3(s * (b + 0.03), y + 0.55, 0), Vector3(0.05, 1.1, 6.4), Basis(), true)
-		_wall(Vector3(s * (a + b) * 0.5, y + 0.55, -3.15), Vector3(1.16, 1.1, 0.05), Basis(), true)
+		_wall(Vector3(s * (a + b) * 0.5, y + 0.55, -3.15), Vector3(1.16, 1.1, 0.05), Basis(), true, _ends)
 		_wall(Vector3(s * (a + b) * 0.5, y * 0.5, 3.2 + run * 0.5), Vector3(0.90, 0.05, sqrt(y * y + run * run) + 0.1), Basis(Vector3.RIGHT, pitch))
 	_put(wood.mesh(), Mats.build(&"oak"), Transform3D(), _scaffold)
 	_put(steel.mesh(), Mats.bright(), Transform3D(), _scaffold)
+	_put(rail.mesh(), Mats.bright(), Transform3D(), _ends)
 
 
-func _wall(at: Vector3, size: Vector3, b := Basis(), railing := false) -> void:
+## Platz für die Aufzüge machen
+func open_ends() -> void:
+	if _ends:
+		_ends.queue_free()
+		_ends = null
+
+
+func _wall(at: Vector3, size: Vector3, b := Basis(), railing := false, to: Node3D = _scaffold) -> void:
 	var body := StaticBody3D.new()
 	if railing:              # hält beim Gehen auf, springen darf man darüber
 		body.set_meta("railing", true)
@@ -172,4 +184,4 @@ func _wall(at: Vector3, size: Vector3, b := Basis(), railing := false) -> void:
 	body.add_child(c)
 	body.transform = Transform3D(b, at)
 	body.collision_mask = 0
-	_scaffold.add_child(body)
+	to.add_child(body)

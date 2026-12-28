@@ -65,10 +65,18 @@ func refresh() -> void:
 	var step := site.step(part.id)
 	var open := site.is_open(part.id)
 	visible = not part.late or part.stage <= site.stage
+	if preview and step < part.steps.size():
+		_solid.visible = true
+		_holo.visible = false
+		_solid.set_instance_shader_parameter("progress", 1.0)
+		if _extra:
+			_extra.visible = false
+		return
 	if step != _shown_step or open != _was_open:
 		_was_open = open
 		_shown_step = step
 		_rebuild(step, open)
+		refilter()
 	var steps := part.steps.size()
 	var body_done := step > 0
 	var amount := 1.0 if body_done else site.step_progress(part.id, 0)
@@ -77,6 +85,24 @@ func refresh() -> void:
 	_holo.set_instance_shader_parameter("progress", amount)
 	if step < steps and part.steps[step].act == Plan.SCREW and open:
 		_refresh_screws(step)
+
+
+## Vorschau des fertigen Zustands an- oder abschalten
+func set_preview(on: bool) -> void:
+	if on == preview or done():
+		return
+	preview = on
+	refresh()
+	refilter()
+
+
+func refilter() -> void:
+	if preview or done():
+		return
+	var show := filter < 0 or site.act(part.id) == filter
+	_holo.visible = show and _shown_step == 0
+	if _extra:
+		_extra.visible = show
 
 
 func done() -> bool:
@@ -168,6 +194,8 @@ func set_scan(on: bool) -> void:
 
 
 static var _scan_mats: Array[StandardMaterial3D] = []
+static var filter := -1  ## Farbfilter: nur Hologramme dieser Tätigkeit zeigen, -1 zeigt alle
+var preview := false     ## zeigt sich schon fertig
 
 
 func _set_front(m: MeshInstance3D) -> void:
@@ -319,24 +347,34 @@ static func _screw_glow() -> StandardMaterial3D:
 	return _glow_mat
 
 
+static var me := 0       ## Nummer des Spielers an diesem Bildschirm. Er sieht so viele Schrauben gleichzeitig, wie er eindreht.
+
+
+func _bundle() -> int:
+	return site.bundle(me, part.id) if site.players.has(me) else 1
+
+
 func screw_index() -> int:
 	var s := site.step(part.id)
 	if s >= part.steps.size():
 		return -1
-	return mini(int(site.step_progress(part.id, s) * part.screws.size() + 0.0001), part.screws.size() - 1)
+	var b := _bundle()
+	return mini(int(site.step_progress(part.id, s) * part.screws.size() / b + 0.0001) * b, part.screws.size() - 1)
 
 
 ## Kopf der aktuellen Schraube in Weltkoordinaten
 func screw_spot() -> Transform3D:
 	var i := maxi(screw_index(), 0)
-	var lift := 0.045 * (1.0 - site.screw_fraction(part.id))
+	var lift := 0.045 * (1.0 - site.screw_fraction(part.id, me if site.players.has(me) else 0))
 	return (global_transform * part.screws[i].translated_local(Vector3.UP * lift)).orthonormalized()
 
 
 func _refresh_screws(step: int) -> void:
 	var now := site.step_progress(part.id, step) * part.screws.size() + 0.0001
+	var b := _bundle()
 	for i in _screws.size():
-		var f := clampf(now - i, 0.0, 1.0)
+		var from := floori(i / float(b)) * b
+		var f := clampf((now - from) / minf(b, _screws.size() - from), 0.0, 1.0)
 		_screws[i][0].visible = f > 0.001
 		_screws[i][1].visible = f <= 0.001
 		if f > 0.0:
