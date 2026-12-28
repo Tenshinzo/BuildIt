@@ -11,13 +11,15 @@ signal ended(why: String)               ## Verbindung weg oder abgelehnt
 
 enum { SOLO, JOINING, GUEST, HOST }
 
-const PROTOCOL := 1                     ## Hochzählen, sobald alte Versionen nicht mehr mitspielen können
+const PROTOCOL := 2                     ## Hochzählen, sobald alte Versionen nicht mehr mitspielen können
 const MAX_PLAYERS := 8
 const PORT := 47810
 const NAME_LENGTH := 18
 const SEND := 0.05                      ## Bewegung, 20 mal je Sekunde
 const FLUSH := 0.033                    ## Bau, höchstens 30 mal je Sekunde
 const REACH := 6.0                      ## so nah muss man zum Weitergeben sein
+const VOICE_FULL := 4.0                 ## bis hier hört man Stimmen in voller Lautstärke
+const VOICE_END := 40.0                 ## ab hier gar nicht mehr
 
 ## Was nach dem Neuladen der Szene passieren soll: {"load": Kennung}, {"new": Name}, {"code": …} oder {"address": …, "port": …}
 static var next := {}
@@ -34,6 +36,7 @@ var my_name := "Builder"
 var my_color := 0
 var people := {}                        ## pid -> {name, color}, mit mir selbst
 var mates := {}                         ## pid -> Mate
+var muted := {}                         ## pid -> true, gilt nur bei mir
 
 var _pids := {}                         ## Host: Verbindung -> pid
 var _waiting := {}                      ## Host: verbunden, aber noch nicht angemeldet
@@ -128,6 +131,7 @@ func _close() -> void:
 		_drop(pid)
 	_pids.clear()
 	_waiting.clear()
+	muted.clear()
 	var old := multiplayer.multiplayer_peer
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	if old:
@@ -402,3 +406,45 @@ func _moves(data: PackedByteArray) -> void:
 		for m: Mate in mates.values():
 			if m.color == one[0]:
 				m.receive(one)
+
+
+# --- Stimme ---
+
+static func loudness(away: float) -> float:
+	return pow(1.0 - clampf((away - VOICE_FULL) / (VOICE_END - VOICE_FULL), 0.0, 1.0), 2.0)
+
+
+## Eigenes Sprachpaket verschicken. Es geht nur an die, die nah genug stehen.
+func speak(data: PackedByteArray) -> void:
+	if state == GUEST:
+		_voice.rpc_id(1, data)
+	elif state == HOST:
+		_spread_voice(player.pid, data)
+
+
+@rpc("any_peer", "unreliable", "call_remote", 2)
+func _voice(data: PackedByteArray) -> void:
+	var pid: int = _pids.get(multiplayer.get_remote_sender_id(), 0)
+	if state != HOST or not mates.has(pid) or data.size() != VoiceCodec.BYTES:
+		return
+	_spread_voice(pid, data)
+	if _place(pid).distance_to(player.global_position) < VOICE_END:
+		_hear(pid, data)
+
+
+func _spread_voice(from: int, data: PackedByteArray) -> void:
+	for id: int in _pids:
+		var to: int = _pids[id]
+		if to != from and _place(from).distance_to(_place(to)) < VOICE_END:
+			_voice_of.rpc_id(id, from, data)
+
+
+@rpc("authority", "unreliable", "call_remote", 2)
+func _voice_of(from: int, data: PackedByteArray) -> void:
+	if state == GUEST:
+		_hear(from, data)
+
+
+func _hear(from: int, data: PackedByteArray) -> void:
+	if mates.has(from) and not muted.has(from):
+		mates[from].voice.push(data)

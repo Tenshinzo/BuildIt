@@ -19,6 +19,8 @@ Gebaut wird danach ein kleines Testhaus mit einem Raum. Jede Baustelle wird auto
 
 Mit Freunden (bis zu 8): Einer öffnet im Menü unter **Friends** seine Baustelle, die anderen wählen im Startbildschirm **Join friends**. Im selben Netz erscheint sie dort von selbst. Übers Internet geht es mit einem Einladungscode, sobald die Vermittlung eingerichtet ist (`server/README.md`).
 
+Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspieler in voller Lautstärke, danach immer leiser, ab 40 m gar nicht mehr. Gerät, Empfindlichkeit, Lautstärke und ein Mikrofontest stehen unter **Friends → Voice chat**, einzelne Spieler lassen sich unter **Friends** nur für einen selbst stummschalten.
+
 | Taste | Wirkung |
 | --- | --- |
 | W A S D, Leertaste, Maus | laufen, springen, umsehen |
@@ -26,6 +28,7 @@ Mit Freunden (bis zu 8): Einer öffnet im Menü unter **Friends** seine Baustell
 | Linke Maustaste | arbeiten (Hammer: im Takt klicken, Säge und Schrauben: halten) |
 | E / Q halten | Material nehmen / zurücklegen, E öffnet die Werkbank und gibt Mitspielern Material |
 | Umschalt, C, F | Sprint, Scanner, Stirnlampe, wenn gekauft |
+| V | Mikrofon an oder aus, nach jedem Start aus |
 | T | Zeit zwei Stunden vorstellen (nur zum Testen) |
 | Esc, F11 | Menü mit Grafikstufe und Tutorial, Vollbild |
 
@@ -36,6 +39,7 @@ Godot 4.8, GDScript.
 - `scripts/plan.gd` ist der Bauplan als Liste von Bauteilen, `scripts/site.gd` der Bauzustand mit allen Regeln. Beide kennen weder Szene noch Eingabe. Im Netz rechnet nur der Host: Bei Gästen schicken dieselben Funktionen eine Bitte an ihn. `to_dict()` liefert den Spielstand.
 - `scripts/part_view.gd` zeigt ein Bauteil nur an, `scripts/worker.gd` übersetzt Eingaben in Arbeit.
 - `scripts/net.gd` überträgt Bau, Kasse und Bewegung, `scripts/online.gd` verbindet über Einladungscode und WebRTC, `scripts/lan.gd` findet Baustellen im selben Netz. `scripts/mate.gd` zeigt einen Mitspieler, `scripts/robot.gd` ist die Figur.
+- `scripts/mic.gd` nimmt auf und blendet Stille aus, `scripts/voice_codec.gd` packt die Sprache (8 kB pro Sekunde), `scripts/voice_out.gd` spielt sie ab. Alle drei stammen aus Speed Game. Gesprochenes geht über den Host und nur an Spieler, die in Hörweite stehen. Aufgezeichnet wird nichts.
 - `scripts/saves.gd` legt Spielstände unter `user://worlds` ab. Auch Gäste behalten eine Kopie, so kann jeder aus der Gruppe die Baustelle wieder öffnen.
 - Fertige Teile verlieren ihr Hologramm ganz, fertige Seitenwände verdecken beim Zeichnen, was dahinter liegt. Es gibt drei Grafikstufen.
 - `sounds/` enthält alle Geräusche. Wie sie entstehen, steht in `tools/sound/README.md`, Quellen und Lizenzen in `sounds/QUELLEN.md`.

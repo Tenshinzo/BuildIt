@@ -25,6 +25,7 @@ var stunned := false
 var tool := 0
 var tier := 0
 var action := -1                 ## -1 nichts, sonst das arbeitende Werkzeug
+var talking := false
 var swing := 9.0                 ## Zeit seit dem letzten Hammerschlag
 var grip_at := Vector3.INF       ## fester Platz der rechten Hand (im Raum der Figur), für den eigenen Schatten
 
@@ -32,6 +33,7 @@ var _p := {}                     ## Name -> Node3D
 var _helmet: MeshInstance3D
 var _eyes: Node3D
 var _dizzy: Node3D
+var _mouth: Node3D
 var _stars: Node3D
 var _tool: Node3D
 var _tool_key := -1
@@ -63,6 +65,7 @@ func _init(color := COLORS[0]) -> void:
 	helmet.clearcoat = 0.6
 	_helmet = _show(_p.head, _meshes.helmet, helmet)
 	_eyes = _show(_p.head, _meshes.eyes, _light())
+	_mouth = _show(_p.head, _meshes.mouth, _light())
 	_dizzy = _show(_p.head, _meshes.dizzy, _light())
 	_dizzy.visible = false
 	_stars = Node3D.new()
@@ -162,9 +165,10 @@ static func _build() -> void:
 	for s: float in [-1.0, 1.0]:
 		a.xf = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5).scaled(Vector3(1, 1.25, 1)), Vector3(s * 0.048, 0.136, z + 0.004))
 		a.lathe(Vector3(), [Vector2(0.0205, 0), Vector2(0.0190, 0.004), Vector2(0, 0.006)], 20)
-	a.xf = Transform3D()
-	a.tube(smile, 0.0048, 8)
 	_meshes.eyes = a.mesh()
+	a = MeshKit.new()
+	a.tube(smile, 0.0048, 8)
+	_meshes.mouth = a.mesh()
 	a = MeshKit.new()
 	for s: float in [-1.0, 1.0]:
 		for d: float in [-1.0, 1.0]:
@@ -312,6 +316,10 @@ func animate(delta: float) -> void:
 	_p.head.transform = Transform3D(head, neck)
 	_eyes.visible = not stunned
 	_dizzy.visible = stunned
+	_mouth.visible = not stunned
+	# Beim Sprechen geht der Mund auf und zu.
+	_mouth.scale.y = lerpf(_mouth.scale.y, 1.0 + (1.6 * absf(sin(_time * 11.0) * sin(_time * 4.3 + 1.0)) if talking else 0.0), 1.0 - exp(-delta * 25.0))
+	_mouth.position.y = 0.080 * (1.0 - _mouth.scale.y)
 	var blink := fmod(_time, 3.7)
 	_eyes.scale.y = 0.12 if blink < 0.11 else 1.0
 	_eyes.position.y = 0.122 * (1.0 - _eyes.scale.y)
