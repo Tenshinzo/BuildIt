@@ -1,0 +1,647 @@
+extends Node3D
+## Verbindet Bauzustand, Darstellung, Spieler und Fenster.
+
+var plan := Plan.new(_kind())
+var tutorial := plan.kind == Plan.BIRDHOUSE
+var site := Site.new(plan)
+var world := World.new()
+var yard := Yard.new()
+var player := Player.new()
+var worker := Worker.new()
+var sounds := Sounds.new()
+var hud := Hud.new()
+var guide := Guide.new()
+var shop := Shop.new()
+var menu := Menu.new()
+var updater := Updater.new()
+var net := Net.new()
+var online := Online.new()
+var lan := Lan.new()
+var start := Start.new()
+var mic := Mic.new()
+var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
+var views: Array[PartView] = []
+var glass := [-1, -1]
+var ui := CanvasLayer.new()
+var _scan := 0.0
+var _tick := 0.0
+var _save_wait := 30.0
+var _peer_kind := ""            ## wie Gäste gerade hereinkommen: "online" oder "lan"
+
+
+## Welcher Bauplan geladen wird, steht schon fest, bevor die Szene entsteht.
+static func _kind() -> StringName:
+	return Plan.BIRDHOUSE if Net.next.has("tutorial") or "kind=birdhouse" in OS.get_cmdline_user_args() else Plan.HOUSE
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():        # Testläufe rühren die Einstellungen des Spielers nicht an
+		menu.save_path = ""
+		guide.save_path = ""
+	var test := "run=" in " ".join(args)
+	for a in args:                 # mehrere Testfenster auf einem PC, jedes mit eigenem Profil
+		if a.begins_with("user="):
+			start.profile_path = "user://test_%s.cfg" % a.trim_prefix("user=")
+			Saves.dir = "user://test_worlds_%s" % a.trim_prefix("user=")
+			lan.only_here = true
+	var direct := test and start.profile_path == Start.PROFILE     # gleich auf die Baustelle, ohne Startbildschirm
+	if not direct:
+		start.load_profile()
+		player.pid = Net.pid_of(start.key)
+		if test and "fresh" not in args:       # Mehrspieler-Prüfungen brauchen kein Tutorial
+			start.trained = true
+	site.join(player.pid)
+	if tutorial:
+		world.spot = Vector4(plan.center.x, plan.center.z, 0.0, 0.0)
+		world.path = Vector4(plan.center.x, plan.center.z, World.DEPOT.x, World.DEPOT.z)
+	menu.tutorial = tutorial
+	add_child(world)
+	add_child(yard)
+	var house := Node3D.new()
+	house.name = "House"
+	add_child(house)
+	for p in plan.parts:
+		var v := PartView.new()
+		v.setup(p, site)
+		house.add_child(v)
+		views.append(v)
+		if p.shape == &"glass":
+			glass[0 if p.xform.origin.x < 0.0 else 1] = p.id
+	player.site = site
+	add_child(player)
+	player.global_position = Vector3(0.2, 0, 28.5)
+	player.reset_physics_interpolation()
+	player.cam.attributes = world.camera_attributes
+	add_child(sounds)
+	worker.site = site
+	worker.player = player
+	worker.sounds = sounds
+	worker.views = views
+	add_child(worker)
+
+	var post := CanvasLayer.new()
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pm := ShaderMaterial.new()
+	pm.shader = load("res://shaders/post.gdshader")
+	rect.material = pm
+	post.name = "Post"
+	post.add_child(rect)
+	add_child(post)
+	ui.layer = 5
+	add_child(ui)
+	hud.setup(site, player, worker)
+	ui.add_child(hud)
+	guide.setup(site, player, worker)
+	ui.add_child(guide)
+	shop.setup(site, player.pid)
+	ui.add_child(shop)
+	menu.setup()
+	ui.add_child(menu)
+	net.name = "Net"              # Bei allen gleich, darüber finden sich die Gegenstellen
+	net.site = site
+	net.player = player
+	net.worker = worker
+	net.sounds = sounds
+	for n: Node in [online, lan, net]:
+		add_child(n)
+	add_child(mic)
+	hud.mic = mic
+	start.setup(net, online, lan, mic)
+	ui.add_child(start)
+	_wire_net()
+	updater.setup()
+	ui.add_child(updater)
+
+	site.part_changed.connect(_on_part_changed)
+	site.part_done.connect(_on_part_done)
+	site.stage_done.connect(_on_stage_done)
+	worker.bench_used.connect(func() -> void: sounds.play("bench"); shop.open(); _capture(false))
+	shop.closed.connect(func() -> void: shop.visible = false; _capture(true))
+	site.bought.connect(func(pid: int, _id: String) -> void:
+		if pid == player.pid:
+			sounds.play("buy")
+			guide.bought())
+	menu.closed.connect(func() -> void:
+		menu.visible = false
+		if playing:
+			_capture(true)
+		else:
+			start.show_page("main"))
+	menu.friends.connect(func() -> void: menu.visible = false; start.show_page("friends"))
+	menu.leave.connect(_go.bind({}))
+	menu.skip.connect(_skip)
+	start.skip.connect(_skip)
+	player.crashed.connect(func(_h: float) -> void:
+		worker.release()
+		sounds.play("offcut", 0.7)
+		sounds.play("early", 0.6))
+	menu.changed.connect(_settings)
+	menu.tips_again.connect(guide.forget)
+	updater.opened.connect(func() -> void:
+		save()
+		_capture(false))
+	updater.closed.connect(func() -> void: _capture(playing and not menu.visible and not shop.visible))
+	player.stepped.connect(func() -> void: sounds.play(_ground()))
+	player.landed.connect(func() -> void: sounds.play("land"); sounds.play(_ground()))
+	world.apply_time(site.clock)
+	_settings()
+	if direct:
+		playing = true
+		_capture(true)
+	else:
+		_capture(false)
+		hud.visible = false
+		var next := Net.next
+		Net.next = {}
+		if next.has("say"):
+			start.show_page("main")
+			start.say(next.say)
+		elif next.is_empty():
+			start.show_page("main")
+		elif next.has("tutorial"):
+			_begin_tutorial.call_deferred()
+		else:
+			_begin.call_deferred(next)
+	if args.is_empty():
+		updater.start()
+	for a in args:
+		if a.begins_with("run="):
+			var t: Node = load("res://tests/%s.gd" % a.trim_prefix("run=")).new()
+			t.set("game", self)
+			add_child(t)
+
+
+# --- Baustelle wechseln ---
+
+## Neue Baustelle oder Startbildschirm. Eine schon benutzte Szene wird dafür frisch geladen.
+func _go(what: Dictionary) -> void:
+	if not start.trained and (what.has("code") or what.has("address") or what.has("open")):
+		start.say("Finish the birdhouse first, or skip the tutorial")
+		return
+	if not playing and what and not tutorial and not what.has("tutorial"):
+		_begin(what)
+		return
+	save()
+	online.stop()
+	lan.stop_announcing()
+	net.leave()
+	Net.next = what
+	playing = false
+	get_tree().reload_current_scene()
+
+
+## Die Tutorial-Welt wird nicht gespeichert und bleibt für Mitspieler zu.
+func _begin_tutorial() -> void:
+	site.join(player.pid)
+	guide.forget()
+	_settings()
+	_enter(Vector3(0.2, 0, 28.5))
+
+
+func _trained() -> void:
+	start.trained = true
+	menu.trained = true
+	start.save_profile()
+
+
+func _skip() -> void:
+	_trained()
+	if playing:
+		_go({})
+	else:
+		start.show_page("main")
+
+
+## Nach dem Einzug des Vogels fragen, wie es weitergeht
+func _graduate() -> void:
+	await get_tree().create_timer(12.0, false).timeout
+	if not playing:
+		return
+	menu.visible = false
+	shop.visible = false
+	_capture(false)
+	start.show_page("graduate")
+
+
+func _begin(what: Dictionary) -> void:
+	net.key = start.key
+	net.my_name = start.player_name
+	net.my_color = start.color
+	if what.has("code") or what.has("address"):
+		start.show_page("wait")
+		if what.has("code"):
+			online.join(what.code)
+		else:
+			var peer := ENetMultiplayerPeer.new()
+			if peer.create_client(what.address, what.port, 3) == OK:
+				net.join(peer)
+			else:
+				_failed("No connection to the host")
+		return
+	if what.has("load"):
+		var w := Saves.read(what.load)
+		if w.is_empty() or not site.from_dict(w.site):
+			_failed("This site can't be opened. It may come from another version")
+			return
+		net.world_id = what.load
+		net.world_name = Net.clean(str(w.name), 30)
+	else:
+		net.world_id = Saves.new_id()
+		net.world_name = what.new
+	site.join(player.pid)
+	net.me()
+	_enter(Vector3(0.2, 0, 28.5))
+	save()
+	if what.get("open", false):
+		_invite()
+
+
+## Den ganzen Stand auf einmal zeigen, nach dem Laden oder Beitreten
+func _enter(at: Vector3) -> void:
+	playing = true
+	shop.pid = player.pid
+	for v in views:
+		v.refresh()
+	_on_glass()
+	for s in site.stage:
+		_stage_look(s)
+	world.apply_time(site.clock)
+	world.rebuild_light()
+	player.global_position = at
+	player.velocity = Vector3.ZERO
+	player.reset_physics_interpolation()
+	worker.refresh_models()
+	hud.visible = true
+	menu.visible = false
+	start.close()
+	if net.world_id:
+		start.last = net.world_id
+	start.save_profile()
+	_capture(true)
+
+
+func _failed(why: String) -> void:
+	online.stop()
+	if playing:
+		hud.toast(why)
+	else:
+		start.show_page("main")
+		start.say(why)
+
+
+func save() -> void:
+	_save_wait = 30.0
+	if playing and net.world_id:
+		if not Saves.store(net.world_id, net.world_name, site, net.people):
+			hud.toast("Saving failed. Is the disk full?")
+
+
+# --- Mitspieler ---
+
+func _wire_net() -> void:
+	start.play.connect(_go)
+	start.settings.connect(func() -> void: start.close(); menu.open(false))
+	start.back.connect(func() -> void: start.close(); _capture(true))
+	start.invite.connect(_invite)
+	start.kick.connect(net.kick)
+	start.close_site.connect(func() -> void:
+		online.stop()
+		lan.stop_announcing()
+		net.leave())
+	net.notice.connect(hud.toast)
+	mic.packet.connect(func(data: PackedByteArray) -> void:
+		if mic.enabled:
+			net.speak(data))
+	net.changed.connect(func() -> void:
+		hud.show_people(net)
+		if not net.active() and mic.enabled:
+			mic.set_enabled(false))
+	net.received.connect(func(who: String, material: int, count: int) -> void:
+		sounds.take(material, 0.8)
+		hud.gift(who, material, count))
+	net.welcomed.connect(func(w: Dictionary) -> void:
+		online.arrived()
+		if not w.get("site") is Dictionary or not site.from_dict(w.site) or not site.players.has(player.pid):
+			net.leave()
+			_failed("Different game versions. Please update both")
+			return
+		var points := 0.0
+		for d in site.done:
+			points += d
+		if Saves.keep_mine(net.world_id, points):
+			hud.toast("You had built further on your own. That version is kept as a separate site")
+		_enter(Vector3(randf_range(-1.5, 1.5), 0, randf_range(27.0, 29.5)))
+		save())
+	net.ended.connect(func(why: String) -> void:
+		if not playing:
+			_failed(why)
+			return
+		save()
+		_go({"say": why + ". The site is saved, you can open it yourself any time"}))
+	online.connected.connect(func(peer: MultiplayerPeer) -> void:
+		if online.mode == Online.JOINING:
+			net.join(peer)
+		else:
+			_open_to(peer, "online"))
+	online.opened.connect(func(_code: String) -> void:
+		if start.visible and start.page == "friends":
+			start.show_page("friends"))
+	online.busy.connect(func() -> void:
+		start.say("Someone in your group has this site open right now. Leave and join them instead"))
+	online.failed.connect(func(why: String) -> void:
+		if playing:
+			_open_lan()
+		else:
+			net.leave()
+			_failed(why))
+	multiplayer.peer_disconnected.connect(online.forget)
+
+
+func _invite() -> void:
+	if tutorial or not start.trained:
+		return
+	if Online.available():
+		online.host(net.world_id)
+	else:
+		_open_lan()
+
+
+func _open_lan() -> void:
+	for i in 8:
+		var peer := ENetMultiplayerPeer.new()
+		if lan.only_here:
+			peer.set_bind_ip("127.0.0.1")
+		if peer.create_server(Net.PORT + i, Net.MAX_PLAYERS, 3) == OK:
+			_open_to(peer, "lan", Net.PORT + i)
+			return
+	start.say("The site could not be opened. Is a firewall blocking it?")
+
+
+func _open_to(peer: MultiplayerPeer, kind: String, port := 0) -> void:
+	_peer_kind = kind
+	net.host(peer)
+	lan.announce(func() -> Dictionary:
+		return {"name": net.world_name, "players": net.people.size(), "code": online.code, "protocol": Net.PROTOCOL, "port": port})
+
+
+func _settings() -> void:
+	if world.quality != menu.quality or world.env.ambient_light_energy == 0.0 or not has_meta("quality"):
+		set_meta("quality", true)
+		world.set_quality(menu.quality)
+	Sounds.set_volume(menu.volume)
+	player.sensitivity = menu.sensitivity
+	guide.enabled = menu.tips or tutorial
+	hud.show_fps = menu.fps
+	Engine.max_fps = menu.limit
+
+
+func _capture(on: bool) -> void:
+	player.active = on
+	worker.release()
+	worker.take_held = false
+	worker.back_held = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
+## Untergrund unter den Füßen, für den Klang der Schritte
+func _ground() -> String:
+	var at := player.global_position
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.DOWN * 0.4, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit and hit.collider.has_meta("part"):
+		return "step_wood" if plan.parts[hit.collider.get_meta("part")].material == &"oak" else "step_stone"
+	if hit and yard.is_ancestor_of(hit.collider):
+		return "step_stone" if hit.collider.get_meta("supply", -1) == 0 else "step_wood"
+	var q2 := world.spot
+	var on_path := absf(at.x) < 1.3 and at.z > world.path.y and at.z < World.DEPOT.z
+	var by_house := Vector2(maxf(absf(at.x - q2.x) - q2.z, 0.0), maxf(absf(at.z - q2.y) - q2.w, 0.0)).length() < 2.0
+	return "step_path" if on_path or by_house or at.distance_to(World.DEPOT) < 5.0 else "step_grass"
+
+
+## Wie geschlossen der Raum um den Spieler ist: erst die Wände, dann das Dach
+func _enclosed() -> float:
+	var at := player.global_position
+	if tutorial or absf(at.x) > Plan.HALF_X or absf(at.z) > Plan.HALF_Z or at.y > Plan.PLATE:
+		return 0.0
+	return [0.0, 0.0, 0.45, 1.0, 1.0][site.stage]
+
+
+func _on_part_changed(id: int) -> void:
+	var before := views[id]._shown_step
+	views[id].refresh()
+	if glass.has(id):
+		_on_glass()
+	if before == 0 and site.step(id) > 0 and plan.parts[id].steps[0].act == Plan.SAW:
+		_drop_offcut(id)
+
+
+func _on_glass() -> void:
+	if glass[0] < 0:
+		return
+	RenderingServer.global_shader_parameter_set("glass_on", Vector2(site.step_progress(glass[0], 0), site.step_progress(glass[1], 0)))
+
+
+func _on_part_done(id: int) -> void:
+	sounds.play("done", 1.0 + 0.02 * (id % 7))
+	for v in views:
+		if v.part.need.has(id):
+			v.refresh()
+
+
+func _on_stage_done(stage: int) -> void:
+	for v in views:
+		if not v.done():
+			v.refresh()
+	sounds.play("stage")
+	_stage_look(stage)
+	save.call_deferred()
+	world.rebuild_light()
+	if site.finished():
+		var s: Dictionary = worker.stats
+		if tutorial:
+			var bird := Bird.new()
+			var perch: Transform3D = plan.parts.filter(func(p: Plan.Part) -> bool: return p.label == "Perch")[0].xform
+			bird.perch = perch.origin + Vector3(0, 0.018, 0.05)
+			add_child(bird)
+			_trained()
+			_graduate()
+		hud.announce("The birdhouse is finished!" if tutorial else "The house is finished!", "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 25.0)
+	else:
+		hud.announce("%s finished" % plan.stages[stage], "Next: %s" % plan.stages[stage + 1])
+
+
+## Was ein fertiger Abschnitt an der Umgebung ändert
+func _stage_look(stage: int) -> void:
+	if tutorial:
+		if stage == 1:       # durch das Loch schaut man ins Dunkle
+			var m := MeshInstance3D.new()
+			m.mesh = Shapes.box(Vector3(0.56, 0.44, 0.55))
+			m.material_override = Mats.glowing(Color(0.010, 0.008, 0.006), 1.0)
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.position = plan.center + Vector3(0, 1.50, 0)
+			add_child(m)
+		return
+	if stage == 1:
+		yard.raise_scaffold()
+	if stage >= 2:
+		world.set_dust(1.0)
+	_occluders(stage)
+
+
+## Fertige Wände verdecken, was dahinter liegt, dann muss die Grafikkarte es nicht zeichnen.
+func _occluders(stage: int) -> void:
+	if stage != 1:
+		return
+	for s: float in [-1.0, 1.0]:
+		var o := OccluderInstance3D.new()
+		var b := BoxOccluder3D.new()
+		b.size = Vector3(0.08, 2.6, 5.7)
+		o.occluder = b
+		o.position = Vector3(s * Plan.HALF_X, 1.65, 0)
+		add_child(o)
+
+
+## Das abgesägte Stück fällt herunter und verschwindet nach ein paar Sekunden.
+func _drop_offcut(id: int) -> void:
+	var v := views[id]
+	var b := RigidBody3D.new()
+	var m := MeshInstance3D.new()
+	m.mesh = Shapes.box(v.stub_size())
+	m.material_override = Mats.build(&"offcut")
+	b.add_child(m)
+	var c := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = v.stub_size()
+	c.shape = s
+	b.add_child(c)
+	b.collision_layer = 0
+	b.collision_mask = 1
+	add_child(b)
+	b.global_transform = (v.global_transform * Transform3D(Basis(), v.stub_center())).orthonormalized()
+	b.reset_physics_interpolation()
+	b.linear_velocity = v.global_basis * v.part.cut.dir * 0.9 + Vector3.UP * 0.8
+	b.angular_velocity = Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
+	sounds.play("offcut")
+	var t := b.create_tween()
+	t.tween_interval(2.6)
+	t.tween_property(m, "scale", Vector3.ONE * 0.01, 0.35)
+	t.tween_callback(b.queue_free)
+
+
+func _process(delta: float) -> void:
+	if playing:
+		_save_wait -= delta
+		if _save_wait <= 0.0:
+			save()
+	# Die Nacht vergeht doppelt so schnell.
+	site.clock = fmod(site.clock + delta / World.DAY_SECONDS * (2.0 if World.is_night(site.clock) else 1.0), 1.0)
+	world.grass.walk(player.global_position)
+	_tick -= delta
+	if _tick <= 0.0:
+		_tick = 0.1
+		world.apply_time(site.clock)
+		sounds.night = 1.0 if World.is_night(site.clock) else 0.0
+		sounds.room = _enclosed()
+		yard.lantern.light_energy = 2.6 if World.is_night(site.clock) else 0.7
+	if _scan > 0.0:
+		_scan -= delta
+		if _scan <= 0.0:
+			_scanner(false)
+
+
+func _scanner(on: bool) -> void:
+	for v in views:
+		if v.done():
+			continue
+		var here := on and site.is_open(v.part.id) and site.act(v.part.id) == worker.tool and v.global_position.distance_to(player.global_position) < 10.0
+		v.set_scan(here)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		if player.active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			player.look(event.relative)
+	elif event is InputEventMouseButton:
+		if not player.can_act():
+			if not event.pressed:
+				worker.release()
+			return
+		match event.button_index:
+			MOUSE_BUTTON_LEFT:
+				if event.pressed:
+					worker.press()
+				else:
+					worker.release()
+			MOUSE_BUTTON_WHEEL_UP:
+				if event.pressed:
+					worker.select(worker.tool - 1)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if event.pressed:
+					worker.select(worker.tool + 1)
+	elif event is InputEventKey and not event.echo:
+		_key(event.physical_keycode, event.pressed)
+
+
+func _key(key: Key, pressed: bool) -> void:
+	if key == KEY_E:
+		worker.take_held = pressed and player.active
+	if key == KEY_Q:
+		worker.back_held = pressed and player.active
+	if not pressed:
+		return
+	if key == KEY_F11:
+		var full := get_window().mode == Window.MODE_FULLSCREEN
+		get_window().mode = Window.MODE_MAXIMIZED if full else Window.MODE_FULLSCREEN
+	elif key == KEY_ESCAPE:
+		if not playing:
+			if menu.visible:
+				menu.closed.emit()
+			elif start.page in ["worlds", "join"]:
+				start.show_page("main")
+		elif start.visible:
+			start.back.emit()
+		elif shop.visible:
+			shop.closed.emit()
+		elif menu.visible:
+			menu.closed.emit()
+		else:
+			menu.open(true)
+			_capture(false)
+	elif shop.visible:
+		if key == KEY_E:
+			shop.closed.emit()
+	elif player.active:
+		match key:
+			KEY_1, KEY_2, KEY_3:
+				worker.select(key - KEY_1)
+			KEY_E:
+				worker.use_pressed()
+			KEY_F:
+				if site.has(player.pid, "il"):
+					player.lamp.visible = not player.lamp.visible
+			KEY_C:
+				if site.has(player.pid, "is"):
+					_scan = 6.0
+					_scanner(true)
+			KEY_V:
+				if net.active():
+					mic.set_enabled(not mic.enabled)
+			KEY_T:
+				net.skip_time()
+
+
+func _notification(what: int) -> void:
+	# Im Hintergrund reichen wenige Bilder, die Grafikkarte darf ruhen.
+	if is_node_ready() and OS.get_cmdline_user_args().is_empty():
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+			Engine.max_fps = 30
+		elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+			Engine.max_fps = menu.limit
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and player.active and OS.get_cmdline_user_args().is_empty():
+		menu.open(true)
+		_capture(false)
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save()

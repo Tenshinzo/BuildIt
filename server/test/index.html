@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><title>Vermittlung prüfen</title><pre id="out">läuft …</pre>
+<script type="importmap">{ "imports": { "cloudflare:workers": "./cloudflare.js" } }</script>
+<script type="module">
+import { Lobby, codeOf } from "../src/index.js";
+globalThis.WebSocketRequestResponsePair = class {};
+const out = []; let bad = 0;
+const check = (ok, what) => { out.push((ok ? "ok      " : "FEHLER  ") + what); bad += !ok; };
+class Socket { readyState = 1; got = []; a = { role: "", since: Date.now() };
+	send(t) { this.got.push(JSON.parse(t)); } close() { this.readyState = 3; }
+	serializeAttachment(a) { this.a = structuredClone(a); } deserializeAttachment() { return structuredClone(this.a); }
+	get last() { return this.got.at(-1); } }
+const all = [];
+const lobby = new Lobby({ getWebSockets: () => all.filter((s) => s.readyState === 1), setWebSocketAutoResponse() {}, getWebSocketAutoResponseTimestamp: () => null }, {});
+const open = () => (all.push(new Socket()), all.at(-1));
+const say = (ws, m) => lobby.webSocketMessage(ws, JSON.stringify(m));
+const key = "0123456789abcdef0123456789abcdef";
+const host = open(); await say(host, { t: "host", key });
+check(host.last?.t === "hosting" && /^[A-HJ-NP-Z2-9]{6}$/.test(host.last.code), "Host bekommt einen Code: " + host.last?.code);
+check(host.last.code === await codeOf(key), "Code ist immer derselbe");
+const twin = open(); await say(twin, { t: "host", key }); check(twin.last?.t === "busy", "zweiter Host mit derselben Baustelle wird abgewiesen");
+const odd = open(); await say(odd, { t: "host", key: "x" }); check(!odd.last, "kaputte Kennung wird übergangen");
+const guest = open(); await say(guest, { t: "join", code: host.last.code });
+check(guest.last?.t === "joined" && host.last?.t === "peer" && guest.last.peer === host.last.peer, "Gast und Host lernen sich kennen");
+const other = open(); await say(other, { t: "join", code: await codeOf(key) });
+await say(guest, { t: "signal", data: { sdp: "g" } }); check(host.last?.peer === guest.got[0].peer && host.last.data.sdp === "g", "Nachricht zum Host");
+await say(host, { t: "signal", peer: guest.got[0].peer, data: { sdp: "h" } }); check(guest.last?.data?.sdp === "h" && other.last?.t === "joined", "Nachricht nur zum richtigen Gast");
+await lobby.webSocketMessage(host, "{kaputt"); await lobby.webSocketMessage(host, "null"); check(host.readyState === 1, "Unsinn stört nicht");
+const thief = open(); for (let i = 0; i < 8; i++) await say(thief, { t: "join", code: "AAAAA" + "BCDEFGHJ"[i] });
+check(thief.got.every((m) => m.t === "gone") && thief.readyState === 3, "Codes durchprobieren wird beendet");
+host.a.since -= 200000; const late = open(); await say(late, { t: "join", code: await codeOf(key) }); check(late.last?.t === "gone" && host.readyState === 3, "stummer Host gilt als weg");
+const back = open(); await say(back, { t: "host", key }); check(back.last?.t === "hosting", "Host kann wieder öffnen");
+const flood = open(); for (let i = 0; i < 70; i++) await say(flood, { t: "x" }); check(flood.readyState === 3, "Überflutung wird getrennt");
+out.push(bad ? "FEHLER: " + bad : "OK"); document.getElementById("out").textContent = out.join("\n"); document.title = bad ? "FEHLER" : "OK";
+</script>

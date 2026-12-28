@@ -7,6 +7,68 @@ Ein Progress-Game, in dem man allein oder online mit Freunden ein einziges riesi
 - **Fortschritt:** Die Gruppe teilt sich das Geld, Upgrades kauft jeder Spieler für sich an der Werkbank.
 - **Mehrspieler:** Online-Sitzungen werden gespeichert, mehrere Spielstände sind nebeneinander möglich.
 
+## Testbuild spielen
+
+Fertig für Windows: `BuildIt-Windows.zip` aus dem [neuesten Release](https://github.com/Tenshinzo/BuildIt/releases/latest) laden, entpacken und `BuildIt.exe` starten. Neue Versionen lädt das Spiel beim Start selbst.
+
+Aus dem Quellcode: `Spielen.bat` doppelklicken. Beim ersten Mal lädt sie Godot 4.8 (etwa 70 MB) und bereitet das Projekt vor, danach startet das Spiel direkt. Liegt der Ordner `TrueSpeed` daneben, wird dessen Godot mitbenutzt.
+
+Beim ersten Start gibt es eine kleine Tutorial-Welt: ein Vogelhaus aus 16 Teilen, das alle drei Werkzeuge zeigt. Mehrspieler geht erst, wenn es fertig oder übersprungen ist.
+
+Gebaut wird danach ein kleines Testhaus mit einem Raum. Jede Baustelle wird automatisch gespeichert, mehrere liegen nebeneinander.
+
+Mit Freunden (bis zu 8): Einer öffnet im Menü unter **Friends** seine Baustelle, die anderen wählen im Startbildschirm **Join friends**. Im selben Netz erscheint sie dort von selbst. Übers Internet geht es mit dem Einladungscode, der unter **Friends** steht (Vermittlung: `server/README.md`).
+
+Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspieler in voller Lautstärke, danach immer leiser, ab 40 m gar nicht mehr. Gerät, Empfindlichkeit, Lautstärke und ein Mikrofontest stehen unter **Friends → Voice chat**, einzelne Spieler lassen sich unter **Friends** nur für einen selbst stummschalten.
+
+| Taste | Wirkung |
+| --- | --- |
+| W A S D, Leertaste, Maus | laufen, springen, umsehen |
+| 1, 2, 3 oder Mausrad | Hammer, Säge, Schraubendreher |
+| Linke Maustaste | arbeiten (Hammer: im Takt klicken, Säge und Schrauben: halten) |
+| E / Q halten | Material nehmen / zurücklegen, E öffnet die Werkbank und gibt Mitspielern Material |
+| Umschalt, C, F | Sprint, Scanner, Stirnlampe, wenn gekauft |
+| V | Mikrofon an oder aus, nach jedem Start aus |
+| T | Zeit zwei Stunden vorstellen (nur zum Testen) |
+| Esc, F11 | Menü mit Grafikstufe und Tutorial, Vollbild |
+
 ## Technik
 
-Godot 4.8, GDScript. Das Spielprojekt entsteht mit dem ersten Testbuild.
+Godot 4.8, GDScript.
+
+- `scripts/plan.gd` ist der Bauplan als Liste von Bauteilen, `scripts/site.gd` der Bauzustand mit allen Regeln. Beide kennen weder Szene noch Eingabe. Im Netz rechnet nur der Host: Bei Gästen schicken dieselben Funktionen eine Bitte an ihn. `to_dict()` liefert den Spielstand.
+- `scripts/part_view.gd` zeigt ein Bauteil nur an, `scripts/worker.gd` übersetzt Eingaben in Arbeit.
+- `scripts/net.gd` überträgt Bau, Kasse und Bewegung, `scripts/online.gd` verbindet über Einladungscode und WebRTC, `scripts/lan.gd` findet Baustellen im selben Netz. `scripts/mate.gd` zeigt einen Mitspieler, `scripts/robot.gd` ist die Figur.
+- `scripts/mic.gd` nimmt auf und blendet Stille aus, `scripts/voice_codec.gd` packt die Sprache (8 kB pro Sekunde), `scripts/voice_out.gd` spielt sie ab. Alle drei stammen aus Speed Game. Gesprochenes geht über den Host und nur an Spieler, die in Hörweite stehen. Aufgezeichnet wird nichts.
+- `scripts/saves.gd` legt Spielstände unter `user://worlds` ab. Auch Gäste behalten eine Kopie, so kann jeder aus der Gruppe die Baustelle wieder öffnen.
+- Fertige Teile verlieren ihr Hologramm ganz, fertige Seitenwände verdecken beim Zeichnen, was dahinter liegt. Es gibt drei Grafikstufen.
+- `sounds/` enthält alle Geräusche. Wie sie entstehen, steht in `tools/sound/README.md`, Quellen und Lizenzen in `sounds/QUELLEN.md`.
+- `addons/webrtc_native` ist [webrtc-native](https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable) 1.2.2-stable aus `godot-extension-webrtc_native.zip` (SHA-256 laut GitHub `98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5`), übernommen aus Speed Game und auf Windows und Linux x86_64 gekürzt. Größe und CRC-32 der vier Bibliotheken stimmen mit diesem Zip überein. Die Lizenzen liegen daneben.
+
+Prüfungen (mit der Konsolenversion von Godot):
+
+```
+godot --headless --path . -s tests/site.gd       Regeln, Spieldauer, Spielstand
+godot --headless --path . -s tests/update.gd     Selbst-Update mit lokalem Server
+godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß erreichbar
+godot --headless --path . -- run=bird kind=birdhouse    Testspieler baut das ganze Vogelhaus der Tutorial-Welt
+godot --headless --path . -- run=first user=neu fresh   erster Start: Sperre, Tutorial, Überspringen
+godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
+godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
+godot --headless --path . -- run=net user=host    Mehrspieler, gleichzeitig mit user=mia und user=tom starten
+godot --path . -- run=robot                      Bilder der Figur in allen Haltungen
+godot --path . -- run=friends user=bild          Bilder der Mehrspieler-Fenster, Bildrate mit 8 Figuren
+godot --path . -- run=shots names=yard,room      Bilder und Bildrate, landen in shots/
+godot --headless --fixed-fps 97 --path . -- run=hold   Werkzeug liegt ruhig in der Hand
+godot --path . -- run=perf at=yard,room       Zeit je Bild auf der Grafikkarte, einzeln nach Merkmal
+```
+
+Windows-Version bauen (Exportvorlagen für Godot 4.8 nötig, landet in `build/windows/`):
+
+```
+mkdir -p build/windows
+godot --headless --path . --import
+godot --headless --path . --export-release Windows build/windows/BuildIt.exe
+```
+
+Wie eine neue Version online geht, steht in `releases/README.md`.
