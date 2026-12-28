@@ -366,6 +366,7 @@ func _set_target(id: int) -> void:
 	if target >= 0:
 		views[target].set_highlight(false)
 	target = id
+	cut = {}
 	if target >= 0:
 		views[target].set_highlight(true)
 
@@ -397,6 +398,8 @@ func _process(delta: float) -> void:
 	_dot.visible = false
 	if not player.can_act():
 		held = false
+	if target >= 0 and swapping > 0.0 and tool == Plan.SAW:      # der Punkt zeigt sich schon beim Ziehen der Säge
+		cut = views[target].cut_spot(player.cam.global_position)
 	if target >= 0 and swapping <= 0.0:
 		match tool:
 			Plan.HAMMER:

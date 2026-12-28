@@ -147,6 +147,8 @@ func saw(id: int) -> void:
 		await get_tree().process_frame
 		t += get_process_delta_time()
 	await mouse(false)
+	if t >= 20.0:
+		print("   Säge steht: Ziel %d statt %d, gedrückt %s, Wechsel %.2f, Material %s, Fortschritt %.2f, Spieler %s, Stelle %s" % [w.target, id, w.held, w.swapping, game.site.players[1].bag, game.site.step_progress(id, 0), game.player.global_position, w.cut.get("pos")])
 
 
 func screw(id: int) -> int:
