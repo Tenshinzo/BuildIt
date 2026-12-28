@@ -103,7 +103,7 @@ static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
 			b.encode_half(30 + i * 2, s[0][i] - p.global_position[i])
 			b.encode_s8(36 + i, roundi(s[1][i] * 127.0))
 			b.encode_s8(39 + i, roundi(s[2][i] * 127.0))
-	b[42] = int(p.jet > 0.0) | int(p.hovering) << 1 | int(p.pushing) << 2 | int(p.riding() and p.hook == Vector3.INF) << 3 | int(p.sip > 0.0) << 4 | int(p.toss > 0.0) << 5 | int(p.hook != Vector3.INF) << 6
+	b[42] = int(p.jet > 0.0) | int(p.hovering) << 1 | int(p.pushing) << 2 | int(p.hanging()) << 3 | int(p.sip > 0.0) << 4 | int(p.toss > 0.0) << 5 | int(p.hook != Vector3.INF) << 6
 	if p.hook != Vector3.INF:
 		for i in 3:
 			b.encode_half(43 + i * 2, p.hook[i] - p.global_position[i])
@@ -210,7 +210,7 @@ func _process(delta: float) -> void:
 			_play(Sounds.stroke_of(robot.tier, half % 2 == 0))
 
 
-## Bewegungen, die mit den späteren Upgrades kommen. set() übergeht, was die Figur noch nicht kennt.
+## Bewegungen, die mit den späteren Upgrades kommen
 func _moves(s: Dictionary, delta: float) -> void:
 	_swap = move_toward(_swap, 0.0, delta / Worker.SWAP)
 	if s.more & 16 and not _more & 16:
@@ -223,14 +223,14 @@ func _moves(s: Dictionary, delta: float) -> void:
 		if _drink >= 1.0:
 			_drink = 0.0
 	_throw = move_toward(_throw, 0.0, delta / Player.TOSS)
-	robot.set("swap", _swap)
-	robot.set("jet", 1.0 if s.more & 1 else 0.0)
-	robot.set("hover", bool(s.more & 2))
-	robot.set("push", bool(s.more & 4))
-	robot.set("hang", bool(s.more & 8))
-	robot.set("drink", _drink)
-	robot.set("throwing", _throw)
-	robot.set("hook", s.hook)
+	robot.swap = _swap
+	robot.jet = 1.0 if s.more & 1 else 0.0
+	robot.hover = bool(s.more & 2)
+	robot.push = bool(s.more & 4)
+	robot.hang = bool(s.more & 8)
+	robot.drink = _drink
+	robot.throwing = _throw
+	robot.hook = s.hook
 
 
 ## Laufendes Werkzeug an- und abstellen

@@ -734,6 +734,7 @@ func _own(pid: int, id: String) -> void:
 	else:
 		players[pid].up[id] = true
 		players[pid].gold += int(id == "eg")
+	field._roster = 0.0          # Schubkarre und Robos kommen gleich
 	player_changed.emit(pid)
 	bought.emit(pid, id)
 
