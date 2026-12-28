@@ -1,0 +1,392 @@
+class_name Robot
+extends Node3D
+## Die Spielfigur: ein freundliches Robo-Skelett mit Bauhelm. Blickt nach -Z, steht mit den Füßen auf 0.
+## Alles ist berechnet: Füße und Hände bekommen Ziele, Knie und Ellbogen ergeben sich daraus.
+## Wer die Figur steuert, setzt die Werte unten und ruft animate() auf.
+
+const COLORS: Array[Color] = [Color(1.0, 0.68, 0.04), Color(0.90, 0.12, 0.07), Color(0.06, 0.36, 0.95), Color(0.12, 0.66, 0.20),
+	Color(0.95, 0.94, 0.90), Color(0.98, 0.28, 0.62), Color(0.45, 0.17, 0.85), Color(0.04, 0.72, 0.74)]
+const COLOR_NAMES: Array[String] = ["Yellow", "Red", "Blue", "Green", "White", "Pink", "Purple", "Turquoise"]
+
+const HIP := 0.86
+const HIP_X := 0.095
+const THIGH := 0.42
+const SHIN := 0.40
+const ANKLE := 0.07
+const SHOULDER := Vector3(0.215, 0.44, 0.0)     ## vom Becken aus
+const UPPER := 0.27
+const LOWER := 0.27
+const GRIP: Array[Vector3] = [Vector3(0, -0.20, 0), Vector3(-0.09, 0.06, 0), Vector3(0, 0.23, 0)]
+const TOOL_SIZE := 1.25
+
+var velocity := Vector3.ZERO     ## im Raum der Figur
+var grounded := true
+var pitch := 0.0                 ## Blick nach oben oder unten
+var stunned := false
+var tool := 0
+var tier := 0
+var action := -1                 ## -1 nichts, sonst das arbeitende Werkzeug
+var swing := 9.0                 ## Zeit seit dem letzten Hammerschlag
+var grip_at := Vector3.INF       ## fester Platz der rechten Hand (im Raum der Figur), für den eigenen Schatten
+
+var _p := {}                     ## Name -> Node3D
+var _helmet: MeshInstance3D
+var _eyes: Node3D
+var _dizzy: Node3D
+var _stars: Node3D
+var _tool: Node3D
+var _tool_key := -1
+var _phase := 0.0
+var _time := randf() * 10.0
+var _walk := 0.0
+var _air := 0.0
+var _sit := 0.0
+var _squash := 0.0
+var _was_grounded := true
+var _work := 0.0
+var _hand := [Vector3.ZERO, Vector3.ZERO]
+var _started := false
+static var _meshes := {}
+
+
+func _init(color := COLORS[0]) -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if _meshes.is_empty():
+		_build()
+	for key: String in ["pelvis", "chest", "head", "upper0", "upper1", "lower0", "lower1", "thigh0", "thigh1", "shin0", "shin1", "foot0", "foot1"]:
+		var n := Node3D.new()
+		add_child(n)
+		_p[key] = n
+		for q in _meshes[key.rstrip("01")]:
+			_show(n, q[0], q[1])
+	var helmet := Mats.paint(color, 0.28)
+	helmet.clearcoat_enabled = true
+	helmet.clearcoat = 0.6
+	_helmet = _show(_p.head, _meshes.helmet, helmet)
+	_eyes = _show(_p.head, _meshes.eyes, _light())
+	_dizzy = _show(_p.head, _meshes.dizzy, _light())
+	_dizzy.visible = false
+	_stars = Node3D.new()
+	_stars.visible = false
+	add_child(_stars)
+	for i in 4:
+		var s := _show(_stars, _meshes.star, Mats.glowing(Color(1.0, 0.78, 0.25), 2.2))
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		s.position = Vector3(cos(TAU * i / 4.0), 0.0, sin(TAU * i / 4.0)) * 0.27
+
+
+func set_color(c: Color) -> void:
+	(_helmet.material_override as StandardMaterial3D).albedo_color = c
+
+
+## Nur der Schatten: für die eigene Figur, die man selbst nicht sieht
+func shadow_only(layer: int) -> void:
+	for m: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		m.layers = layer
+	_stars.queue_free()
+	_stars = null
+
+
+static func _show(n: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var i := MeshInstance3D.new()
+	i.mesh = mesh
+	i.material_override = mat
+	i.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	n.add_child(i)
+	return i
+
+
+static var _glow: StandardMaterial3D
+
+static func _light() -> StandardMaterial3D:
+	if _glow == null:
+		_glow = Mats.glowing(Color(0.55, 0.95, 1.0), 1.8)
+	return _glow
+
+
+# --- Modell ---
+
+static func _build() -> void:
+	var cream := Mats.paint(Color(0.80, 0.74, 0.62), 0.42)
+	var visor := Mats.paint(Color(0.02, 0.025, 0.035), 0.12)
+
+	# Becken: Bügel mit zwei Hüftgelenken
+	var a := MeshKit.new()
+	a.box(Vector3(0, 0.02, 0), Vector3(0.17, 0.085, 0.11), Basis(), 0.028)
+	var b := MeshKit.new()
+	for s: float in [-1.0, 1.0]:
+		_ball(b, Vector3(s * HIP_X, 0, 0), 0.043)
+	_ball(b, Vector3(0, 0.09, 0), 0.032)
+	_meshes.pelvis = [[a.mesh(), cream], [b.mesh(), Mats.dark()]]
+
+	# Brustkorb: Wirbel, drei Rippenbögen, Schultersteg und ein leuchtendes Herz
+	a = MeshKit.new()
+	for i in 3:
+		var y := 0.20 + i * 0.075
+		var rx: float = [0.105, 0.135, 0.150][i]
+		var rib := PackedVector3Array()
+		for k in 24:
+			var t := TAU * k / 24.0
+			rib.append(Vector3(cos(t) * rx, y - 0.018 * sin(t), sin(t) * 0.088))
+		a.tube(rib, 0.0125, 8, true)
+	a.box(Vector3(0, 0.435, 0), Vector3(0.36, 0.05, 0.075), Basis(), 0.02)
+	a.box(Vector3(0, 0.33, -0.088), Vector3(0.036, 0.20, 0.018), Basis(), 0.007)
+	b = MeshKit.new()
+	for i in 4:
+		b.lathe(Vector3(0, 0.10 + i * 0.085, 0.01), [Vector2(0.016, 0), Vector2(0.030, 0.012), Vector2(0.030, 0.045), Vector2(0.016, 0.060)], 16)
+	b.tube(MeshKit.seg(Vector3(0, 0.06, 0.01), Vector3(0, 0.53, 0)), 0.017, 12)
+	for s: float in [-1.0, 1.0]:
+		_ball(b, Vector3(s * SHOULDER.x, SHOULDER.y, 0), 0.046)
+	var heart := MeshKit.new()
+	_ball(heart, Vector3(0, 0.275, -0.02), 0.040)
+	_meshes.chest = [[a.mesh(), cream], [b.mesh(), Mats.dark()], [heart.mesh(), Mats.glowing(Color(1.0, 0.50, 0.22), 1.6)]]
+
+	# Kopf: weicher Kasten mit Bildschirmgesicht, Ursprung am Hals
+	a = MeshKit.new()
+	a.box(Vector3(0, 0.125, 0), Vector3(0.25, 0.205, 0.215), Basis(), 0.045)
+	a.box(Vector3(0, 0.030, -0.01), Vector3(0.13, 0.05, 0.13), Basis(), 0.018)
+	b = MeshKit.new()
+	b.box(Vector3(0, 0.122, -0.103), Vector3(0.205, 0.145, 0.022), Basis(), 0.010)
+	var c := MeshKit.new()
+	for s: float in [-1.0, 1.0]:
+		c.xf = Transform3D(Basis(Vector3.BACK, -s * PI * 0.5), Vector3(s * 0.12, 0.125, 0))
+		c.lathe(Vector3(), [Vector2(0.040, 0), Vector2(0.040, 0.018), Vector2(0.026, 0.026), Vector2(0, 0.027)], 20)
+	_meshes.head = [[a.mesh(), cream], [b.mesh(), visor], [c.mesh(), Mats.dark()]]
+
+	var z := -0.1155
+	var smile := PackedVector3Array()
+	for i in 9:
+		var t := lerpf(-1.0, 1.0, i / 8.0)
+		smile.append(Vector3(t * 0.036, 0.078 + t * t * 0.016, z))
+	a = MeshKit.new()
+	for s: float in [-1.0, 1.0]:
+		a.xf = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5).scaled(Vector3(1, 1.25, 1)), Vector3(s * 0.048, 0.136, z + 0.004))
+		a.lathe(Vector3(), [Vector2(0.0205, 0), Vector2(0.0190, 0.004), Vector2(0, 0.006)], 20)
+	a.xf = Transform3D()
+	a.tube(smile, 0.0048, 8)
+	_meshes.eyes = a.mesh()
+	a = MeshKit.new()
+	for s: float in [-1.0, 1.0]:
+		for d: float in [-1.0, 1.0]:
+			a.box(Vector3(s * 0.048, 0.136, z), Vector3(0.050, 0.010, 0.005), Basis(Vector3.BACK, d * PI * 0.25), 0.002)
+	smile = PackedVector3Array()
+	for i in 17:
+		var t := lerpf(-1.0, 1.0, i / 16.0)
+		smile.append(Vector3(t * 0.040, 0.082 + sin(t * PI * 2.5) * 0.008, z))
+	a.tube(smile, 0.0048, 8)
+	_meshes.dizzy = a.mesh()
+
+	# Bauhelm: Schale mit Rippen und Schirm nach vorn
+	a = MeshKit.new()
+	var shell := []
+	for i in 11:
+		var t := PI * 0.5 * i / 10.0
+		shell.append(Vector2(cos(t) * 0.158, sin(t) * 0.135))
+	a.xf = Transform3D(Basis().scaled(Vector3(0.98, 1.0, 1.06)), Vector3(0, 0.190, 0.004))
+	a.lathe(Vector3(), shell, 32)
+	a.lathe(Vector3(), [Vector2(0.150, -0.010), Vector2(0.176, -0.010), Vector2(0.178, -0.002), Vector2(0.158, 0.006)], 32)
+	a.lathe(Vector3(), [Vector2(0.0, -0.004), Vector2(0.150, -0.010)], 32)
+	a.xf = Transform3D()
+	for x: float in [-0.045, 0.0, 0.045]:
+		var rib := PackedVector3Array()
+		for i in 13:
+			var t := lerpf(0.10, PI - 0.10, i / 12.0)
+			var k := sqrt(1.0 - pow(x / 0.158, 2.0))
+			rib.append(Vector3(x, 0.190 + sin(t) * 0.136 * k, 0.004 - cos(t) * 0.168 * k))
+		a.tube(rib, 0.0125 if x == 0.0 else 0.009, 8)
+	a.box(Vector3(0, 0.186, -0.185), Vector3(0.20, 0.012, 0.085), Basis(Vector3.RIGHT, 0.16), 0.005)
+	_meshes.helmet = a.mesh()
+
+	_meshes.upper = _limb(UPPER, 0.019, 0.034, cream)
+	var low := _limb(LOWER, 0.017, 0.0, cream)
+	a = MeshKit.new()          # Hand: Ballen, drei Finger, Daumen
+	a.box(Vector3(0, -LOWER - 0.012, 0), Vector3(0.052, 0.056, 0.038), Basis(), 0.014)
+	for i in 3:
+		a.tube(PackedVector3Array([Vector3((i - 1) * 0.019, -LOWER - 0.035, 0), Vector3((i - 1) * 0.020, -LOWER - 0.066, -0.008), Vector3((i - 1) * 0.019, -LOWER - 0.082, -0.030)]), 0.0085, 8)
+	low.append([a.mesh(), Mats.dark()])
+	_meshes.lower = low
+	_meshes.thigh = _limb(THIGH, 0.024, 0.041, cream)
+	_meshes.shin = _limb(SHIN, 0.021, 0.030, cream)
+	a = MeshKit.new()          # Fuß, Ursprung am Knöchel
+	a.box(Vector3(0, -0.040, -0.045), Vector3(0.095, 0.058, 0.215), Basis(), 0.022)
+	_meshes.foot = [[a.mesh(), cream]]
+	a = MeshKit.new()
+	for i in 3:
+		a.box(Vector3(), Vector3(0.062, 0.017, 0.012), Basis(Vector3.BACK, PI * i / 3.0), 0.003)
+	_meshes.star = a.mesh()
+
+
+static func _ball(m: MeshKit, at: Vector3, r: float) -> void:
+	var p := []
+	for i in 9:
+		var t := lerpf(-PI * 0.5, PI * 0.5, i / 8.0)
+		p.append(Vector2(cos(t) * r, sin(t) * r))
+	m.lathe(at, p, 18)
+
+
+## Knochen von 0 nach -length mit Gelenk am unteren Ende
+static func _limb(length: float, r: float, joint: float, mat: Material) -> Array:
+	var a := MeshKit.new()
+	a.lathe(Vector3(0, -length, 0), [Vector2(r * 0.7, 0.02), Vector2(r * 1.25, 0.05), Vector2(r * 0.9, length * 0.5), Vector2(r * 1.3, length - 0.05), Vector2(r * 0.7, length - 0.02)], 16)
+	var b := MeshKit.new()
+	b.tube(MeshKit.seg(Vector3.ZERO, Vector3(0, -length, 0)), r * 0.6, 10)
+	if joint > 0.0:
+		_ball(b, Vector3(0, -length, 0), joint)
+	return [[a.mesh(), mat], [b.mesh(), Mats.dark()]]
+
+
+# --- Bewegung ---
+
+static func _bone(from: Vector3, to: Vector3, front: Vector3) -> Transform3D:
+	var y := (from - to).normalized()
+	var x := y.cross(-front)
+	if x.length() < 0.01:
+		x = y.cross(Vector3.RIGHT)
+	x = x.normalized()
+	return Transform3D(Basis(x, y, x.cross(y)), from)
+
+
+## Zwei Knochen von a zum Ziel, das Gelenk knickt Richtung pole. Liefert [Gelenk, Ende].
+static func _reach(a: Vector3, goal: Vector3, l1: float, l2: float, pole: Vector3) -> Array:
+	var d := goal - a
+	var far := clampf(d.length(), absf(l1 - l2) + 0.01, l1 + l2 - 0.002)
+	var dir := d.normalized() if d.length() > 0.001 else Vector3.DOWN
+	var x := (l1 * l1 - l2 * l2 + far * far) / (2.0 * far)
+	var h := sqrt(maxf(0.0, l1 * l1 - x * x))
+	var side := (pole - dir * pole.dot(dir)).normalized()
+	return [a + dir * x + side * h, a + dir * far]
+
+
+func animate(delta: float) -> void:
+	_time += delta
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	var speed := flat.length()
+	var ease_in := func(now: float, goal: float, rate: float) -> float: return lerpf(now, goal, 1.0 - exp(-delta * rate))
+	_walk = ease_in.call(_walk, clampf(speed / 2.0, 0.0, 1.0) if grounded and not stunned else 0.0, 12.0)
+	_air = ease_in.call(_air, 0.0 if grounded or stunned else 1.0, 10.0)
+	_sit = ease_in.call(_sit, 1.0 if stunned else 0.0, 14.0 if stunned else 5.0)
+	_work = ease_in.call(_work, 1.0 if action >= 0 and not stunned else 0.0, 12.0)
+	if grounded and not _was_grounded:
+		_squash = 1.0
+	_was_grounded = grounded
+	_squash = move_toward(_squash, 0.0, delta * 4.5)
+	var stride := clampf(0.30 + speed * 0.10, 0.35, 0.85)
+	_phase = fmod(_phase + speed * delta * PI / stride, TAU)
+	var ahead := flat / speed if speed > 0.1 else Vector3.FORWARD
+	var run := clampf((speed - 3.0) / 3.5, 0.0, 1.0)
+
+	# Füße
+	var feet: Array[Vector3] = [Vector3(), Vector3()]
+	var tilt := [0.0, 0.0]
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		var t := fposmod(_phase + PI * i, TAU) / PI
+		var walk := Vector3(s * HIP_X, ANKLE, 0)
+		if t < 1.0:
+			walk += ahead * stride * (0.5 - t) * _walk
+		else:
+			var u := t - 1.0
+			walk += ahead * stride * (smoothstep(0.0, 1.0, u) - 0.5) * _walk
+			walk.y += sin(u * PI) * (0.10 + 0.10 * run) * _walk
+			tilt[i] = -sin(u * PI) * 0.5 * _walk
+		var air := Vector3(s * (HIP_X + 0.03), 0.26 if i == 0 else 0.12, -0.18 if i == 0 else 0.16)
+		var sit := Vector3(s * 0.20, ANKLE + 0.01, -0.70 + 0.04 * s)
+		feet[i] = walk.lerp(air, _air).lerp(sit, _sit)
+		tilt[i] = lerpf(lerpf(tilt[i], -0.35, _air), 1.15, _sit)
+
+	# Becken, Brust, Kopf
+	var bob := absf(sin(_phase)) * (0.035 + 0.02 * run) * _walk
+	var breath := sin(_time * 1.9) * 0.006 * (1.0 - _walk)
+	var hip := Vector3(sin(_phase) * 0.012 * _walk, HIP - 0.035 * _walk - 0.03 * run + bob + breath - _squash * sin(_squash * PI) * 0.16, 0)
+	hip.y -= maxf(0.0, -pitch - 0.55) * 0.35 * _work        # für Arbeit am Boden in die Knie
+	hip = hip.lerp(Vector3(0, 0.12, 0.05), _sit)
+	var swirl := Vector2(cos(_time * 3.2), sin(_time * 3.2)) * _sit
+	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.10 * _air + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _squash * 0.15
+	var turn := sin(_phase) * 0.10 * _walk
+	var body := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, lean) * Basis(Vector3.BACK, swirl.x * 0.10 - ahead.x * 0.06 * _walk)
+	_p.pelvis.transform = Transform3D(Basis(Vector3.UP, -turn), hip)
+	_p.chest.transform = Transform3D(body, hip)
+	var look := clampf(pitch, -1.1, 0.9) * 0.8 * (1.0 - _sit)
+	var head := Basis(Vector3.RIGHT, look + swirl.y * 0.28 - 0.1 * _sit) * Basis(Vector3.BACK, swirl.x * 0.30 + sin(_time * 0.7) * 0.03)
+	var neck := hip + body * Vector3(0, 0.525, 0)
+	_p.head.transform = Transform3D(head, neck)
+	_eyes.visible = not stunned
+	_dizzy.visible = stunned
+	var blink := fmod(_time, 3.7)
+	_eyes.scale.y = 0.12 if blink < 0.11 else 1.0
+	_eyes.position.y = 0.122 * (1.0 - _eyes.scale.y)
+	if _stars:
+		_stars.visible = _sit > 0.35
+		_stars.transform = Transform3D(Basis(Vector3.RIGHT, 0.16) * Basis(Vector3.UP, _time * 3.6), neck + head * Vector3(0, 0.38, 0))
+		for i in _stars.get_child_count():
+			var star: Node3D = _stars.get_child(i)
+			star.basis = Basis(Vector3.UP, -PI * 0.5 - TAU * i / 4.0) * Basis(Vector3.BACK, _time * 2.0 + i)
+
+	# Beine
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		var from := hip + Vector3(s * HIP_X, 0, 0)
+		var pole := Vector3(s * 0.12, 0.0, -1.0).lerp(Vector3(s * 0.25, 1.0, -0.2), _sit)
+		var q := _reach(from, feet[i], THIGH, SHIN, pole)
+		_p["thigh%d" % i].transform = _bone(from, q[0], pole)
+		_p["shin%d" % i].transform = _bone(q[0], q[1], pole)
+		_p["foot%d" % i].transform = Transform3D(Basis(Vector3.UP, -s * 0.10) * Basis(Vector3.RIGHT, tilt[i]), q[1])
+
+	_arms(delta, hip, body)
+
+
+func _arms(delta: float, hip: Vector3, body: Basis) -> void:
+	var aim := Vector3(0, sin(pitch), -cos(pitch))
+	var lift := 0.0
+	var hold := Basis()
+	match tool:
+		Plan.HAMMER:
+			lift = 1.0 - exp(-maxf(swing - 0.05, 0.0) * 9.0)
+			lift = maxf(lift - smoothstep(Worker.BEAT - 0.10, Worker.BEAT, swing) * 0.25, 0.0)
+			var up := lerpf(0.75, lift * 1.5 - 0.15, _work) + pitch * _work
+			hold = Basis(Vector3.RIGHT, up - 0.35) * Basis(Vector3.UP, -PI * 0.5)     # Schlagfläche nach vorn
+		Plan.SAW:
+			hold = Basis(Vector3.RIGHT, lerpf(-0.9, pitch * 0.5 + 0.15, _work)) * Basis(Vector3.UP, PI * 0.5)
+		Plan.SCREW:
+			hold = Basis(Vector3.RIGHT, lerpf(0.9, PI * 0.5 + pitch, _work)) * Basis(Vector3.UP, _time * 13.0 * _work)
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		var from := hip + body * Vector3(s * SHOULDER.x, SHOULDER.y, 0)
+		var beat := sin(_phase + PI * i)
+		var free := Vector3(s * 0.05, -0.47 + 0.10 * _walk, -0.05 - beat * 0.24 * _walk)
+		if i == 1:       # die rechte Hand trägt das Werkzeug
+			free = Vector3(0.05, -0.34, -0.24 - beat * 0.08 * _walk)
+			var busy := aim * 0.44 + Vector3(-0.10, -0.06, 0)
+			match tool:
+				Plan.HAMMER: busy += Vector3(0.08, lift * 0.26, lift * 0.20)
+				Plan.SAW: busy += aim * (sin(_time * 9.5) * 0.09 - 0.05)
+			free = free.lerp(busy, _work)
+		else:
+			free = free.lerp(aim * 0.36 + Vector3(0.12, -0.14, 0), _work * 0.8)
+		var air := Vector3(s * 0.34, 0.10 + 0.08 * sin(_time * 14.0 + i * 2.0), -0.12)
+		var sit := Vector3(s * 0.16, -0.40, 0.24)
+		if i == 0:       # eine Hand am Helm, die andere stützt
+			sit = Vector3(0.09, 0.22, -0.06)
+		var goal := from + free.lerp(air, _air * (0.35 if i == 1 else 1.0)).lerp(sit, _sit)
+		if i == 1 and grip_at != Vector3.INF:
+			goal = grip_at
+		goal.y = maxf(goal.y, 0.05)
+		_hand[i] = goal if not _started else (_hand[i] as Vector3).lerp(goal, 1.0 - exp(-delta * 28.0))
+		var pole := Vector3(s * 0.55, -0.6, 0.6)
+		var q := _reach(from, _hand[i], UPPER, LOWER, pole)
+		var front := aim.lerp(Vector3.FORWARD, 0.5)
+		_p["upper%d" % i].transform = _bone(from, q[0], front)
+		_p["lower%d" % i].transform = _bone(q[0], q[1], front)
+		if i == 1 and _tool:
+			_tool.visible = grip_at == Vector3.INF
+			var palm: Vector3 = q[1] + (q[1] - q[0]).normalized() * 0.045
+			_tool.transform = Transform3D(hold.scaled(Vector3.ONE * TOOL_SIZE), palm - hold * GRIP[tool] * TOOL_SIZE)
+	_started = true
+	if _tool_key != tool * 10 + tier and grip_at == Vector3.INF:
+		_tool_key = tool * 10 + tier
+		if _tool:
+			_tool.queue_free()
+		_tool = ToolModels.make(tool, tier)
+		_tool.visible = false
+		add_child(_tool)

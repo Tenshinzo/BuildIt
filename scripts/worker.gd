@@ -13,6 +13,7 @@ const NAMES: Array[String] = ["Hammer", "Saw", "Screwdriver"]
 signal struck(perfect: bool)
 signal fetched(material: int)
 signal bench_used
+signal gave
 signal empty(material: int)
 
 var site: Site
@@ -22,7 +23,7 @@ var views: Array[PartView] = []
 var tool := Plan.HAMMER
 var target := -1                 ## Bauteil unter dem Fadenkreuz, zum Werkzeug passend
 var other := -1                  ## Bauteil, das ein anderes Werkzeug braucht
-var use := {}                    ## {"bench"} oder {"supply": 0..2}
+var use := {}                    ## {"bench"}, {"supply": 0..2} oder {"mate": Spieler}
 var held := false                ## linke Maustaste
 var take_held := false
 var back_held := false
@@ -32,6 +33,7 @@ var gauge := 0.0                 ## Fortschritt der aktuellen Schraube
 var accuracy := 0.0              ## wie genau die Säge geführt wird, 0 bis 1
 var working := false
 var cut := {}
+var strikes := 0                 ## zählt die Schläge, damit Mitspieler sie sehen
 
 # Zahlen für die Auswertung am Ende
 var stats := {"work": 0.0, "time": 0.0, "trips": 0, "perfect": 0, "supply": 0.0}
@@ -197,6 +199,7 @@ func _strike(perfect: bool) -> void:
 	var secs := clampf(beat, 0.5, BEAT * 1.15) if beat < 5.0 else BEAT
 	beat = 0.0
 	_swing = 0.0
+	strikes += 1
 	_buffer = false
 	views[target].strike_from(_hit)
 	var at := _hit
@@ -232,7 +235,7 @@ func _ray(mask: int, length := REACH) -> Dictionary:
 func _physics_process(_delta: float) -> void:
 	use = {}
 	other = -1
-	if not player.active:
+	if not player.can_act():
 		_set_target(-1)
 		return
 	var u := _ray(1 | Yard.USE_LAYER, 3.2)
@@ -240,6 +243,8 @@ func _physics_process(_delta: float) -> void:
 		use = {"bench": true}
 	elif u and u.collider.has_meta("supply"):
 		use = {"supply": u.collider.get_meta("supply")}
+	elif u and u.collider.has_meta("mate"):
+		use = {"mate": u.collider.get_meta("mate")}
 	# Angefangene Schnitte und Schrauben festhalten, solange gedrückt ist
 	if held and working and tool != Plan.HAMMER and target >= 0 and site.is_open(target) and site.act(target) == tool:
 		var spot: Vector3 = views[target].cut_spot(player.cam.global_position).pos if tool == Plan.SAW else views[target].screw_spot().origin
@@ -289,7 +294,7 @@ func _process(delta: float) -> void:
 	var sawing := false
 	var driving := false
 	_dot.visible = false
-	if not player.active:
+	if not player.can_act():
 		held = false
 	if target >= 0:
 		match tool:
@@ -368,9 +373,15 @@ func _report(delta: float, quality: float) -> void:
 
 func _carry(delta: float) -> void:
 	_fetch -= delta
-	if not use.has("supply") or not (take_held or back_held):
+	if _fetch > 0.0 or not (take_held or back_held):
 		return
-	if _fetch > 0.0:
+	if use.has("mate") and take_held:
+		_fetch = 0.09
+		if site.give(player.pid, use.mate, tool) > 0:
+			sounds.take(tool, 0.6)
+			gave.emit()
+		return
+	if not use.has("supply"):
 		return
 	_fetch = 0.055
 	var m: int = use.supply
@@ -389,9 +400,25 @@ func use_pressed() -> void:
 
 # --- Bewegung der Werkzeuge ---
 
+## Was die Figur gerade sichtbar tut, für Mitspieler: -1 oder das arbeitende Werkzeug
+func action() -> int:
+	if tool == Plan.HAMMER:
+		return tool if target >= 0 and _swing < BEAT * 1.6 else -1
+	return tool if working else -1
+
+
+func tier(i := tool) -> int:
+	return maxi(_tiers[i], 0)
+
+
+## Wo die rechte Hand am Werkzeug sitzt, in Weltkoordinaten
+func hand() -> Vector3:
+	return _models[tool].global_transform * Robot.GRIP[tool] if _models[tool] else Vector3.INF
+
+
 func _rest_pose() -> Transform3D:
 	var c := player.cam.global_transform
-	var drop := Vector3(0, -0.30 * _swap * _swap, 0)
+	var drop := Vector3(0, -0.30 * _swap * _swap - 0.45 * player.lying, 0)
 	var sway := Vector3(cos(player._bob) * 0.006, sin(player._bob * 2.0) * 0.006, 0)
 	match tool:
 		Plan.HAMMER:

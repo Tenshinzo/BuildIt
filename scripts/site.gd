@@ -3,14 +3,17 @@ extends RefCounted
 ## Der Bauzustand: Arbeit an jedem Bauteil, gemeinsame Kasse und je Spieler Upgrades und Tasche.
 ##
 ## Hier steckt die ganze Spielregel, aber keine Szene, keine Eingabe und kein Bild. Alle Änderungen
-## laufen über work(), take(), put_back() und buy() mit einer Spieler-Nummer. Für das Online-Spiel
-## ruft später nur der Host diese Funktionen auf und verteilt die Signale, ein Spielstand ist to_dict().
+## laufen über work(), snap_screw(), take(), put_back(), give() und buy() mit einer Spieler-Nummer.
+## Im Netz rechnet nur der Host. Bei Gästen ist remote gesetzt: Dieselben Funktionen schicken dann nur
+## die Bitte los, und der Stand kommt über apply() zurück. Ein Spielstand ist to_dict().
 
 signal part_changed(id: int)
 signal part_done(id: int)
 signal stage_done(stage: int)
 signal money_changed(amount: float)
 signal player_changed(pid: int)
+signal bought(pid: int, id: String)
+signal given(from: int, to: int, material: int, count: int)
 
 const FORMAT := 1
 const RATE: Array[float] = [1.0, 2.5]          ## Punkte pro Sekunde je Werkzeugstufe
@@ -25,6 +28,8 @@ var money := 0.0
 var clock := 0.42                              ## Tageszeit, 0 bis 1
 var players := {}                              ## pid -> {up: {id: true}, bag: [3], left: [3]}
 var stage := 0
+var shared := {}                               ## Upgrades, die auf der Baustelle stehen und für alle gelten
+var remote := Callable()                       ## nur bei Gästen: remote.call(Name, Argumente)
 
 
 func _init(p: Plan) -> void:
@@ -40,7 +45,7 @@ func join(pid: int) -> void:
 # --- Abfragen ---
 
 func has(pid: int, upgrade: String) -> bool:
-	return players[pid].up.has(upgrade)
+	return players[pid].up.has(upgrade) or shared.has(upgrade)
 
 
 func rate(pid: int, act: int) -> float:
@@ -121,7 +126,11 @@ func finished() -> bool:
 ## Arbeit an einem Bauteil. seconds: Arbeitszeit, quality: Timing 0 bis 1.
 ## Gibt die geleisteten Punkte zurück, 0 wenn es nicht geht.
 func work(pid: int, id: int, tool: int, seconds: float, quality := 0.0) -> float:
-	if id < 0 or id >= done.size() or not is_open(id) or act(id) != tool:
+	if id < 0 or id >= done.size() or not is_open(id) or act(id) != tool or not is_finite(seconds) or not is_finite(quality):
+		return 0.0
+	if remote.is_valid():
+		if supplied(pid, tool):
+			remote.call(&"work", [id, tool, seconds, quality])
 		return 0.0
 	var me: Dictionary = players[pid]
 	seconds = clampf(seconds, 0.0, 2.0)
@@ -137,7 +146,10 @@ func work(pid: int, id: int, tool: int, seconds: float, quality := 0.0) -> float
 
 ## Perfekt losgelassene Schraube: der Rest dieser Schraube sitzt sofort, die nächste startet mit Schwung.
 func snap_screw(pid: int, id: int) -> float:
-	if not is_open(id) or act(id) != Plan.SCREW:
+	if id < 0 or id >= done.size() or not is_open(id) or act(id) != Plan.SCREW:
+		return 0.0
+	if remote.is_valid():
+		remote.call(&"snap_screw", [id])
 		return 0.0
 	var per := screw_points(id)
 	var f := screw_fraction(id)
@@ -186,7 +198,9 @@ func _check_stage() -> void:
 
 func take(pid: int, material: int, count := 1) -> int:
 	var n := mini(count, capacity(pid) - carried(pid))
-	if n > 0:
+	if n > 0 and remote.is_valid():
+		remote.call(&"take", [material, n])
+	elif n > 0:
 		players[pid].bag[material] += n
 		player_changed.emit(pid)
 	return maxi(n, 0)
@@ -194,10 +208,28 @@ func take(pid: int, material: int, count := 1) -> int:
 
 func put_back(pid: int, material: int, count := 1) -> int:
 	var n := mini(count, players[pid].bag[material])
-	if n > 0:
+	if n > 0 and remote.is_valid():
+		remote.call(&"put_back", [material, n])
+	elif n > 0:
 		players[pid].bag[material] -= n
 		player_changed.emit(pid)
-	return n
+	return maxi(n, 0)
+
+
+## Material an einen Mitspieler weitergeben
+func give(pid: int, to: int, material: int, count := 1) -> int:
+	if pid == to or not players.has(to):
+		return 0
+	var n := mini(mini(count, players[pid].bag[material]), capacity(to) - carried(to))
+	if n > 0 and remote.is_valid():
+		remote.call(&"give", [to, material, n])
+	elif n > 0:
+		players[pid].bag[material] -= n
+		players[to].bag[material] += n
+		player_changed.emit(pid)
+		player_changed.emit(to)
+		given.emit(pid, to, material, n)
+	return maxi(n, 0)
 
 
 func can_buy(pid: int, id: String) -> bool:
@@ -213,11 +245,69 @@ func can_buy(pid: int, id: String) -> bool:
 func buy(pid: int, id: String) -> bool:
 	if not can_buy(pid, id):
 		return false
+	if remote.is_valid():
+		remote.call(&"buy", [id])
+		return false
 	money -= Upgrades.find(id).price
-	players[pid].up[id] = true
+	_own(pid, id)
 	money_changed.emit(money)
-	player_changed.emit(pid)
 	return true
+
+
+func _own(pid: int, id: String) -> void:
+	if Upgrades.find(id).get("shared", false):
+		shared[id] = true
+	else:
+		players[pid].up[id] = true
+	player_changed.emit(pid)
+	bought.emit(pid, id)
+
+
+# --- Netz ---
+
+## Bitte eines Gastes beim Host ausführen. Was nicht passt, wird übergangen.
+func request(pid: int, what: StringName, a: Array) -> void:
+	if not players.has(pid):
+		return
+	var kinds := {&"work": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT], &"snap_screw": [TYPE_INT], &"take": [TYPE_INT, TYPE_INT],
+		&"put_back": [TYPE_INT, TYPE_INT], &"give": [TYPE_INT, TYPE_INT, TYPE_INT], &"buy": [TYPE_STRING]}
+	if not kinds.has(what) or a.map(func(v: Variant) -> int: return typeof(v)) != kinds[what]:
+		return
+	var material: int = {&"take": 0, &"put_back": 0, &"give": 1}.get(what, -1)
+	if material >= 0 and (a[material] < 0 or a[material] > 2):
+		return
+	callv(what, [pid] + a)
+
+
+## Vorrat eines Spielers in Kurzform: Tasche und angefangene Stücke
+func pockets(pid: int) -> PackedFloat32Array:
+	var p: Dictionary = players[pid]
+	return PackedFloat32Array(p.bag + p.left)
+
+
+## Änderungen vom Host übernehmen: parts und values gehören zusammen, dazu Kasse, Taschen und neue Upgrades
+func apply(parts: PackedInt32Array, values: PackedFloat32Array, purse: float, bags: Dictionary, owned: Array) -> void:
+	money = purse
+	for pid: int in bags:
+		join(pid)
+		var b: PackedFloat32Array = bags[pid]
+		players[pid].bag = [int(b[0]), int(b[1]), int(b[2])]
+		players[pid].left = [b[3], b[4], b[5]]
+		player_changed.emit(pid)
+	for o: Array in owned:
+		join(o[0])
+		_own(o[0], o[1])
+	for i in mini(parts.size(), values.size()):
+		var id := parts[i]
+		if id < 0 or id >= done.size():
+			continue
+		var before := is_done(id)
+		done[id] = values[i]
+		part_changed.emit(id)
+		if is_done(id) and not before:
+			part_done.emit(id)
+			_check_stage()
+	money_changed.emit(money)
 
 
 # --- Spielstand ---
@@ -227,7 +317,7 @@ func to_dict() -> Dictionary:
 	for pid: int in players:
 		var p: Dictionary = players[pid]
 		who[str(pid)] = {"up": p.up.keys(), "bag": p.bag.duplicate(), "left": p.left.duplicate()}
-	return {"format": FORMAT, "plan": Plan.VERSION, "done": Array(done), "money": money, "clock": clock, "players": who}
+	return {"format": FORMAT, "plan": Plan.VERSION, "done": Array(done), "money": money, "clock": clock, "shared": shared.keys(), "players": who}
 
 
 func from_dict(d: Dictionary) -> bool:
@@ -238,6 +328,9 @@ func from_dict(d: Dictionary) -> bool:
 	money = float(d.money)
 	clock = float(d.clock)
 	players.clear()
+	shared.clear()
+	for u in d.get("shared", []):
+		shared[str(u)] = true
 	for key: String in d.players:
 		var p: Dictionary = d.players[key]
 		var up := {}

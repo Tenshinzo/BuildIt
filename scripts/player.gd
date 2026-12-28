@@ -6,6 +6,8 @@ const WALK := 4.2
 const JUMP := 4.6
 const EYE := 1.66
 const STEP := 0.36
+const GRAVITY := 12.5
+const FALL := 2.5 * JUMP * JUMP / (2.0 * GRAVITY)    ## tiefer als zweieinhalb Sprunghöhen tut weh, etwa 2,1 m
 
 var site: Site
 var pid := 1
@@ -19,6 +21,11 @@ var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
 signal stepped
 signal landed
+signal crashed(height: float)
+
+var stun := 0.0                ## Sekunden, die man noch benommen am Boden sitzt
+var lying := 0.0               ## 0 steht, 1 sitzt, für Kamera und Anzeige
+var _top := 0.0                ## höchster Punkt seit dem letzten Bodenkontakt
 
 var _bob := 0.0
 var _eye_lag := 0.0
@@ -61,6 +68,11 @@ func look(relative: Vector2) -> void:
 	pitch = clampf(pitch - relative.y * 0.0022 * sensitivity, -1.52, 1.52)
 
 
+## Darf gerade etwas tun: kein Fenster offen und nicht benommen
+func can_act() -> bool:
+	return active and stun <= 0.0
+
+
 func shake(amount: float) -> void:
 	_shake = minf(_shake + amount, 0.05)
 
@@ -73,8 +85,9 @@ func speed() -> float:
 
 
 func _physics_process(delta: float) -> void:
-	var dir := auto_move
-	if active:
+	stun = maxf(stun - delta, 0.0)
+	var dir := auto_move if stun <= 0.0 else Vector2.ZERO
+	if can_act():
 		dir += Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
 	dir = dir.limit_length(1.0)
 	var want := Basis(Vector3.UP, yaw) * Vector3(dir.x, 0, dir.y) * speed()
@@ -82,18 +95,22 @@ func _physics_process(delta: float) -> void:
 	velocity.x = flat.x
 	velocity.z = flat.z
 	if is_on_floor():
-		if active and Input.is_physical_key_pressed(KEY_SPACE):
+		if can_act() and Input.is_physical_key_pressed(KEY_SPACE):
 			velocity.y = JUMP
 	else:
-		velocity.y -= 12.5 * delta
+		velocity.y -= GRAVITY * delta
 	if is_on_floor() and want.length() > 0.5:
 		_climb(flat * delta)
 	var before := global_position
 	var fall := -velocity.y
 	var air := not is_on_floor()
+	_top = maxf(_top, before.y) if air else before.y
 	move_and_slide()
 	if air and is_on_floor() and fall > 2.5:
 		landed.emit()
+	if air and is_on_floor() and _top - global_position.y > FALL:
+		stun = clampf(1.6 + (_top - global_position.y) * 0.35, 2.4, 4.0)
+		crashed.emit(_top - global_position.y)
 	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
 	walked += moved
 	if is_on_floor():
@@ -108,6 +125,7 @@ func _physics_process(delta: float) -> void:
 		global_position = Vector3(c.x, global_position.y, c.y + 10.0)
 	if global_position.y < -5.0:
 		global_position = World.DEPOT
+		_top = global_position.y
 
 
 ## Kleine Stufen wie das Fundament einfach hochgehen
@@ -136,12 +154,14 @@ func _climb(motion: Vector3) -> void:
 func _process(delta: float) -> void:
 	_eye_lag = lerpf(_eye_lag, 0.0, 1.0 - exp(-delta * 12.0))
 	_shake = move_toward(_shake, 0.0, delta * 0.16)
+	lying = lerpf(lying, 1.0 if stun > 0.45 else 0.0, 1.0 - exp(-delta * (11.0 if stun > 0.45 else 5.0)))
+	var daze := Time.get_ticks_msec() * 0.0032
 	var v := Vector2(velocity.x, velocity.z).length() if is_on_floor() else 0.0
 	_bob += delta * v * 1.75
 	var amp := clampf(v / 4.0, 0.0, 1.2)
 	var body := get_global_transform_interpolated().origin
-	cam.global_position = body + Vector3(0, EYE - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)
-	cam.rotation = Vector3(pitch + randf_range(-1, 1) * _shake * 0.4, yaw + randf_range(-1, 1) * _shake * 0.4, cos(_bob) * 0.0016 * amp)
+	cam.global_position = body + Vector3(0, EYE - 0.98 * lying - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)
+	cam.rotation = Vector3(pitch + sin(daze) * 0.06 * lying + randf_range(-1, 1) * _shake * 0.4, yaw + randf_range(-1, 1) * _shake * 0.4, cos(_bob) * 0.0016 * amp + cos(daze) * 0.11 * lying)
 
 
 ## Für Aufnahmen und Testläufe: direkt hinschauen
