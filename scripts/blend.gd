@@ -6,6 +6,7 @@ extends RefCounted
 const FIGURE := "figure/Figur"
 const GEAR := "figure/Ausruestung"
 const BENCH := "yard/Werkbank"
+const SITE := "yard/Geraete"
 const YARD := "yard/Lager"
 
 static var _files := {}        ## Datei -> {Name: Netz}

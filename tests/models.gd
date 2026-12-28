@@ -42,12 +42,13 @@ func _init() -> void:
 		Blend.FIGURE: Robot.BONES.values() + ["Hand_links", "Guertel", "Helm", "Augen", "Mund", "Benommen", "Stern", "Oberarm_rechts", "Unterarm_rechts", "Faust",
 			"Faust_Finger", "Tasche_klein", "Tasche_gross", "Weste", "Tragegestell", "Schuh", "Schuhschaft", "Sohle", "Sprintstreifen", "Stirnlampe", "Suchantenne"],
 		Blend.BENCH: ["Stufe1", "Stufe2", "Lochwand_Loecher", "Stufe3", "Bildschirm", "Matte_Raster", "Stufe4", "Stufe5", "Hologramm"],
-		Blend.GEAR: ["Frachtrucksack", "Jetpack", "Flamme", "Zusatztanks", "Schwebeduesen", "Leitflossen", "Klettermanschette_links", "Klettermanschette_rechts",
+		Blend.GEAR: ["Frachtrucksack", "Jetpack", "Flamme", "Zusatztanks", "Schwebeduesen", "Leitflossen", "Energiezelle", "Klettermanschette_links", "Klettermanschette_rechts",
 			"Schwebekiste", "Kaffeebecher", "Haken", "Seilrolle", "Kletterfuss", "Schwebemodul", "Schubkarre", "Schubkarrenrad"],
+		Blend.SITE: ["Materialkiste", "Baustrahler", "Flutlichtmast", "Seilpfosten", "Aufzug_Plattform", "Aufzug_Rahmen", "Baustrahler_Glas", "Flutlichtmast_Glas", "Drohne", "Drohnenrotor", "Drohnenladung", "Auftragsmarke", "Spendenbox"],
 		Blend.YARD: ["Lager_Stein", "Lager_Holz", "Lager_Schrauben", "Lager_Glas"] + Yard.SIGNS.values(),
 	}
 	for file: String in wanted:
-		var far: float = {Blend.FIGURE: 1.0, Blend.GEAR: 1.9, Blend.BENCH: 4.2, Blend.YARD: 3.2}[file]      # größte erlaubte Ausdehnung in Metern
+		var far: float = {Blend.FIGURE: 1.0, Blend.GEAR: 1.9, Blend.SITE: 10.0, Blend.BENCH: 4.2, Blend.YARD: 3.2}[file]      # größte erlaubte Ausdehnung in Metern
 		var have := Blend.parts(file)
 		for piece: String in wanted[file]:
 			check(have.has(piece), "%s.blend: Teil %s fehlt" % [file.get_file(), piece])
