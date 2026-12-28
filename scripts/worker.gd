@@ -3,7 +3,7 @@ extends Node3D
 ## Zielen, Werkzeug führen und das Timing der drei Tätigkeiten.
 ## Meldet Arbeit nur an Site.work() und Site.snap_screw(), ändert den Bau nie selbst.
 
-const REACH := 4.5
+const REACH := 2.8                          ## ab Auge gemessen, tests/reach.gd beweist, dass das überall reicht
 const BEAT := 0.72                          ## Takt der Hammerschläge in Sekunden
 const SWEET_BEFORE := 0.10
 const SWEET_AFTER := 0.17

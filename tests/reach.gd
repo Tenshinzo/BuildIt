@@ -4,7 +4,7 @@ extends Node
 ## godot --headless --path . -- run=reach        mit kind=birdhouse für die Tutorial-Welt
 
 var game: Node
-var shape := CapsuleShape3D.new()
+var shape := CylinderShape3D.new()
 
 
 func _ready() -> void:
@@ -33,7 +33,7 @@ func _ready() -> void:
 			break
 		await get_tree().physics_frame
 		await get_tree().physics_frame
-		if layout < 0 or checked % 12 == 0 or s.stage != layout:
+		if layout < 0 or checked % 8 == 0 or s.stage != layout:
 			layout = s.stage
 			spots = _spots()
 		var act := s.act(id)
@@ -41,7 +41,10 @@ func _ready() -> void:
 		checked += 1
 		if from == Vector3.INF:
 			bad += 1
-			print("unerreichbar: %d %s %s bei %s" % [id, s.plan.parts[id].label, Worker.NAMES[act], s.plan.parts[id].xform.origin])
+			var near := INF
+			for q in spots:
+				near = minf(near, (q + Vector3(0, Player.EYE, 0)).distance_to(game.views[id].screw_spot().origin if act == Plan.SCREW else (game.views[id].cut_spot(q).pos if act == Plan.SAW else game.views[id].global_position)))
+			print("unerreichbar: %d %s %s bei %s, nächster Platz %.2f m" % [id, s.plan.parts[id].label, Worker.NAMES[act], s.plan.parts[id].xform.origin, near])
 		s.players[1].bag[act] = 999
 		while s.act(id) == act:
 			s.work(1, id, act, 2.0)
@@ -50,27 +53,66 @@ func _ready() -> void:
 	get_tree().quit(int(bad > 0))
 
 
-## Alle Stellen, an denen ein Mensch stehen kann, auch drinnen und auf dem Gerüst
+const CELL := 0.3
+const CLIMB := 1.7        ## Sprung und Griff nach der Kante, etwas knapper als in player.gd
+
+## Alle Stellen, an die man ohne Upgrades kommt: zu Fuß, über Treppen und durch Hochziehen an Kanten.
+## Von einem Platz vor dem Bau aus breitet sich die Suche aus.
 func _spots() -> Array[Vector3]:
-	var out: Array[Vector3] = []
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = shape
 	q.collision_mask = 1
-	for ix in range(-13, 14):
-		for iz in range(-15, 16):
-			for top: float in [2.6, 1.4]:
-				var a: Vector3 = game.plan.center + Vector3(ix * 0.4, top, iz * 0.4)
-				var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + Vector3.DOWN * 3.0, 1))
-				if not h or h.normal.y < 0.9:
+	var cells := {}
+	for ix in range(-20, 21):
+		for iz in range(-20, 25):
+			var a: Vector3 = game.plan.center + Vector3(ix * CELL, 7.0, iz * CELL)
+			var here: Array[Vector3] = []
+			while a.y > 0.0 and here.size() < 4:
+				var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, Vector3(a.x, -0.5, a.z), 1))
+				if not h:
+					break
+				var at: Vector3 = h.position
+				a.y = at.y - 0.06
+				if h.normal.y < 0.7:
 					continue
-				var y: float = h.position.y
-				if y > 0.5 and not (y > 1.85 and y < 2.0 and absf(a.x) > 3.1):
-					continue          # auf Mauern und Tischen steht niemand
-				q.transform = Transform3D(Basis(), Vector3(a.x, y + 0.06 + 0.85, a.z))
-				if space.intersect_shape(q, 1).is_empty() and not out.has(Vector3(a.x, y, a.z)):
-					out.append(Vector3(a.x, y, a.z))
+				q.transform = Transform3D(Basis(), at + Vector3.UP * (0.12 + 0.85 + 0.27 * sqrt(1.0 - h.normal.y * h.normal.y) / h.normal.y))
+				if space.intersect_shape(q, 1).is_empty():
+					here.append(at)
+			cells[Vector2i(ix, iz)] = here
+	var first := Vector2i(0, 22)
+	var out: Array[Vector3] = []
+	var seen := {}
+	var todo: Array = [[first, 0]]
+	seen[[first, 0]] = true
+	while not todo.is_empty():
+		var now: Array = todo.pop_back()
+		var from: Vector3 = cells[now[0]][now[1]]
+		out.append(from)
+		for dx in range(-3, 4):
+			for dz in range(-3, 4):
+				var c: Vector2i = now[0] + Vector2i(dx, dz)
+				if not cells.has(c) or dx * dx + dz * dz > 9:
+					continue
+				for k in cells[c].size():
+					var key := [c, k]
+					if seen.has(key):
+						continue
+					var to: Vector3 = cells[c][k]
+					var up := to.y - from.y
+					if up > CLIMB or (absi(dx) + absi(dz) > 2 and up < 0.3) or not _free(space, from, to):
+						continue
+					seen[key] = true
+					todo.append(key)
 	return out
+
+
+func _free(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> bool:
+	var top := maxf(from.y, to.y)
+	for h: float in [0.35, 0.9, 1.6]:
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(from.x, top + h, from.z), Vector3(to.x, top + h, to.z), 1)):
+			return false
+	return true
 
 
 func _find(id: int, act: int, spots: Array[Vector3]) -> Vector3:

@@ -8,6 +8,7 @@ const EYE := 1.66
 const STEP := 0.36
 const GRAVITY := 12.5
 const FALL := 2.5 * JUMP * JUMP / (2.0 * GRAVITY)    ## tiefer als zweieinhalb Sprunghöhen tut weh, etwa 2,1 m
+const GRAB := 1.05            ## so hoch über den Füßen greift man im Sprung nach einer Kante
 
 var site: Site
 var pid := 1
@@ -26,7 +27,10 @@ signal crashed(height: float)
 
 var stun := 0.0                ## Sekunden, die man noch benommen am Boden sitzt
 var lying := 0.0               ## 0 steht, 1 sitzt, für Kamera und Anzeige
-var _top := 0.0                ## höchster Punkt seit dem letzten Bodenkontakt
+var climbing := 0.0            ## 0 bis 1, während man sich an einer Kante hochzieht
+var auto_jump := false         ## für die Testläufe
+var _top := 0.0                ## Höhe, von der aus man zuletzt abgesprungen oder heruntergefallen ist
+var _ledge := []               ## [Start, Ziel, Dauer, Richtung] beim Hochziehen
 
 var _bob := 0.0
 var _eye_lag := 0.0
@@ -99,17 +103,24 @@ func _physics_process(delta: float) -> void:
 	var flat := Vector3(velocity.x, 0, velocity.z).lerp(want, 1.0 - exp(-delta * (14.0 if is_on_floor() else 4.0)))
 	velocity.x = flat.x
 	velocity.z = flat.z
+	var jump := can_act() and Input.is_physical_key_pressed(KEY_SPACE) or auto_jump and stun <= 0.0
+	if not _ledge.is_empty():
+		_pull_up(delta)
+		return
 	if is_on_floor():
-		if can_act() and Input.is_physical_key_pressed(KEY_SPACE):
+		if jump:
 			velocity.y = JUMP
 	else:
 		velocity.y -= GRAVITY * delta
+		if jump and want.length() > 0.5 and _grab(want.normalized()):
+			return
 	if is_on_floor() and want.length() > 0.5:
 		_climb(flat * delta)
 	var before := global_position
 	var fall := -velocity.y
 	var air := not is_on_floor()
-	_top = maxf(_top, before.y) if air else before.y
+	if not air:
+		_top = before.y
 	move_and_slide()
 	if air and is_on_floor() and fall > 2.5:
 		landed.emit()
@@ -131,6 +142,47 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < -5.0:
 		global_position = World.DEPOT
 		_top = global_position.y
+
+
+## Im Sprung nach einer Kante greifen: Mauer, Balken, Dach oder Geländer
+func _grab(dir: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	for i in 13:
+		var over := global_position + dir * (0.25 + i * 0.05)
+		var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(over + Vector3.UP * GRAB, over + Vector3.UP * 0.2, 1))
+		if not h or h.normal.y < 0.7:
+			continue
+		# Auf einer Schräge steht der flache Fuß mit der Kante auf.
+		var to: Vector3 = h.position + Vector3.UP * (0.02 + 0.28 * sqrt(1.0 - h.normal.y * h.normal.y) / h.normal.y)
+		# Schmales wie ein Geländer überspringt man, statt darauf stehen zu bleiben.
+		var behind := over + dir * 0.16
+		var thin := space.intersect_ray(PhysicsRayQueryParameters3D.create(behind + Vector3.UP * GRAB, Vector3(behind.x, to.y - 0.3, behind.z), 1)).is_empty()
+		if thin and _railing(h.collider):
+			to += dir * 0.36
+		var up := Vector3.UP * (to.y - global_position.y)
+		if test_move(global_transform, up) or test_move(global_transform.translated(up), to - global_position - up):
+			continue
+		_ledge = [global_position, to, 0.22 + 0.22 * up.y, dir]
+		climbing = 0.001
+		velocity = Vector3.ZERO
+		return true
+	return false
+
+
+func _railing(body: Object) -> bool:
+	return body.has_meta("railing")
+
+
+func _pull_up(delta: float) -> void:
+	climbing = minf(climbing + delta / _ledge[2], 1.0)
+	var a: Vector3 = _ledge[0]
+	var b: Vector3 = _ledge[1]
+	var side := smoothstep(0.55, 1.0, climbing)
+	global_position = Vector3(lerpf(a.x, b.x, side), lerpf(a.y, b.y, smoothstep(0.0, 0.65, climbing)), lerpf(a.z, b.z, side))
+	if climbing >= 1.0:
+		velocity = _ledge[3] * 1.6
+		climbing = 0.0
+		_ledge = []
 
 
 ## Kleine Stufen wie das Fundament einfach hochgehen
