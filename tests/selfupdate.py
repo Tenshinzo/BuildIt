@@ -15,15 +15,18 @@ import time
 import zipfile
 
 exe = pathlib.Path(sys.argv[1])
+files = [f for f in exe.parent.iterdir() if f.is_file()]    # exe und die DLLs daneben
 work = pathlib.Path(tempfile.mkdtemp())
 game, web = work / "game", work / "web"
 game.mkdir()
 web.mkdir()
-shutil.copy(exe, game / "BuildIt.exe")
+for f in files:
+    shutil.copy(f, game / f.name)
 
 asset = web / "BuildIt-Windows.zip"
 with zipfile.ZipFile(asset, "w", zipfile.ZIP_STORED) as z:
-    z.write(exe, "BuildIt.exe")
+    for f in files:
+        z.write(f, f.name)
     z.writestr("neu.txt", "neu")
 
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=web)
@@ -47,8 +50,8 @@ subprocess.run(["taskkill", "/F", "/IM", "BuildIt.exe"], capture_output=True)
 
 checks = {
     "Altes Spiel hat sich beendet": code == 0,
-    "Neue Dateien liegen da": (game / "neu.txt").exists() and (game / "BuildIt.exe").stat().st_size == exe.stat().st_size,
-    "Alte exe zur Seite gelegt": (game / "BuildIt.exe.alt").exists(),
+    "Neue Dateien liegen da": (game / "neu.txt").exists() and all((game / f.name).read_bytes() == f.read_bytes() for f in files),
+    "Alte Dateien zur Seite gelegt: " + ", ".join(f.name for f in files): all((game / (f.name + ".alt")).exists() for f in files),
     "Neues Spiel wurde gestartet": "BuildIt.exe" in tasks,
 }
 for what, ok in checks.items():

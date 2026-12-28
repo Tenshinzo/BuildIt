@@ -50,6 +50,13 @@ jobs:
           "$godot" --headless --path . --import
           "$godot" --headless --path . --export-release Windows
           test -s build/windows/BuildIt.exe
+          # Erweiterungen wie WebRTC liegen als DLL neben der exe und müssen mit ins Zip.
+          for ext in $(git ls-files '*.gdextension'); do
+            for dll in $(sed -n 's/^windows\.release\.x86_64 *= *"\(.*\)".*/\1/p' "$ext"); do
+              test -s "build/windows/$(basename "$dll")" || { echo "Es fehlt $(basename "$dll")"; exit 1; }
+            done
+            cp "$(dirname "$ext")"/LICENSE* build/windows/Licenses/
+          done
           for f in LICENSE COPYRIGHT; do
             curl -fsSL -o "build/windows/Licenses/Godot-$f.txt" "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/$f.txt"
           done

@@ -12,6 +12,8 @@ const OLD := ".alt"             ## Endung der ausgetauschten Dateien bis zum nä
 const MOST := 600 * 1024 * 1024
 const TRIED := "user://update_tried.txt"
 
+static var asked := false       ## nur einmal je Programmstart, nicht bei jedem Neuladen der Szene
+
 var latest := "https://api.github.com/repos/%s/releases/latest" % REPO
 var origin := "https://github.com/%s/" % REPO   ## nur von hier wird geladen
 var version := ""               ## neueste Version auf GitHub
@@ -74,8 +76,9 @@ func setup() -> void:
 
 ## Löscht Reste des letzten Updates und fragt nach der neuesten Version.
 func start() -> void:
-	if not can_install():
+	if asked or not can_install():
 		return
+	asked = true
 	var folder := OS.get_executable_path().get_base_dir()
 	for file in DirAccess.get_files_at(folder):
 		if file.ends_with(OLD):
