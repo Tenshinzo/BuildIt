@@ -38,5 +38,12 @@ func _init() -> void:
 		if tier > 1:
 			check(m.parts.any(func(q: Array) -> bool: return q[2]) or act == Plan.HAMMER, name + " hat ein bewegliches Teil")
 		print("%s: %d Teile, %d Dreiecke, %.0f x %.0f x %.0f mm" % [name, m.parts.size(), tris, all.size.x * 1000, all.size.y * 1000, all.size.z * 1000])
+	Robot.part("Kopf")
+	for piece: String in Robot.BONES.values() + ["Hand_links", "Guertel", "Helm", "Augen", "Mund", "Benommen", "Stern", "Oberarm_rechts", "Unterarm_rechts", "Faust",
+			"Faust_Finger", "Tasche_klein", "Tasche_gross", "Weste", "Tragegestell", "Schuh", "Schuhschaft", "Sohle", "Sprintstreifen", "Stirnlampe", "Suchantenne"]:
+		check(Robot._meshes.has(piece), "Figur.blend: Teil %s fehlt" % piece)
+		if Robot._meshes.has(piece):
+			var b: AABB = Robot._meshes[piece].get_aabb()
+			check(b.size.length() < 1.0 and b.get_center().length() < 0.6, "Figur.blend: %s ist zu groß oder zu weit vom Gelenk" % piece)
 	print("Modelle OK" if fails == 0 else "FEHLER: %d" % fails)
 	quit(int(fails > 0))

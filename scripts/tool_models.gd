@@ -31,6 +31,14 @@ static func _material(from: Material) -> Material:
 	return from
 
 
+static func dress(mesh: Mesh) -> Mesh:
+	for s in mesh.get_surface_count():
+		var own := _material(mesh.surface_get_material(s))
+		if own != mesh.surface_get_material(s):
+			mesh.surface_set_material(s, own)
+	return mesh
+
+
 static func _load(key: int) -> Dictionary:
 	if _made.has(key):
 		return _made[key]
@@ -46,10 +54,7 @@ static func _load(key: int) -> Dictionary:
 		m.axis = x.basis.y.normalized()
 	for i: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var moving := hub != null and hub.is_ancestor_of(i)
-		for s in i.mesh.get_surface_count():
-			var own := _material(i.mesh.surface_get_material(s))
-			if own != i.mesh.surface_get_material(s):
-				i.mesh.surface_set_material(s, own)
+		dress(i.mesh)
 		m.parts.append([i.mesh, _inside(i, hub if moving else scene), moving])
 	scene.free()
 	_made[key] = m

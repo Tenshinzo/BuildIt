@@ -28,6 +28,7 @@ Werkzeuge\Screwdriver.blend       Schraubenzieher, Start
 Werkzeuge\Ratchet.blend           Schraubenzieher, Stufe 2
 Werkzeuge\Powerdrill.blend        Schraubenzieher, Stufe 3 (im Spiel "Cordless driver")
 Werkzeuge\Impact_driver.blend     Schraubenzieher, Stufe 4 (Schlagschrauber)
+Figur\Figur.blend                 der Roboter mit Helm, Weste, Schuhen und der übrigen Ausrüstung
 Den Dateinamen bitte lassen, daran erkennt das Spiel das Modell.
 
 
@@ -59,11 +60,26 @@ Teile:      Du kannst beliebig viele Teile hinzufügen, löschen und umbenennen.
             dann kommt es nicht mit. Das Auge allein reicht dafür nicht.
 
 
+Die Figur
+---------
+Figur.blend besteht aus einer Sammlung je Körperteil. Darin liegt ein Leerobjekt (kleines Kreuz),
+das ist das Gelenk, um das sich der Teil im Spiel dreht. Alles, was daran hängt, gehört dazu.
+- Leerobjekte nicht umbenennen, nicht löschen und nicht verschieben. Nur die Teile daran ändern.
+- Neue Teile an das passende Leerobjekt hängen (Strg+P, "Object (Keep Transform)").
+- Oberschenkel, Schienbein, Fuß und Schuh gibt es einmal, das Spiel benutzt sie für beide Beine.
+- Tasche_klein, Benommen und Stern sind mit dem Auge ausgeblendet, damit sie nicht stören. Sie
+  kommen trotzdem mit.
+- Spiel_Helmfarbe bekommt im Spiel die Farbe, die der Spieler gewählt hat.
+- Die ausfahrenden Rohre des rechten Arms entstehen im Spiel, weil sie sich strecken.
+- Ändern sich Längen von Armen oder Beinen, sag Claude Bescheid, die Bewegung rechnet damit.
+
+
 Materialien
 -----------
 Materialien, deren Name mit "Spiel_" beginnt, ersetzt das Spiel durch seine eigenen, damit Holz und
 Metall überall gleich aussehen:
-   Spiel_Eiche, Spiel_Messing, Spiel_Stahl_dunkel, Spiel_Stahl_hell, Spiel_Saegeblatt
+   Spiel_Eiche, Spiel_Messing, Spiel_Stahl_dunkel, Spiel_Stahl_hell, Spiel_Saegeblatt,
+   Spiel_Helmfarbe
 Farbänderungen daran siehst du nur in Blender. Teile mit Spiel_Eiche brauchen eine UV-Map.
 
 Alle anderen (Gummi, Gehaeuse_violett, LED_gruen und deine eigenen) kommen genau so ins Spiel, wie

@@ -4,6 +4,7 @@ blender -b blender/Werkzeuge/Powerdrill.blend --python tools/blender/export.py -
 
 Modifier werden angewendet und alle Teile mit demselben Material zusammengefasst, damit das Spiel wenig
 Zeichenaufrufe braucht. Was unter dem Leerobjekt "Dreht" hängt, bleibt ein eigener, beweglicher Teil.
+Figur.blend besteht aus vielen Teilen: Jedes oberste Leerobjekt ist ein Gelenk, was daran hängt, wird ein Teil.
 Objekte, die im Rendern ausgeblendet sind (Kamera-Symbol im Outliner), kommen nicht mit.
 """
 import bpy, os, sys
@@ -14,7 +15,8 @@ scene = bpy.context.scene
 fails, hints = [], []
 grip = scene.objects.get("Griff")
 spin = scene.objects.get("Dreht")
-if grip is None:
+figure = os.path.basename(os.path.dirname(out)) == "figure"
+if grip is None and not figure:
     fails.append('Das Leerobjekt "Griff" fehlt. Es sagt dem Spiel, wo die Hand zufasst.')
 
 
@@ -26,11 +28,36 @@ def below(o, root):
     return False
 
 
+def joint(o):
+    while o.parent:
+        o = o.parent
+    return o if o.type == "EMPTY" else None
+
+
+# Mit dem Auge Ausgeblendetes kommt mit, dafür muss Blender es erst wieder berechnen.
+def show(layer):
+    layer.hide_viewport = layer.exclude = layer.collection.hide_viewport = False
+    for child in layer.children:
+        show(child)
+
+
+for child in bpy.context.view_layer.layer_collection.children:
+    show(child)
+for o in scene.objects:
+    o.hide_viewport = False
+    o.hide_set(False)
+bpy.context.view_layer.update()
+
+
+def left_out(o):
+    return o.hide_render or all(c.hide_render for c in o.users_collection)
+
+
 graph = bpy.context.evaluated_depsgraph_get()
 groups = {}
 low, high = Vector((1e9,) * 3), Vector((-1e9,) * 3)
 for o in scene.objects:
-    if o.type not in {"MESH", "CURVE", "SURFACE", "FONT", "META"} or o.hide_render:
+    if o.type not in {"MESH", "CURVE", "SURFACE", "FONT", "META"} or left_out(o):
         continue
     mesh = bpy.data.meshes.new_from_object(o.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
     if not mesh.polygons:
@@ -43,10 +70,16 @@ for o in scene.objects:
     for v in mesh.vertices:
         low = Vector(map(min, low, v.co))
         high = Vector(map(max, high, v.co))
-    groups.setdefault(below(o, spin) if spin else False, []).append((o, mesh))
+    if figure:
+        if joint(o) is None:
+            fails.append('"%s" hängt an keinem Gelenk (Leerobjekt).' % o.name)
+            continue
+        groups.setdefault(joint(o), []).append((o, mesh))
+    else:
+        groups.setdefault(below(o, spin) if spin else False, []).append((o, mesh))
 if not groups:
     fails.append("In der Datei ist kein sichtbares Teil.")
-else:
+elif not figure:
     size = max(high - low)
     if size > 1.2 or size < 0.05:
         fails.append("Das Modell ist %.3f m groß. Ein Werkzeug sollte 0,1 bis 0,8 m haben." % size)
@@ -55,7 +88,7 @@ if fails:
     sys.stdout.flush()
     os._exit(1)
 
-at = grip.matrix_world.copy()
+at = grip.matrix_world.copy() if grip else None
 hub = spin.matrix_world.translation.copy() if spin else None
 stage = bpy.data.scenes.new("Export")
 bpy.context.window.scene = stage
@@ -68,8 +101,14 @@ def add(name, matrix):
     return e
 
 
-grip.name = "alt_Griff"
-add("Griff", Matrix.LocRotScale(at.translation, at.to_quaternion(), None))
+joints = {}
+if figure:
+    for g in groups:
+        joints[g] = (g.name, g.matrix_world.inverted())
+        g.name = "alt_" + g.name
+else:
+    grip.name = "alt_Griff"
+    add("Griff", Matrix.LocRotScale(at.translation, at.to_quaternion(), None))
 mover = None
 if spin:
     spin.name = "alt_Dreht"
@@ -88,7 +127,10 @@ for moving, parts in groups.items():
     if len(objects) > 1:
         bpy.ops.object.join()
     whole = bpy.context.view_layer.objects.active
-    if moving and mover:
+    if figure:
+        whole.data.transform(joints[moving][1])
+        whole.name = whole.data.name = joints[moving][0]
+    elif moving and mover:
         whole.data.transform(Matrix.Translation(-hub))
         whole.parent = mover
     whole.data.calc_loop_triangles()
@@ -98,6 +140,6 @@ bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_active_scene=Tr
     export_animations=False, export_cameras=False, export_lights=False, export_extras=False)
 for h in hints:
     print("HINWEIS: " + h)
-if tris > 120000:
+if tris > (250000 if figure else 120000):
     print("HINWEIS: %d Dreiecke sind viel. Weniger Stufen im Modifier \"Glatt\" helfen." % tris)
 print("FERTIG: %s, %d Dreiecke, %d x %d x %d mm" % (os.path.basename(out), tris, *[round(v * 1000) for v in high - low]))
