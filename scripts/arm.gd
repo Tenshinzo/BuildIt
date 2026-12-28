@@ -15,6 +15,7 @@ var _stages: Array[Node3D] = []
 var _rings: Array[Node3D] = []
 var _hand := Node3D.new()
 var _fingers: MeshInstance3D
+var _cuff: MeshInstance3D
 static var _m := {}
 
 
@@ -38,8 +39,15 @@ func set_shadow(on: bool) -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func gloves(on: bool) -> void:
-	_fingers.material_override = glove() if on else null
+## climb: Kletterhandschuhe aus Gummi mit Manschette
+func gloves(on: bool, climb := false) -> void:
+	_fingers.material_override = Mats.rubber() if climb else glove() if on else null
+	if climb and _cuff == null:
+		_cuff = Robot._show(_hand, Robot.gear("Klettermanschette_rechts"))
+		_cuff.layers = _fingers.layers
+		_cuff.cast_shadow = _fingers.cast_shadow
+	if _cuff:
+		_cuff.visible = climb
 
 
 static func glove() -> Material:

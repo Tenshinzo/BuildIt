@@ -64,6 +64,15 @@ static func run(model: Node3D, tool: int, tier: int, stroke: float, spin: float)
 	if tier < 2:
 		return
 	var s: Node3D = model.get_node("Spin")
+	if tier == 4 and tool != Plan.SCREW:
+		if tool == Plan.HAMMER:                 # Impulsringe drehen sich langsam
+			s.rotation.x = Time.get_ticks_msec() * 0.002
+		else:                                   # der Laser leuchtet nur beim Sägen
+			var on: bool = model.get_meta("stroke", stroke) != stroke
+			model.set_meta("stroke", stroke)
+			s.rotation.y = stroke * 1.5
+			s.scale.y = move_toward(s.scale.y, 1.0 if on else 0.04, 0.25)
+		return
 	if tool == Plan.SCREW:
 		s.rotation.y = -spin
 	elif tool == Plan.SAW and tier == 2:       # Hub der Stichsäge
