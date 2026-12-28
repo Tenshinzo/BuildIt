@@ -39,6 +39,7 @@ class Part:
 	var screws: Array[Transform3D] = []    ## Schraubenkopf zeigt nach +Y
 	var plates: Array = []                 ## [Transform3D, Größe] der Beschläge
 	var solid := true                      ## Spieler stößt dagegen
+	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
 
 	func total() -> float:
 		var sum := 0.0
@@ -65,6 +66,8 @@ func _init(what := HOUSE) -> void:
 	_walls()
 	_roof()
 	_interior()
+	for p in parts:
+		p.late = p.stage == 3
 
 
 func total_points() -> float:
@@ -245,7 +248,7 @@ func _roof() -> void:
 	var ridge := _add("Ridge beam", 2, &"beam", Vector3(0.16, 0.24, 6.20), Vector3(0, ridge_y - 0.08, 0), &"oak", [[SAW, 6], [SCREW, 6]], kings)
 	_cross_cut(ridge, Vector3.BACK)
 	for i in 3:
-		_bracket(ridge, Vector3(0, -0.12, -2.4 + i * 2.4), Vector3.DOWN, Vector3.BACK, 0.30, 2)
+		_bracket(ridge, Vector3(0.08, -0.04, [-2.42, 0.48, 2.42][i]), Vector3.RIGHT, Vector3.BACK, 0.30, 2)      # seitlich, von der Mauerkrone aus zu schrauben
 	for e: float in [-1.0, 1.0]:
 		for s: float in [-1.0, 1.0]:
 			var g := _add("Gable panel", 2, &"gable", Vector3(2.34, 2.34 * rise, 0.14), Vector3(s * 0.06, PLATE + 0.20, e * HALF_Z), &"plaster", [[HAMMER, 9]], [ridge], Basis(Vector3.UP, 0.0 if s > 0.0 else PI))

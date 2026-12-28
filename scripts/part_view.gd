@@ -64,6 +64,7 @@ func strike_from(world: Vector3) -> void:
 func refresh() -> void:
 	var step := site.step(part.id)
 	var open := site.is_open(part.id)
+	visible = not part.late or part.stage <= site.stage
 	if step != _shown_step or open != _was_open:
 		_was_open = open
 		_shown_step = step

@@ -7,10 +7,10 @@ signal bought(id: String)
 
 const HANDBOOK := [
 	["Hammer", 0, "For stone, wall panels and slate. Uses stone. Click in rhythm: a blow in the right moment counts 50 % more. Holding the button hits steadily, but without the bonus."],
-	["Saw", 1, "For beams, floorboards and planks. Uses wood. Hold the button and follow the bright dot with the crosshair. Staying on the line saws up to 50 % faster."],
-	["Screwdriver", 2, "For brackets, boards and glass. Uses screws. Hold to turn, let go in the golden zone: the screw sits at once and the next one gets a head start."],
+	["Saw", 1, "For beams, floorboards and planks. Uses wood. Hold the button and follow the bright dot with the crosshair. Staying close saws up to 50 % faster."],
+	["Screwdriver", 2, "For brackets, boards and glass. Uses screws. Hold to turn, let go in the golden zone: the screw sits at once and the next one starts by itself. Click or let go in its golden zone to keep the streak going. Miss it and you have to press again for every screw."],
 	["Material", -1, "One piece lasts for 5 seconds of work, no matter how good the tool is. Better tools get more done with each piece. Supplies are free and never run out, the price is the walk."],
-	["Money", -1, "Every point of work pays €1. In multiplayer all players earn into one shared purse, while tools and upgrades belong to the player who buys them. You can not do anything wrong: missed timing only costs the bonus."],
+	["Money", -1, "Later sections pay better: €0.70 for each point of work on the first one, then €1.60, €3.50 and €7. In multiplayer all players earn into one shared purse, while tools and upgrades belong to the player who buys them. You can not do anything wrong: missed timing only costs the bonus."],
 ]
 
 var site: Site
@@ -145,14 +145,10 @@ func _side_button(text: String, count: String, ready: bool, group: String) -> vo
 ## Was sich für diesen Spieler gerade ändert, mit echten Zahlen
 func _effect(id: String) -> String:
 	match id:
-		"h2", "s2", "d2":
-			return "1 → 2.5 points per second. Same material, more than twice the work."
-		"t0":
-			return "All three jobs 5 % faster."
-		"e1":
-			return "€1.00 → €1.10 for each point of work you do."
-		"v0":
-			return "Bag 30 → 40 pieces, so fewer trips to the supplies."
+		"h2", "h3", "h4", "s2", "s3", "s4", "d2", "d3", "d4":
+			var act := "hsd".find(id[0])
+			var t := int(id[1]) - 1
+			return "%s → %s points of work per second, with the same material." % [Site.RATE[act][t - 1], Site.RATE[act][t]]
 		"m0":
 			return "Walking speed %.1f → %.1f m/s." % [Player.WALK, Player.WALK * 1.1]
 		"m1":
