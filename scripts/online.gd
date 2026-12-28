@@ -10,8 +10,8 @@ signal busy                             ## Host: Die Baustelle ist schon bei jem
 
 enum { OFF, HOSTING, JOINING }
 
-## Kanal 1 Bewegung
-const CHANNELS := [MultiplayerPeer.TRANSFER_MODE_UNRELIABLE]
+## Kanal 1 Bewegung, Kanal 2 Stimme
+const CHANNELS := [MultiplayerPeer.TRANSFER_MODE_UNRELIABLE, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE]
 const CODE_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 var mode := OFF

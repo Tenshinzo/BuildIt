@@ -75,6 +75,8 @@ func _ready() -> void:
 	p.active = false
 	s.show_page("friends")
 	await shot("friends")
+	s.show_page("voice")
+	await shot("voice")
 	s.close()
 	p.active = true
 	p.global_position = Vector3(3.0, 5.0, 27)
@@ -112,5 +114,7 @@ func _drive(net: Net) -> void:
 			b[27] = 1 | (2 if i == 4 else 0)
 			b[28] = (i % 3) | (1 << 2) | ((i % 3 + 1) << 4 if i in [2, 5] else 0)
 			m.receive(b)
+			if i < 2:
+				m.voice.talking = 0.25
 			i += 1
 		await get_tree().create_timer(0.05).timeout

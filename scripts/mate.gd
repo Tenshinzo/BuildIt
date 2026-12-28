@@ -13,6 +13,7 @@ var color := 0
 var sounds: Sounds
 var raw := PackedByteArray()    ## letzter Zustand, reicht der Host an die anderen weiter
 var robot: Robot
+var voice := VoiceOut.new()
 
 var _log: Array[Dictionary] = []
 var _offset := INF              ## Unterschied der Uhren, das schnellste Paket zählt
@@ -52,6 +53,9 @@ func _ready() -> void:
 	_lamp.position = Vector3(0, 1.72, -0.24)
 	_lamp.visible = false
 	add_child(_lamp)
+	voice.bus = Sounds.VOICES
+	voice.position.y = 1.6
+	add_child(voice)
 	# Nur zum Anvisieren. Mitspieler laufen durcheinander hindurch, damit keiner den anderen einsperrt.
 	var c := CollisionShape3D.new()
 	var s := CapsuleShape3D.new()
@@ -152,7 +156,10 @@ func _process(delta: float) -> void:
 			robot.swing = 0.0
 			_play("hammer_stone")
 		_strikes = s.strikes
+	robot.talking = voice.talking > 0.0
 	robot.animate(delta)
+	var ear := get_viewport().get_camera_3d()
+	voice.set_loudness(Net.loudness(voice.global_position.distance_to(ear.global_position)) if ear else 0.0)
 	_label.position.y = lerpf(_label.position.y, 1.35 if robot.stunned else 2.06, 1.0 - exp(-delta * 8.0))
 	if robot.grounded and not robot.stunned:
 		_walked += Vector2(at.x - before.x, at.z - before.z).length()

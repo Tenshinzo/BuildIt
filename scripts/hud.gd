@@ -28,6 +28,9 @@ var _people := VBoxContainer.new()
 var _feed := VBoxContainer.new()
 var _gift := {}                 ## laufende Übergabe: gleiche Lieferungen zählen zusammen
 var net: Net
+var mic: Mic
+var _names := {}                ## pid -> Label, leuchtet beim Sprechen
+var _mic := UiKit.label("", 17, UiKit.MUTED)
 var _times := PackedFloat32Array()
 
 
@@ -67,6 +70,12 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 26)
 	_feed.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	add_child(_feed)
+
+	_mic.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28)
+	_mic.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_mic.add_theme_constant_override("outline_size", 6)
+	_mic.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
+	add_child(_mic)
 
 	var low := VBoxContainer.new()
 	low.add_theme_constant_override("separation", 8)
@@ -129,6 +138,7 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 ## Wer mitbaut, mit Helmfarbe
 func show_people(n: Net) -> void:
 	net = n
+	_names.clear()
 	for c in _people.get_children():
 		_people.remove_child(c)
 		c.queue_free()
@@ -146,6 +156,7 @@ func show_people(n: Net) -> void:
 		l.add_theme_constant_override("outline_size", 5)
 		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 		h.add_child(l)
+		_names[pid] = l
 		_people.add_child(h)
 
 
@@ -229,8 +240,22 @@ func _process(delta: float) -> void:
 	_cap.text = "Bag  %d / %d" % [site.carried(pid), site.capacity(pid)]
 	_prompt.text = _hint()
 	_pop = move_toward(_pop, 0.0, delta * 3.0)
+	_voices()
 	_measure(delta)
 	queue_redraw()
+
+
+## Mikrofon unten links, dazu wer gerade spricht
+func _voices() -> void:
+	_mic.visible = net != null and mic != null and net.active()
+	if not _mic.visible:
+		return
+	_mic.text = "[V]  Microphone off" if not mic.enabled else ("[V]  Microphone on   •))" if mic.sending else "[V]  Microphone on")
+	_mic.add_theme_color_override("font_color", UiKit.MUTED if not mic.enabled else (UiKit.GOOD if mic.sending else UiKit.PAPER))
+	for pid: int in _names:
+		if net.people.has(pid):
+			var on: bool = mic.sending if pid == player.pid else net.mates.has(pid) and net.mates[pid].voice.talking > 0.0
+			_names[pid].text = net.people[pid].name + ("   •))" if on else ("   (muted)" if net.muted.has(pid) else ""))
 
 
 func tool_name(i: int) -> String:

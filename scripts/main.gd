@@ -16,6 +16,7 @@ var net := Net.new()
 var online := Online.new()
 var lan := Lan.new()
 var start := Start.new()
+var mic := Mic.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
 var views: Array[PartView] = []
 var glass := [-1, -1]
@@ -93,7 +94,9 @@ func _ready() -> void:
 	net.sounds = sounds
 	for n: Node in [online, lan, net]:
 		add_child(n)
-	start.setup(net, online, lan)
+	add_child(mic)
+	hud.mic = mic
+	start.setup(net, online, lan, mic)
 	ui.add_child(start)
 	_wire_net()
 
@@ -247,7 +250,13 @@ func _wire_net() -> void:
 		lan.stop_announcing()
 		net.leave())
 	net.notice.connect(hud.toast)
-	net.changed.connect(func() -> void: hud.show_people(net))
+	mic.packet.connect(func(data: PackedByteArray) -> void:
+		if mic.enabled:
+			net.speak(data))
+	net.changed.connect(func() -> void:
+		hud.show_people(net)
+		if not net.active() and mic.enabled:
+			mic.set_enabled(false))
 	net.received.connect(func(who: String, material: int, count: int) -> void:
 		sounds.take(material, 0.8)
 		hud.gift(who, material, count))
@@ -534,6 +543,9 @@ func _key(key: Key, pressed: bool) -> void:
 				if site.has(player.pid, "is"):
 					_scan = 6.0
 					_scanner(true)
+			KEY_V:
+				if net.active():
+					mic.set_enabled(not mic.enabled)
 			KEY_T:
 				net.skip_time()
 

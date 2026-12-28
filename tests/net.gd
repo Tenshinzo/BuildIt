@@ -63,6 +63,20 @@ func mate(name: String) -> Mate:
 	return null
 
 
+## Spricht einen Ton ins Mikrofon, ohne das echte anzufassen
+func talk(seconds: float) -> void:
+	game.mic.enabled = true
+	var t := 0.0
+	while t < seconds:
+		var part := PackedVector2Array()
+		for i in 800:
+			part.append(Vector2.ONE * 0.3 * sin((t + i / 16000.0) * TAU * 220.0))
+		game.mic.feed(part, 16000.0)
+		t += 0.05
+		await wait(0.05)
+	game.mic.enabled = false
+
+
 func finish(stage: int) -> void:
 	var s: Site = game.site
 	while s.stage < stage:
@@ -74,7 +88,7 @@ func finish(stage: int) -> void:
 
 
 func _host() -> void:
-	for f in ["open", "tom_in", "gave", "fell", "stage", "tom_back", "far", "mia_far"]:
+	for f in ["open", "tom_in", "gave", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
 		DirAccess.remove_absolute("user://flag_" + f)
 	for d in ["host", "mia", "tom"]:
 		if DirAccess.dir_exists_absolute("user://test_worlds_" + d):
@@ -110,7 +124,25 @@ func _host() -> void:
 	check(s.stage == 2, "zwei Abschnitte gebaut")
 	await until(func() -> bool: return seen("tom_back"), "Tom ist zurück", 25.0)
 	check(s.players.size() == 3, "Tom hat noch dieselbe Nummer, %d Spieler im Stand" % s.players.size())
-	await wait(1.0)
+	game.player.global_position = Vector3(0, 0, -20)
+	await wait(0.6)
+	flag("away")
+	await until(func() -> bool: return seen("spoken"), "Tom hat gesprochen")
+	check(mate("Tom").voice.received == 0, "46 m entfernt hört man nichts")
+	game.player.global_position = Vector3(2, 0, 26)
+	await wait(0.6)
+	flag("near")
+	await until(func() -> bool: return mate("Tom").voice.received > 10, "daneben hört man Tom")
+	await until(func() -> bool: return mate("Tom").robot.talking, "Toms Mund bewegt sich")
+	var tom := mate("Tom").pid
+	game.net.muted[tom] = true
+	await wait(0.3)
+	var heard: int = mate("Tom").voice.received
+	await wait(0.5)
+	check(mate("Tom").voice.received == heard, "stummgeschaltet kommt nichts mehr an")
+	await until(func() -> bool: return seen("again"), "Tom ist fertig")
+	await talk(2.0)
+	await wait(0.5)
 	game.save()
 
 
@@ -155,6 +187,9 @@ func _mia() -> void:
 	await until(func() -> bool: return s.stage == 2, "zwei Abschnitte weiter", 20.0)
 	check(game.yard._scaffold != null, "Gerüst steht")
 	var id: String = game.net.world_id
+	await until(func() -> bool: return mate("Tom") != null and mate("Tom").voice.received > 10, "Mia hört Tom aus 20 m", 25.0)
+	var db := mate("Tom").voice.volume_db
+	check(db < -6.0 and db > -14.0, "leiser als daneben: %.1f dB" % db)
 	game.net.ended.connect(func(why: String) -> void:
 		var w := Saves.read(id)
 		check(not w.is_empty() and w.name == "Testhaus" and w.people.size() == 3, "Baustelle bleibt auch bei Mia gespeichert: %s" % why)
@@ -182,6 +217,14 @@ func _tom() -> void:
 		check(game.site.stage == 2 and game.yard._scaffold != null, "später Beitretende sehen den ganzen Bau")
 		flag("tom_back")
 		await until(func() -> bool: return game.net.people.size() == 3, "wieder zu dritt")
+		game.player.global_position = Vector3(0, 0, 26)
+		await until(func() -> bool: return seen("away"), "Host ist weit weg")
+		await talk(1.0)
+		flag("spoken")
+		await until(func() -> bool: return seen("near"), "Host ist nah")
+		await talk(2.5)
+		flag("again")
+		await until(func() -> bool: return mate("Tristan").voice.received > 10, "Tom hört den Host")
 		return
 	check(game.player.pid != Net.pid_of(game.start.key), "zweites Fenster bekommt eine eigene Nummer")
 	await until(func() -> bool: return game.site.is_done(0), "sieht Mias fertigen Stein", 30.0)
