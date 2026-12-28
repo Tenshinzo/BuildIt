@@ -90,6 +90,8 @@ func finish(stage: int) -> void:
 
 
 func _host() -> void:
+	var glass := [0]
+	game.panes.child_entered_tree.connect(func(n: Node) -> void: glass[0] += int(n is AudioStreamPlayer3D))
 	for f in ["open", "tom_in", "gave", "arm", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
 		DirAccess.remove_absolute("user://flag_" + f)
 	for d in ["host", "mia", "tom"]:
@@ -126,6 +128,7 @@ func _host() -> void:
 	check(m.robot.tier == 1 and m.robot._gear_key.begins_with("[1, 0, 0]"), "Mia trägt den gekauften Hammer")
 	flag("arm")
 	await until(func() -> bool: return seen("mia_far"), "Mia ist weit weg")
+	check(glass[0] == 2, "Tristan hört Mia das Glas nehmen und abstellen: %d" % glass[0])
 	await wait(1.0)
 	check(s.players[pid].bag[0] == 3, "Weitergeben geht nur aus der Nähe")
 	await until(func() -> bool: return mate("Tom") and mate("Tom").robot.stunned, "Tom sitzt benommen am Boden")

@@ -43,6 +43,7 @@ func _ready() -> void:
 	process_priority = 5       # nach Kamera, Werkzeug und Mitspielern, vor der eigenen Figur
 	game.site.pane_changed.connect(_refresh)
 	game.site.pane_broken.connect(_shatter)
+	game.site.pane_broken.connect(func(_id: int, at: Transform3D) -> void: _sound("glass_break", at.origin))
 	for side in 2:
 		var mirror := Node3D.new()
 		add_child(mirror)
@@ -98,10 +99,21 @@ func _refresh(id: int) -> void:
 	var carrier: int = pane.by if pane.by != 0 else _views[id].get_meta("by", 0)
 	if carrier != 0 and from != Transform3D():
 		_move[id] = {"from": from, "k": 0.0, "by": carrier}
+		if carrier != game.player.pid:      # die eigenen Griffe spielt Worker
+			_sound("take_glass" if pane.by != 0 else "set_glass", from.origin if pane.by != 0 else pane.at.origin)
 	_views[id].set_meta("by", pane.by)
 	_views[id].collision_layer = Yard.USE_LAYER if pane.by == 0 else 0
 	if pane.by == 0 and not _move.has(id):
 		_views[id].global_transform = pane.at
+
+
+## Ton an der Stelle, wo er entsteht
+func _sound(key: String, at: Vector3) -> void:
+	var p: AudioStreamPlayer3D = game.sounds.in_space(key)
+	add_child(p)
+	p.global_position = at
+	p.finished.connect(p.queue_free)
+	p.play()
 
 
 func _rack() -> Transform3D:

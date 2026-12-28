@@ -500,14 +500,14 @@ func _glass_pressed() -> bool:
 				sounds.play("screw_tight")
 		elif use.has("rack"):
 			site.pane_return(player.pid)
-			sounds.play("swap")
+			sounds.play("set_glass")
 		elif site.pane_drop(player.pid, _pane_spot()):
-			sounds.play("swap")
+			sounds.play("set_glass")
 		return true
 	if use.has("rack"):
-		sounds.play("swap" if site.pane_take(player.pid) else "deny")
+		sounds.play("take_glass" if site.pane_take(player.pid) else "deny")
 	elif use.has("pane"):
-		sounds.play("swap" if site.pane_lift(player.pid, use.pane) else "deny")
+		sounds.play("take_glass" if site.pane_lift(player.pid, use.pane) else "deny")
 	else:
 		return false
 	return true

@@ -14,6 +14,9 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `drawer/wood` | [Wooden drawer #2](https://bigsoundbank.com/wooden-drawer-2-s1268.html) | BigSoundBank (bigsoundbank.com) |
 | `drawer/wood` | [Wooden drawer #1](https://bigsoundbank.com/wooden-drawer-1-s1267.html) | BigSoundBank (bigsoundbank.com) |
 | `drawer/wood` | [Wooden drawer, closing](https://bigsoundbank.com/wooden-drawer-closing-s1500.html) | BigSoundBank (bigsoundbank.com) |
+| `glass/break` | [Broken glass](https://bigsoundbank.com/broken-glass-s0771.html) | BigSoundBank (bigsoundbank.com) |
+| `glass/break` | [Glass breaking_northern87](https://freesound.org/people/northern87/sounds/369987/) | northern87 |
+| `glass/tap` | [Glass Tap 2](https://freesound.org/people/CJspellsfish/sounds/668383) | CJspellsfish |
 | `hammer/drop` | [Hammer fall on concrete](https://bigsoundbank.com/hammer-fall-on-concrete-s1108.html) | BigSoundBank (bigsoundbank.com) |
 | `knock/hollow` | [Wood Knock](https://freesound.org/people/Mrguff/sounds/369710) | Mrguff |
 | `land/concrete` | [Jumping on Concrete #2](https://bigsoundbank.com/jumping-on-concrete-2-s1836.html) | BigSoundBank (bigsoundbank.com) |
@@ -36,6 +39,6 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `wind/trees` | [Wind in a cornfield](https://bigsoundbank.com/wind-in-a-cornfield-s1097.html) | Joseph Sardin (BigSoundBank.com) |
 | `note/harp`, `note/marimba` | [VCSL](https://github.com/sgossner/VCSL) | Versilian Studios |
 
-Rein berechnet, ohne Aufnahme: `break/rock`, `coins/handful`, `forest/morning`, `knock/wood`, `step/stone`.
+Rein berechnet, ohne Aufnahme: `break/glass`, `break/rock`, `coins/handful`, `forest/morning`, `glass/set`, `knock/wood`, `step/stone`.
 
 Kommt ein Geräusch aus einer anderen Quelle dazu, zum Beispiel über Openverse, gehören Titel, Urheber, Link und Lizenz hier hinein. Erlaubt sind CC0 und CC BY, nicht NC, ND oder SA.

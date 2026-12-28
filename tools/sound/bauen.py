@@ -111,6 +111,21 @@ ONE = {
         [layer("coins/handful", 0, cut=[0.10, 0.26], pitch=3, lowpass=8000)],
         [layer("coins/handful", 1, cut=[0, 0.12], pitch=-1, lowpass=8000)],
     ],
+    # Glasscheibe: zerspringt am Boden (große Scheibe, daher tiefer), aufnehmen, abstellen
+    "glass_break": [[
+        layer("glass/break", [1, 0, 3, 2][i], cut=[0.04, 0.74], pitch=[-3, -4, -5, -2][i]),
+        layer("break/glass", i, pitch=[-2, 0, -3, -1][i], gain=-4, at=0.01),
+        layer("glass/break", [0, 1, 2, 3][i], cut=[0.2, 0.7], pitch=2, highpass=1500, gain=-12, at=[0.42, 0.50, 0.38, 0.46][i]),
+        layer("land/concrete", i % 2, pitch=-3, lowpass=500, gain=-11),
+    ] for i in range(4)],
+    "take_glass": [[
+        layer("glass/tap", i, pitch=[-9, -7][i], gain=-3),
+        layer("cloth/rustle", i, cut=[0.06, 0.32], lowpass=6000, gain=-9),
+    ] for i in range(2)],
+    "set_glass": [[
+        layer("glass/set", i, pitch=[-7, -5][i]),
+        layer("land/wood", i, cut=[0, 0.2], pitch=-2, lowpass=900, gain=-7),
+    ] for i in range(2)],
     # Schritte je Untergrund
     "step_grass": [[
         layer("step/lawn", i % 3, cut=[0, 0.24], pitch=[0, 1, -1, 2][i]),
