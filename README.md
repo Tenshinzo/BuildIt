@@ -37,6 +37,7 @@ Godot 4.8, GDScript.
 - `scripts/saves.gd` legt Spielstände unter `user://worlds` ab. Auch Gäste behalten eine Kopie, so kann jeder aus der Gruppe die Baustelle wieder öffnen.
 - Fertige Teile verlieren ihr Hologramm ganz, fertige Seitenwände verdecken beim Zeichnen, was dahinter liegt. Es gibt drei Grafikstufen.
 - `sounds/` enthält alle Geräusche. Wie sie entstehen, steht in `tools/sound/README.md`, Quellen und Lizenzen in `sounds/QUELLEN.md`.
+- `addons/webrtc_native` ist [webrtc-native](https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable) 1.2.2-stable aus `godot-extension-webrtc_native.zip` (SHA-256 laut GitHub `98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5`), übernommen aus Speed Game und auf Windows und Linux x86_64 gekürzt. Größe und CRC-32 der vier Bibliotheken stimmen mit diesem Zip überein. Die Lizenzen liegen daneben.
 
 Prüfungen (mit der Konsolenversion von Godot):
 
