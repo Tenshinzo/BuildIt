@@ -104,9 +104,9 @@ func _process(delta: float) -> void:
 	_muffle.cutoff_hz = lerpf(16000.0, 1500.0, sqrt(_room))
 	_night = move_toward(_night, night, delta * 0.15)
 	var outside := 1.0 - 0.45 * _room
-	_beds.day.volume_db = _db(sqrt(1.0 - _night) * 0.16 * outside)
-	_beds.night.volume_db = _db(sqrt(_night) * 0.22 * outside)
-	_beds.wind.volume_db = _db(0.30 * outside)
+	_beds.day.volume_db = _db(sqrt(1.0 - _night) * 0.10 * outside)
+	_beds.night.volume_db = _db(sqrt(_night) * 0.14 * outside)
+	_beds.wind.volume_db = _db(0.08 * outside)
 
 
 static func set_volume(value: float) -> void:

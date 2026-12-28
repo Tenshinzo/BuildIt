@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+from scipy.signal import butter, sosfilt
 
 RATE = 48000
 OUT = Path(__file__).resolve().parents[2] / "sounds"
@@ -182,6 +183,9 @@ def bed(item):
         path = Path(tmp) / "x.wav"
         api.make("a seamless loop", sound=design, out=str(path), dur=24, loop=True)
         x, rate = sf.read(path)
+    if name == "day":      # die Vorlage rauscht unter den Vögeln, der Wind kommt aus wind.ogg
+        cut = butter(2, 1400, "high", fs=rate, output="sos")
+        x = sosfilt(cut, np.concatenate([x, x]), axis=0)[len(x):]      # zweimal, damit die Naht stimmt
     sf.write(OUT / f"{name}.ogg", level(x, -3), rate, format="OGG", subtype="VORBIS")
     return f"{name}  {len(x) / rate:.2f} s"
 
