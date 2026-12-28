@@ -194,6 +194,7 @@ func cut_axis() -> Vector3:
 
 
 ## Wo die Säge gerade steht: {pos, normal, along} in Weltkoordinaten
+## through: Schnitt entlang des Bretts, along zeigt dann dorthin, wo noch nicht gesägt ist
 func cut_spot(eye: Vector3) -> Dictionary:
 	var t := site.step_progress(part.id, 0)
 	if part.cut.mode == &"long":
@@ -203,7 +204,7 @@ func cut_spot(eye: Vector3) -> Dictionary:
 		var at: Vector3 = part.cut.a.lerp(part.cut.b, t)
 		if n == Vector3.FORWARD:
 			at.z = -at.z
-		return {"pos": to_global(at), "normal": global_basis * n, "along": global_basis * cut_axis()}
+		return {"pos": to_global(at), "normal": global_basis * n, "along": (global_basis * (part.cut.b - part.cut.a)).normalized(), "through": true}
 	# Quer: auf der Seite des Balkens, die zum Spieler zeigt, dreimal hin und her
 	var dir: Vector3 = part.cut.dir
 	var axis := dir.abs().max_axis_index()
@@ -221,7 +222,7 @@ func cut_spot(eye: Vector3) -> Dictionary:
 	along[b] = 1.0
 	var w := pingpong(t * 3.0, 1.0) * 2.0 - 1.0
 	var pos := end + normal * (part.size[a] * 0.5 + 0.001) + along * (w * part.size[b] * 0.40)
-	return {"pos": to_global(pos), "normal": global_basis * normal, "along": global_basis * along}
+	return {"pos": to_global(pos), "normal": global_basis * normal, "along": global_basis * along, "through": false}
 
 
 func _build_cut() -> void:

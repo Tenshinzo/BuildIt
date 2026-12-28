@@ -3,6 +3,9 @@ extends RefCounted
 ## Wo ein Werkzeug beim Arbeiten liegt. Eigene Ansicht und Mitspieler benutzen dieselbe Rechnung.
 
 
+const STEEP := 0.96             ## Neigung der Handsäge beim Längsschnitt
+
+
 ## Haltung ohne Arbeit, die Werkzeugspitze nach vorn (-z)
 static func carried(tool: int, tier: int) -> Basis:
 	match tool * 10 + tier:
@@ -34,8 +37,13 @@ static func raised(swing: float) -> float:
 	return maxf(up - smoothstep(Worker.BEAT - 0.10, Worker.BEAT, swing) * 0.25, 0.0)
 
 
-static func saw(tier: int, at: Vector3, n: Vector3, along: Vector3, eye: Vector3, stroke: float, size: float) -> Transform3D:
-	if along.dot(eye - at) > 0.0:
+## through: Längsschnitt. Das Blatt steckt steil im Brett, die Zähne zeigen in Schnittrichtung und die Spitze kommt unten heraus.
+static func saw(tier: int, at: Vector3, n: Vector3, along: Vector3, eye: Vector3, stroke: float, size: float, through := false) -> Transform3D:
+	if through and tier < 2:
+		var tip := -along * cos(STEEP) - n * sin(STEEP)
+		var back := n * cos(STEEP) - along * sin(STEEP)
+		return Transform3D(Basis(tip, back, tip.cross(back)).scaled(Vector3.ONE * size), at - tip * (0.15 + sin(stroke) * 0.08) * size)
+	if not through and along.dot(eye - at) > 0.0:
 		along = -along
 	var b := Basis(along, n, along.cross(n))
 	if tier > 1:

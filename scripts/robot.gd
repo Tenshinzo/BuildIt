@@ -37,6 +37,7 @@ var hold := Transform3D(Basis(), Vector3(0, 0.22, -0.42))       ## wo sie beim T
 var grip_at := Vector3.INF       ## fester Platz der rechten Hand (im Raum der Figur), für den eigenen Schatten
 
 var spot: Array[Vector3] = []    ## Arbeitsstelle, Normale und Richtung (Welt), dort liegt das Werkzeug auf
+var through := false             ## Längsschnitt, das Sägeblatt steckt im Brett
 var eye := Vector3(0, 1.66, 0)   ## Augen im Raum der Figur
 
 var _arm := Arm.new()
@@ -383,7 +384,7 @@ func _hold() -> Basis:
 	if tier > 1:
 		return Basis(Vector3.RIGHT, -0.35) * ToolPose.carried(tool, tier)
 	match tool:
-		Plan.HAMMER: return Basis(Vector3.RIGHT, 0.40) * Basis(Vector3.UP, -PI * 0.5)
+		Plan.HAMMER: return Basis(Vector3.RIGHT, -0.45) * Basis(Vector3.UP, -PI * 0.5)
 		Plan.SAW: return Basis(Vector3.RIGHT, -0.9) * Basis(Vector3.UP, PI * 0.5)
 	return Basis(Vector3.RIGHT, 0.9)
 
@@ -402,7 +403,7 @@ func _at_work(aim: Vector3, from: Vector3) -> Transform3D:
 		along = Vector3.FORWARD
 	match tool:
 		Plan.HAMMER: return ToolPose.hammer(tier, at, n, eye, Vector3.RIGHT, swing, TOOL_SIZE)
-		Plan.SAW: return ToolPose.saw(tier, at, n, along, eye, _time * 9.5, TOOL_SIZE)
+		Plan.SAW: return ToolPose.saw(tier, at, n, along, eye, _time * 9.5, TOOL_SIZE, through)
 	return ToolPose.screw(tier, at, n, eye, Vector3.RIGHT, _spin, TOOL_SIZE)
 
 
