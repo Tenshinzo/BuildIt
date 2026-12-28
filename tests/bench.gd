@@ -71,7 +71,7 @@ func _ready() -> void:
 			show.add_child(y)
 			y.position = Vector3.ZERO
 			y.station.show_level(int(opts.get("level", "0")))
-			cam.look_at_from_position(Vector3(-2.2, 2.4, 6.6), Vector3(1.3, 0.75, 0.3))
+			cam.look_at_from_position(Vector3(-2.4, 2.4, 7.2), Vector3(1.75, 0.70, 0.3))
 		elif n == "house":
 			for p in Plan.new().parts:
 				var i := MeshInstance3D.new()
