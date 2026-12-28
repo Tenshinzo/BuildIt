@@ -110,6 +110,11 @@ func _ready() -> void:
 			await _wait(0.6)
 			check(loop == "" or s._loops[loop].stream_paused, "Schweigt danach")
 
+	for key in Sounds.TUNED:
+		s.play(key, 1.06)
+		check(s._one[key].pitch_scale == 1.0 and not Sounds.LIST[key][3], "%s bleibt gestimmt" % key)
+		await _wait(0.8)
+
 	# Fertiges Haus: Holzboden und Raumklang
 	for id in game.plan.parts.size():
 		game.site.done[id] = game.plan.parts[id].total()

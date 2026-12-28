@@ -106,7 +106,7 @@ ONE = {
         layer("land/concrete", (i + k) % 2, cut=[0, 0.10], pitch=-4 + k % 2, lowpass=1100, gain=-1.3 * k, at=0.056 * k) for k in range(6)
     ] + [layer("jackhammer/burst", 0, cut=[0.5 + 0.3 * i, 0.82 + 0.3 * i], pitch=-5, lowpass=1300, gain=-10, fade_out=0.12)] for i in range(3)],
     # Die Schraube sitzt: letztes Quietschen aus der Aufnahme
-    "screw_tight": [[layer("screwdriver/screw", s, cut=[1.92, 2.40])] for s in range(3)],
+    "screw_tight": [[layer("screwdriver/screw", s, cut=[1.92, 2.30], pitch=-3, lowpass=900, fade_out=0.15)] for s in range(3)],
     # Griff ins Lager
     "take_stone": [[
         layer("break/rock", i, cut=[0, 0.16], highpass=260, lowpass=5000),
@@ -160,21 +160,25 @@ ONE = {
     "bench": [[layer("drawer/wood", 0, cut=[0.1, 1.15])]],
     "buy": [[
         layer("cash_register/open", 0, cut=[0.0, 0.18], gain=-6),
-        layer("cash_register/open", 0, cut=[0.68, 1.5], at=0.10, lowpass=9000),
-        layer("coins/handful", 1, at=0.30, gain=-7, lowpass=8000),
+        layer("cash_register/open", 0, cut=[0.68, 1.5], at=0.10, lowpass=4500),
+        layer("coins/handful", 1, at=0.30, gain=-9, lowpass=5000),
     ]],
     "deny": [[layer("knock/hollow", 0, pitch=-8), layer("knock/hollow", 1, pitch=-11, at=0.13)]],
     "early": [[layer("knock/wood", 0, pitch=2, highpass=300)], [layer("knock/wood", 1, pitch=4, highpass=300)]],
-    # Belohnungen auf echten Instrumenten: Marimba und Harfe
-    "perfect": [[layer("note/marimba", 0, pitch=12, cut=[0, 0.7], gain=-2), layer("note/harp", 0, pitch=12, cut=[0, 0.8], gain=-6)]],
-    "done": [[
-        layer("note/marimba", 0, cut=[0, 0.9]),
-        layer("note/marimba", 1, pitch=7, at=0.10, cut=[0, 1.0]),
-        layer("land/wood", 0, pitch=-2, gain=-10),
+    # Belohnungen auf echten Instrumenten, alle in C-Dur, damit sie sich überlagern dürfen.
+    # sounds.gd spielt sie immer in der Originaltonhöhe. Obertöne sind gedämpft, man hört sie sehr oft.
+    # Perfekt getroffen: ein trockener Zupfer. Fertig: zwei weiche Marimbatöne. Abschnitt: ein Akkord.
+    "perfect": [[
+        layer("note/harp", 0, pitch=7, cut=[0, 0.24], lowpass=2600, fade_out=0.14),
+        layer("knock/wood", 0, pitch=-2, lowpass=1600, gain=-9),
     ]],
-    "stage": [[layer("land/wood", 1, pitch=-7, gain=-6)] + [
-        layer("note/harp", i, pitch=p, at=0.13 * i, gain=-4 + i * 0.6) for i, p in enumerate([-5, 0, 4, 7, 12])
-    ] + [layer("note/marimba", i, pitch=p, at=0.13 * i, gain=-7) for i, p in enumerate([-5, 0, 4, 7, 12])]],
+    "done": [[
+        layer("note/marimba", 0, pitch=a, cut=[0, 0.42], lowpass=1500, fade_out=0.25, gain=-3),
+        layer("note/marimba", 1, pitch=b, at=0.12, cut=[0, 0.60], lowpass=1500, fade_out=0.40),
+    ] for a, b in [(-5, 0), (-8, -5), (-5, 4)]],
+    "stage": [[
+        layer("note/harp", i, pitch=p, at=0.13 * i, cut=[0, 1.9 - 0.13 * i], lowpass=2600, fade_out=0.9, gain=-3) for i, p in enumerate([-12, -5, 0, 4])
+    ] + [layer("note/marimba", i, pitch=p, at=0.13 * i, cut=[0, 1.2], lowpass=1500, fade_out=0.7, gain=-6) for i, p in enumerate([-12, -5, 0, 4])]],
 }
 
 BEDS = {"day": "forest/morning", "night": "night/crickets", "wind": "wind/trees"}

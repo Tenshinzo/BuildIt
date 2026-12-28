@@ -505,7 +505,7 @@ func _on_glass() -> void:
 
 
 func _on_part_done(id: int) -> void:
-	sounds.play("done", 1.0 + 0.02 * (id % 7))
+	sounds.play("done")
 	for v in views:
 		if v.part.need.has(id):
 			v.refresh()

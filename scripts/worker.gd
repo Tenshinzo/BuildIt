@@ -259,7 +259,7 @@ func _complain() -> void:
 
 func _celebrate() -> void:
 	stats.perfect += 1
-	sounds.play("perfect", 1.0 + 0.03 * (stats.perfect % 5))
+	sounds.play("perfect")
 	struck.emit(true)
 
 

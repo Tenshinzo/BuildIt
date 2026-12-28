@@ -13,7 +13,7 @@ const LIST := {
 	"japan_push": [2, -20.0, 2, true],
 	"power_hit": [3, -10.0, 2, true],
 	"jack_hit": [3, -10.0, 2, true],
-	"screw_tight": [3, -11.0, 2, true],
+	"screw_tight": [3, -15.0, 2, true],
 	"take_stone": [3, -12.0, 4, true],
 	"take_wood": [3, -14.0, 4, true],
 	"take_screws": [4, -14.0, 4, true],
@@ -29,10 +29,10 @@ const LIST := {
 	"swap": [2, -17.0, 1, true],
 	"early": [2, -20.0, 2, true],
 	"deny": [1, -15.0, 1, false],
-	"perfect": [1, -21.0, 4, false],
-	"done": [1, -14.0, 3, false],
-	"stage": [1, -7.0, 1, false],
-	"buy": [1, -8.0, 2, false],
+	"perfect": [1, -22.0, 4, false],
+	"done": [3, -18.0, 3, false],
+	"stage": [1, -12.0, 1, false],
+	"buy": [1, -12.0, 2, false],
 	"bench": [1, -13.0, 1, false],
 }
 ## Laufende Werkzeuge: Name -> [Lautstärke in dB, läuft hoch und aus wie ein Motor].
@@ -47,6 +47,8 @@ const LOOPS := {
 }
 ## Meldungen der Oberfläche hallen nicht im Raum.
 const FLAT: Array[String] = ["deny", "perfect", "done", "stage", "buy"]
+## Sind aufeinander gestimmt. Eine andere Tonhöhe würde schief klingen, play() übergeht sie hier.
+const TUNED: Array[String] = ["perfect", "done", "stage"]
 const MATERIALS: Array[String] = ["take_stone", "take_wood", "take_screws"]
 const SILENT := -80.0
 const VOICES := &"Voices"         ## Stimmen der Mitspieler
@@ -96,7 +98,7 @@ func _ready() -> void:
 func play(key: String, pitch := 1.0, db := 0.0) -> void:
 	var p: AudioStreamPlayer = _one[key]
 	p.volume_db = LIST[key][1] + db
-	p.pitch_scale = pitch
+	p.pitch_scale = 1.0 if TUNED.has(key) else pitch
 	p.play()
 
 
