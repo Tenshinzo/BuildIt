@@ -8,6 +8,7 @@ const BEAT := 0.72                          ## Takt der Hammerschläge in Sekund
 const SWEET_BEFORE := 0.10
 const SWEET_AFTER := 0.17
 const SCREW_WINDOW := Vector2(0.80, 0.97)   ## hier loslassen
+const GRIP: Array[Vector3] = [Vector3(0, -0.20, 0), Vector3(-0.09, 0.06, 0), Vector3(0, 0.22, 0)]
 const NAMES: Array[String] = ["Hammer", "Saw", "Screwdriver"]
 
 signal struck(perfect: bool)
@@ -474,3 +475,4 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.orthonormalized().get_rotation_quaternion(), k))
 	_models[tool].global_transform = Transform3D(_pose.basis.scaled(Vector3.ONE * lerpf(_models[tool].scale.x, size, k)), _pose.origin)
+	player.hand = _models[tool].global_transform * GRIP[tool]

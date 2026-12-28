@@ -7,17 +7,20 @@ signal changed
 signal tips_again
 
 const SAVE := "user://settings.cfg"
+const LIMITS: Array[int] = [0, 60, 90, 120]
 
 var quality := 2
 var volume := 0.8
 var sensitivity := 1.0
 var tips := true
 var fps := true
+var limit := 0          ## höchstens so viele Bilder je Sekunde, 0: so viele wie der Bildschirm zeigt
 var save_path := SAVE
 
 var _quality: Button
 var _tips: Button
 var _fps: Button
+var _limit: Button
 
 
 func setup() -> void:
@@ -29,6 +32,9 @@ func setup() -> void:
 		sensitivity = clampf(float(f.get_value("game", "sensitivity", sensitivity)), 0.2, 3.0)
 		tips = bool(f.get_value("game", "tips", tips))
 		fps = bool(f.get_value("game", "fps", fps))
+		limit = int(f.get_value("game", "limit", limit))
+		if limit not in LIMITS:
+			limit = 0
 	add_theme_stylebox_override("panel", UiKit.box(0.94, 28.0, 14))
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -45,6 +51,9 @@ func setup() -> void:
 	_quality = UiKit.button("")
 	_quality.pressed.connect(func() -> void: quality = (quality + 1) % 3; _apply())
 	rows.add_child(_quality)
+	_limit = UiKit.button("")
+	_limit.pressed.connect(func() -> void: limit = LIMITS[(LIMITS.find(limit) + 1) % LIMITS.size()]; _apply())
+	rows.add_child(_limit)
 	rows.add_child(_slider("Volume", 0.0, 1.0, volume, func(v: float) -> void: volume = v; _apply()))
 	rows.add_child(_slider("Mouse speed", 0.2, 3.0, sensitivity, func(v: float) -> void: sensitivity = v; _apply()))
 	_tips = UiKit.button("")
@@ -83,6 +92,7 @@ func _slider(text: String, low: float, high: float, value: float, on_change: Cal
 
 func _texts() -> void:
 	_quality.text = "Graphics: %s" % ["Low", "Medium", "High"][quality]
+	_limit.text = "Frame limit: %s" % ("Screen" if limit == 0 else "%d fps" % limit)
 	_tips.text = "Tips: %s" % ("On" if tips else "Off")
 	_fps.text = "Frame rate: %s" % ("Shown" if fps else "Hidden")
 
@@ -92,6 +102,6 @@ func _apply() -> void:
 	changed.emit()
 	if save_path:
 		var f := ConfigFile.new()
-		for k: String in ["quality", "volume", "sensitivity", "tips", "fps"]:
+		for k: String in ["quality", "volume", "sensitivity", "tips", "fps", "limit"]:
 			f.set_value("game", k, get(k))
 		f.save(save_path)

@@ -56,6 +56,7 @@ func _ready() -> void:
 	var pm := ShaderMaterial.new()
 	pm.shader = load("res://shaders/post.gdshader")
 	rect.material = pm
+	post.name = "Post"
 	post.add_child(rect)
 	add_child(post)
 	ui.layer = 5
@@ -98,6 +99,7 @@ func _settings() -> void:
 	player.sensitivity = menu.sensitivity
 	guide.enabled = menu.tips
 	hud.show_fps = menu.fps
+	Engine.max_fps = menu.limit
 
 
 func _capture(on: bool) -> void:
@@ -207,6 +209,7 @@ func _drop_offcut(id: int) -> void:
 func _process(delta: float) -> void:
 	# Die Nacht vergeht doppelt so schnell.
 	site.clock = fmod(site.clock + delta / World.DAY_SECONDS * (2.0 if World.is_night(site.clock) else 1.0), 1.0)
+	world.grass.walk(player.global_position)
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick = 0.1
@@ -290,6 +293,12 @@ func _key(key: Key, pressed: bool) -> void:
 
 
 func _notification(what: int) -> void:
+	# Im Hintergrund reichen wenige Bilder, die Grafikkarte darf ruhen.
+	if is_node_ready() and OS.get_cmdline_user_args().is_empty():
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+			Engine.max_fps = 30
+		elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+			Engine.max_fps = menu.limit
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and player.active and OS.get_cmdline_user_args().is_empty():
 		menu.visible = true
 		_capture(false)

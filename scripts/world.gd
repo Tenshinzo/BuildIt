@@ -14,7 +14,7 @@ var quality := 2
 var _sky := ProceduralSkyMaterial.new()
 var _bounce := OmniLight3D.new()
 var _dust := FogVolume.new()
-var _grass: MultiMeshInstance3D
+var grass := Meadow.new()
 
 
 func _ready() -> void:
@@ -135,48 +135,8 @@ func _ground() -> void:
 	body.add_child(shape)
 	add_child(body)
 
-	# Grasbüschel, nahe der Baustelle und nicht auf dem Weg
-	var tuft := MeshKit.new()
-	for k in 6:
-		var a := k * 1.05
-		var side := Vector3(cos(a), 0, sin(a)) * 0.008
-		var at := Vector3(cos(a * 2.3), 0, sin(a * 2.3)) * 0.05
-		var lean := Vector3(cos(a * 2.7), 0, sin(a * 2.7)) * 0.10
-		for t in 2:
-			var f0 := t / 2.0
-			var f1 := (t + 1) / 2.0
-			tuft.quad(at - side * (1 - f0) + lean * f0 * f0 + Vector3(0, 0.26 * f0, 0), at + side * (1 - f0) + lean * f0 * f0 + Vector3(0, 0.26 * f0, 0), at + side * (1 - f1) + lean * f1 * f1 + Vector3(0, 0.26 * f1, 0), at - side * (1 - f1) + lean * f1 * f1 + Vector3(0, 0.26 * f1, 0), Vector3(0, 0.9, 0.3).normalized(), Vector2(0, 1 - f0), Vector2(1, 1 - f0), Vector2(1, 1 - f1), Vector2(0, 1 - f1))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = tuft.mesh()
-	var spots: Array[Transform3D] = []
-	var r := RandomNumberGenerator.new()
-	r.seed = 3
-	while spots.size() < 52000:
-		var a := r.randf() * TAU
-		var d := sqrt(r.randf()) * 44.0
-		var x := cos(a) * d
-		var z := sin(a) * d + 10.0
-		var house := Vector2(maxf(absf(x) - 3.0, 0.0), maxf(absf(z) - 3.6, 0.0)).length()
-		var way := absf(x) if z > 3.0 and z < DEPOT.z else 99.0
-		if house < 2.6 + r.randf() * 2.0 or way < 1.3 + r.randf() * 0.8 or Vector2(x, z - DEPOT.z).length() < 5.0 + r.randf() * 2.0:
-			continue
-		var s := r.randf_range(0.35, 1.0)
-		spots.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s * 1.3, s, s * 1.3)), Vector3(x, -0.01, z)))
-	mm.instance_count = spots.size()
-	for i in spots.size():
-		mm.set_instance_transform(i, spots[i])
-		var v := r.randf()
-		mm.set_instance_color(i, Color(0.07 + 0.08 * v, 0.115 + 0.06 * v, 0.028 + 0.02 * v))
-	_grass = MultiMeshInstance3D.new()
-	_grass.multimesh = mm
-	var gm := ShaderMaterial.new()
-	gm.shader = load("res://shaders/grass.gdshader")
-	_grass.material_override = gm
-	_grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_grass.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(_grass)
+	grass.setup(nz)
+	add_child(grass)
 
 
 func _forest() -> void:
@@ -280,14 +240,15 @@ func set_quality(q: int) -> void:
 	env.volumetric_fog_enabled = true
 	RenderingServer.environment_set_volumetric_fog_volume_size([48, 72, 96][q], [48, 64, 80][q])
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 4096][q], true)
-	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
 	sun.directional_shadow_max_distance = [30.0, 45.0, 55.0][q]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	_grass.multimesh.visible_instance_count = [12000, 28000, 52000][q]
+	grass.set_quality(q)
 	var vp := get_viewport()
-	vp.use_taa = q == 2      # FSR2 glättet selbst
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if q < 2 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = [0.6, 0.77, 1.0][q]
+	# FSR2 rechnet mit weniger Bildpunkten und glättet dabei selbst die Kanten.
+	vp.use_taa = false
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+	vp.scaling_3d_scale = [0.5, 0.59, 0.70][q]
 
 
 ## Das indirekte Licht kennt neue Wände erst nach einem Neustart der Berechnung.
