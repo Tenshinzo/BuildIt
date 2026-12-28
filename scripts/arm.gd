@@ -41,8 +41,14 @@ func set_shadow(on: bool) -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func set_glove(mat: Material) -> void:
-	_fingers.material_override = mat
+func gloves(on: bool) -> void:
+	_fingers.material_override = glove() if on else Mats.dark()
+
+
+static func glove() -> Material:
+	if not _m.has("glove"):
+		_m.glove = Mats.paint(Color(0.62, 0.40, 0.19), 0.75)
+	return _m.glove
 
 
 static func _build() -> void:

@@ -115,7 +115,7 @@ func _host() -> void:
 	check(colors[0] != colors[1] and colors[1] != colors[2] and colors[0] != colors[2], "drei verschiedene Helmfarben %s" % [colors])
 	game.player.global_position = Vector3(0, 0, 26)
 	await until(func() -> bool: return s.is_done(0), "Stein von Mia ist auch hier fertig")
-	await until(func() -> bool: return s.money > 379.0 and s.money < 387.0, "gemeinsame Kasse nach Mias Kauf")
+	await until(func() -> bool: return s.money > 440.0 and s.money < 448.0, "gemeinsame Kasse nach Mias Kauf")
 	check(not s.has(pid, "h2"), "Mias Hammer gehört nur Mia")
 	await until(func() -> bool: return s.players[pid].bag[0] == 3, "drei Steine von Mia bekommen")
 	await until(func() -> bool: return game.flow._made > 0, "Material fliegt sichtbar", 2.0)

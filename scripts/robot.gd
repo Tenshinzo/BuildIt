@@ -17,7 +17,6 @@ const SHOULDER := Vector3(0.215, 0.44, 0.0)     ## vom Becken aus
 const UPPER := 0.27
 const LOWER := 0.27
 const TOOL_SIZE := 1.2
-const HANDS: Array[Color] = [Color(0.62, 0.40, 0.19), Color(0.10, 0.30, 0.62), Color(0.95, 0.42, 0.05)]     ## Handschuhe je Stufe
 
 var velocity := Vector3.ZERO     ## im Raum der Figur
 var grounded := true
@@ -347,7 +346,7 @@ func wear(site: Site, pid: int) -> void:
 	_wear_wait = _time + 0.25
 	var tiers := [site.tier(pid, 0), site.tier(pid, 1), site.tier(pid, 2)]
 	var on := {}
-	for u: String in ["v0", "v1", "v2", "m0", "m1", "t0", "t1", "t2", "il", "is"]:
+	for u: String in ["v0", "v1", "v2", "m0", "m1", "t0", "il", "is"]:
 		on[u] = site.has(pid, u)
 	var key := str(tiers, on.values())
 	if key == _gear_key:
@@ -381,12 +380,8 @@ func wear(site: Site, pid: int) -> void:
 		put.call("head", "lens", Mats.glowing(Color(1.0, 0.90, 0.70), 1.6))
 	if on["is"]:
 		put.call("head", "antenna", Mats.paint(Color(0.95, 0.42, 0.05), 0.5))
-	var hand: Material = Mats.dark()
-	for i in 3:
-		if on["t%d" % i]:
-			hand = Mats.paint(HANDS[i], 0.75)
-	_left.material_override = hand
-	_arm.set_glove(hand)
+	_left.material_override = Arm.glove() if on.t0 else Mats.dark()
+	_arm.gloves(on.t0)
 	for i in 3:
 		var at := _slot(i, tiers[i], rack)
 		var t := ToolModels.make(i, tiers[i])
