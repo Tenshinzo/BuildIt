@@ -37,6 +37,10 @@ func _ready() -> void:
 			layout = s.stage
 			spots = _spots()
 		var act := s.act(id)
+		var missed := _missed(id, act)
+		if missed:
+			bad += 1
+			print("nicht anzuvisieren: %d %s %s: %s" % [id, s.plan.parts[id].label, (Worker.NAMES + ["Glass"])[act], missed])
 		var from := _find(id, act, spots)
 		checked += 1
 		if from == Vector3.INF:
@@ -112,6 +116,45 @@ func _free(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> bool
 		if space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(from.x, top + h, from.z), Vector3(to.x, top + h, to.z), 1)):
 			return false
 	return true
+
+
+## Was man vom Arbeitsgang sieht, muss auch als Ziel zählen: Schrauben, Beschläge, Schnittlinie und Überstand,
+## auch wenn sie über das Teil hinausragen. Gibt die Stellen zurück, an denen der Blick ins Leere geht.
+func _missed(id: int, act: int) -> String:
+	var v: PartView = game.views[id]
+	var goals := {}             # Name -> [Ort, Blickseite] in lokalen Koordinaten
+	var step: int = game.site.step(id)
+	if act == Plan.SCREW:
+		for i in v.part.screws.size():
+			var x: Transform3D = v.part.screws[i]
+			for d: Vector3 in [Vector3.ZERO, Vector3(0.011, 0, 0), Vector3(-0.011, 0, 0), Vector3(0, 0, 0.011), Vector3(0, 0, -0.011)]:
+				goals["Schraube %d %s" % [i, d]] = [x * (d + Vector3(0, 0.034, 0)), x.basis.y, x.basis.x]
+		for q in v.part.plates:
+			for e: float in [-0.48, 0.48]:
+				goals["Beschlag %s" % e] = [q[0] * Vector3(q[1].x * e, 0, 0), q[0].basis.y, q[0].basis.x]
+	elif act == Plan.SAW and v.part.cut_of(step).mode != &"cross":
+		for i in 11:
+			var z := v._on_line(v.part.cut_of(step), i / 10.0)
+			var n := Vector3.BACK if v.part.shape in [&"arch", &"door", &"frame", &"birdfront", &"birdback"] else Vector3.UP
+			goals["Linie %d" % i] = [z, n, n.cross(v.cut_axis(v.part.cut_of(step)))]
+	for i in range(step, v.part.steps.size()):
+		var cut := v.part.cut_of(i)
+		if cut and cut.mode == &"cross":
+			var side: Vector3 = Vector3.UP if absf(cut.dir.y) < 0.5 else Vector3.BACK
+			var end: Vector3 = cut.dir * (v.part.size * 0.5).dot(cut.dir.abs())
+			for e: float in [0.0, 0.5, 0.95]:
+				goals["Überstand %d %s" % [i, e]] = [end + cut.dir * cut.stub * e, side, side.cross(cut.dir)]
+	var out := PackedStringArray()
+	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	for g: String in goals:
+		var at := v.to_global(goals[g][0])
+		for lean: float in [-0.6, 0.0, 0.6]:
+			var way: Vector3 = (v.global_basis * (goals[g][1] + goals[g][2] * lean)).normalized()
+			var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + way * 0.25, at - way * 0.05, 2 << act))
+			if not h:
+				out.append(g)
+				break
+	return ", ".join(out)
 
 
 func _find(id: int, act: int, spots: Array[Vector3]) -> Vector3:
