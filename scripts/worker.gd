@@ -85,7 +85,11 @@ func _ready() -> void:
 	s.radius = 0.016
 	s.height = 0.032
 	_dot.mesh = s
-	_dot.material_override = Mats.glowing(Color(1.0, 0.85, 0.45), 5.0)
+	var bright := Mats.glowing(Color(1.0, 0.85, 0.45), 5.0)
+	bright.no_depth_test = true              # immer vor dem Werkzeug, sonst verdeckt es die Stelle
+	bright.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bright.render_priority = 100
+	_dot.material_override = bright
 	_dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_dot.visible = false
 	add_child(_dot)
@@ -377,6 +381,8 @@ func _process(delta: float) -> void:
 			Plan.SCREW:
 				driving = _do_screw(delta)
 	working = sawing or driving
+	if _chain and (_grab < 0 or not site.is_open(_grab) or site.act(_grab) != Plan.SCREW):
+		_chain = false
 	if _chain and not driving:
 		_chain_left -= delta
 		_chain = _chain_left > 0.0
@@ -438,9 +444,8 @@ func _do_screw(delta: float) -> bool:
 	var per := site.screw_points(target)
 	var long := ZONE_SECONDS * (1.3 if site.has(player.pid, "dg") else 1.0)
 	zone.x = ZONE_END - clampf(long * site.rate(player.pid, tool) / maxf(per, 0.1), 0.17, 0.5)
-	if _chain and _grab != target:       # die Reihe geht am nächsten Bauteil weiter
-		_grab = target
-		_screw = now
+	if _chain and _grab != target:       # die Reihe endet mit dem Bauteil, das nächste braucht einen neuen Klick
+		_chain = false
 	if now != _screw:
 		# Diese Schraube ging ohne gutes Timing hinein: erst loslassen, dann die nächste.
 		if working and _snapped != _screw and _screw.x == now.x:
