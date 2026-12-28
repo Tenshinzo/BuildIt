@@ -38,7 +38,7 @@ func setup() -> void:
 	rows.custom_minimum_size.x = 440
 	add_child(rows)
 	rows.add_child(UiKit.label("BuildIt", 32, UiKit.BRASS))
-	rows.add_child(UiKit.label("Test build 0.1. Progress is not saved yet.", 17, UiKit.MUTED))
+	rows.add_child(UiKit.label("Test build %s. Progress is not saved yet." % Updater.current(), 17, UiKit.MUTED))
 	var go := UiKit.button("Continue")
 	go.pressed.connect(func() -> void: closed.emit())
 	rows.add_child(go)
