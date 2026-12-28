@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, sosfilt
+from scipy.signal import butter, sosfilt, sosfiltfilt
 
 RATE = 48000
 OUT = Path(__file__).resolve().parents[2] / "sounds"
@@ -94,6 +94,17 @@ ONE = {
         [layer("saw/wood", 3, cut=[0.36, 0.72])],
         [layer("saw/wood", 1, cut=[1.08, 1.44])],
     ],
+    # Japansäge: dünnes Blatt, schneidet auf Zug
+    "japan_pull": [[layer("saw/wood", s, cut=c, pitch=3, highpass=450, lowpass=5200)] for s, c in
+                   [(1, [0.02, 0.36]), (3, [0.02, 0.36]), (1, [0.72, 1.06])]],
+    "japan_push": [[layer("saw/wood", s, cut=[0.36, 0.72], pitch=2, highpass=450, lowpass=4000)] for s in (1, 3)],
+    # Elektrohammer und Presslufthammer: kurze Salve, das Material klingt aus hammer_* dazu
+    "power_hit": [[
+        layer("land/wood", (i + k) % 3, cut=[0, 0.09], pitch=1 + k % 2, lowpass=1500, gain=-2 * k, at=0.048 * k) for k in range(4)
+    ] + [layer("drill/electric", 0, cut=[0.8, 1.05], pitch=-14, lowpass=1300, gain=-15, fade_out=0.1)] for i in range(3)],
+    "jack_hit": [[
+        layer("land/concrete", (i + k) % 2, cut=[0, 0.10], pitch=-4 + k % 2, lowpass=1100, gain=-1.3 * k, at=0.056 * k) for k in range(6)
+    ] + [layer("jackhammer/burst", 0, cut=[0.5 + 0.3 * i, 0.82 + 0.3 * i], pitch=-5, lowpass=1300, gain=-10, fade_out=0.12)] for i in range(3)],
     # Die Schraube sitzt: letztes Quietschen aus der Aufnahme
     "screw_tight": [[layer("screwdriver/screw", s, cut=[1.92, 2.40])] for s in range(3)],
     # Griff ins Lager
@@ -191,6 +202,75 @@ def screw_loop(_):
     return f"screw_loop  {len(x) / RATE:.2f} s"
 
 
+def low(x, hz, order=2):
+    return sosfiltfilt(butter(order, hz, "low", fs=RATE, output="sos"), x)
+
+
+def even(x, window=0.12):
+    """Lautstärke glätten, damit ein Motor gleichmäßig läuft"""
+    power = np.convolve(x ** 2, np.ones(int(window * RATE)) / int(window * RATE), "same")
+    y = x / np.sqrt(power + 1e-8)
+    return y / np.sqrt(np.mean(y ** 2))
+
+
+def steady(sound, seeds, cut, pitch, hz):
+    return even(low(join([render("m", [layer(sound, s, cut=cut, pitch=pitch)]) for s in seeds], 0.15), hz))
+
+
+def rasp(hz):
+    """Blatt im Holz: die kräftigen Stellen der Handsäge, dicht aneinander"""
+    cuts = [(1, [0.05, 0.22]), (3, [0.05, 0.22]), (1, [0.78, 0.98]), (3, [1.48, 1.72]), (3, [0.80, 0.98]), (1, [1.50, 1.70])]
+    takes = [even(render("r", [layer("saw/wood", s, cut=c)]), 0.05) for s, c in cuts * 3]
+    return even(low(join(takes, 0.05), hz), 0.06)
+
+
+def beat(n, hits, sounds):
+    y = np.zeros(n)
+    for k, (at, gain) in enumerate(hits):
+        s = sounds[k % len(sounds)] * gain
+        y[np.arange(int(at * RATE), int(at * RATE) + len(s)) % n] += s      # läuft über die Naht weiter
+    return y
+
+
+def pulse(n, times, depth):
+    """Schwankung mit ganzer Zahl von Wellen, geht in der Schleife auf"""
+    return 1.0 - depth * (0.5 + 0.5 * np.cos(2 * np.pi * times * np.arange(n) / n))
+
+
+def motor_loop(name):
+    """Laufende Werkzeuge. Tief gestimmt und oben gedämpft, damit sie auf Dauer nicht nerven."""
+    n = 2 * RATE
+    fit = lambda x: seam(x[:n + RATE // 5], 0.2)
+    if name == "jigsaw_loop":
+        wood = fit(rasp(2600)) * pulse(n, 76, 0.75)                       # 38 Hübe in der Sekunde
+        x = 0.75 * wood + 0.55 * fit(steady("drill/electric", (0, 0), [0.6, 3.2], -15, 1300))
+    elif name == "circular_loop":
+        wood = fit(rasp(2200)) * pulse(n, 46, 0.18)
+        x = 0.6 * wood + 0.8 * fit(steady("vacuum/cleaner", (0, 0), [1.0, 3.0], -8, 1100))
+    elif name == "driver_loop":
+        x = fit(steady("drill/electric", (0, 0), [0.6, 3.2], -12, 1700)) * pulse(n, 22, 0.25)
+        x += 0.25 * fit(rasp(1500))
+    elif name == "impact_loop":
+        x = 0.6 * fit(steady("drill/electric", (0, 0), [0.6, 3.2], -16, 1200))
+        clack = [low(render("c", [layer("hammer/drop", s, cut=[0, 0.05], pitch=-2), layer("land/wood", s % 3, cut=[0, 0.06], gain=-3)]), 1500) for s in range(4)]
+        clack = [fades(c / np.abs(c).max(), 0.001, 0.02) for c in clack]
+        x += beat(n, [(i / 14.0, 2.6 + 0.3 * (i % 3)) for i in range(28)], clack)
+    else:      # ratchet_loop: drehen, dann klickend zurückfassen
+        turn = fit(even(low(join([render("s", [layer("screwdriver/screw", s, cut=[1.15, 1.92])]) for s in range(4)], 0.1), 3200)))
+        gate = np.clip(np.sin(2 * np.pi * 3 * np.arange(n) / n) * 3, 0, 1)
+        click = [low(render("k", [layer("lock/latch", 0, cut=[0, 0.05], pitch=p), layer("knock/wood", 0, cut=[0, 0.05], pitch=2, gain=-5)]), 3500) for p in (2, 3, 1)]
+        click = [fades(c / np.abs(c).max(), 0.0005, 0.015) for c in click]
+        hits = [((c + 0.54 + 0.085 * k) * 2 / 3, 2.4) for c in range(3) for k in range(5)]
+        x = 0.8 * turn * gate + beat(n, hits, click)
+    # auf dieselbe Lautheit bringen, Spitzen weich begrenzen
+    x = np.tanh(x / np.sqrt(np.mean(x ** 2)) * 0.13 / 0.8) * 0.8
+    sf.write(OUT / f"{name}.ogg", x, RATE, format="OGG", subtype="VORBIS")
+    return f"{name}  {len(x) / RATE:.2f} s"
+
+
+LOOPS = ["jigsaw_loop", "circular_loop", "driver_loop", "impact_loop", "ratchet_loop"]
+
+
 def bed(item):
     from earshot import api
     name, design = item
@@ -212,6 +292,7 @@ def main():
         jobs = [pool.submit(one, (n, i, v)) for n, takes in ONE.items() if not want or n in want for i, v in enumerate(takes)]
         if not want or "screw_loop" in want:
             jobs.append(pool.submit(screw_loop, None))
+        jobs += [pool.submit(motor_loop, n) for n in LOOPS if not want or n in want]
         jobs += [pool.submit(bed, b) for b in BEDS.items() if not want or b[0] in want]
         for j in jobs:
             print(j.result(), flush=True)

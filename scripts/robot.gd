@@ -142,15 +142,23 @@ static func part(name: String) -> Mesh:
 	return Blend.parts(Blend.FIGURE)[name]
 
 
+## Was man an der Figur sieht
+const VISIBLE: Array[String] = ["v0", "v1", "v2", "v3", "v4", "m0", "m1", "mk", "mj", "mt", "mh", "mu", "mn", "t0", "tg", "il", "is", "rk", "rh"]
+
+
 ## Upgrades und Werkzeugstufen eines Spielers anziehen
 func wear(site: Site, pid: int) -> void:
 	if _time < _wear_wait:
 		return
 	_wear_wait = _time + 0.25
-	var tiers := [site.tier(pid, 0), site.tier(pid, 1), site.tier(pid, 2)]
 	var on := {}
-	for u: String in ["v0", "v1", "v2", "m0", "m1", "t0", "il", "is"]:
-		on[u] = site.has(pid, u)
+	for u in VISIBLE:
+		on[u] = u[0] != "r" and site.has(pid, u)      # Teile der Arbeits-Robos trägt kein Spieler
+	equip(on, [site.tier(pid, 0), site.tier(pid, 1), site.tier(pid, 2)])
+
+
+## on: Kennung -> bool für alle aus VISIBLE, tiers: Stufe je Werkzeug. Arbeits-Robos rufen das direkt auf.
+func equip(on: Dictionary, tiers: Array) -> void:
 	var key := str(tiers, on.values())
 	if key == _gear_key:
 		return
@@ -196,7 +204,7 @@ func wear(site: Site, pid: int) -> void:
 ## Wo ein unbenutztes Werkzeug hängt: [Knochen, Lage]
 static func _slot(i: int, t: int, rack: bool) -> Array:
 	var back := 0.170 if rack else 0.115
-	match i * 10 + t:
+	match i * 10 + mini(t, 3):
 		0, 1: return ["pelvis", Transform3D((Basis(Vector3.BACK, -0.10) * Basis(Vector3.UP, PI * 0.5)).scaled(Vector3.ONE * 0.95), Vector3(-0.145, 0.060, 0.0))]
 		2: return ["pelvis", Transform3D((Basis(Vector3.UP, -PI * 0.5) * Basis(Vector3.BACK, PI * 0.5)).scaled(Vector3.ONE * 0.8), Vector3(-0.165, -0.060, -0.010))]
 		3: return ["chest", Transform3D((Basis(Vector3.BACK, 0.22) * Basis(Vector3.UP, PI * 0.5) * Basis(Vector3.BACK, PI * 0.5)).scaled(Vector3.ONE * 0.85), Vector3(-0.075, 0.180, back + 0.055))]

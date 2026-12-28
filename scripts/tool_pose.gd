@@ -8,7 +8,7 @@ const STEEP := 0.96             ## Neigung der Handsäge beim Längsschnitt
 
 ## Haltung ohne Arbeit, die Werkzeugspitze nach vorn (-z)
 static func carried(tool: int, tier: int) -> Basis:
-	match tool * 10 + tier:
+	match tool * 10 + mini(tier, 3):
 		2, 3: return Basis(Vector3.UP, -PI * 0.5)
 		12, 13: return Basis(Vector3.UP, PI * 0.5)
 		22, 23: return Basis(Vector3.RIGHT, PI * 0.5)
