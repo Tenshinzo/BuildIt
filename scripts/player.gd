@@ -8,25 +8,63 @@ const EYE := 1.66
 const STEP := 0.36
 const GRAVITY := 12.5
 const FALL := 2.5 * JUMP * JUMP / (2.0 * GRAVITY)    ## tiefer als zweieinhalb Sprunghöhen tut weh, etwa 2,1 m
+const SIP := 1.6
+const TOSS := 0.4
+const JET := 0.8              ## Sekunden Schub, reicht etwa ein Stockwerk hoch
+const GRAB := 1.05            ## so hoch über den Füßen greift man im Sprung nach einer Kante
 
 var site: Site
 var pid := 1
 var cam := Camera3D.new()
 var lamp := SpotLight3D.new()
+var shade := BodyShadow.new()
 var active := true            ## false, solange ein Fenster offen ist
 var sensitivity := 1.0
 var yaw := 0.0
 var pitch := 0.0
 var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
+var pushing := false             ## schiebt die Schubkarre, setzt gear.gd
+var hauling := false             ## trägt eine Materialkiste, setzt gear.gd
+var loaded := false              ## trägt gerade sichtbar Glas, setzt panes.gd
+var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
 var hand := Vector3.INF        ## wo die rechte Hand das Werkzeug hält, für den Schatten
 signal stepped
+signal jetted(on: bool)
+signal hooked
 signal landed
+signal dropped(height: float)  ## jede Landung aus einer Höhe
 signal crashed(height: float)
 
 var stun := 0.0                ## Sekunden, die man noch benommen am Boden sitzt
 var lying := 0.0               ## 0 steht, 1 sitzt, für Kamera und Anzeige
-var _top := 0.0                ## höchster Punkt seit dem letzten Bodenkontakt
+var climbing := 0.0            ## 0 bis 1, während man sich an einer Kante hochzieht
+var auto_jump := false         ## für die Testläufe
+var _top := 0.0                ## Höhe, von der aus man zuletzt abgesprungen oder heruntergefallen ist
+var jet := 0.0                 ## Schub, 0 bis 1
+var hovering := false
+var fuel := 1.0                ## Tank des Jetpacks, 0 bis 1
+var hook := Vector3.INF        ## dorthin zieht der Seilhaken gerade
+var flown := false             ## seit dem letzten Bodenkontakt mit dem Jetpack unterwegs
+var unroll := -1.0             ## rollt gerade die Karte aus oder ein, 0 bis 1, setzt chart.gd
+var map_out := false           ## die eigene Karte liegt am Boden
+var reading := false           ## schaut auf eine Karte, setzt chart.gd
+var _kneel := 0.0
+var sip := 0.0                 ## trinkt gerade Kaffee, Sekunden bis zum Ende
+var warp := 0.0                ## Rückruf, läuft von 0 auf 1, versetzt wird in der Mitte
+var _warp_goal := Vector3.ZERO
+var _veil: ColorRect
+var toss := 0.0                ## wirft gerade Material
+var auto_jet := false          ## für die Testläufe
+var _again := false            ## Leertaste seit dem Absprung losgelassen
+var _shift := false
+var _dash := 0.0
+var _dash_dir := Vector3.ZERO
+var _pull := 0.0
+var _cling := 0.0
+var _cling_dir := Vector3.ZERO
+var _rope := []                ## [Start, Ziel, Weg in Metern] an der Seilrutsche
+var _ledge := []               ## [Start, Ziel, Dauer, Richtung] beim Hochziehen
 
 var _bob := 0.0
 var _eye_lag := 0.0
@@ -63,7 +101,6 @@ func _ready() -> void:
 	lamp.visible = false
 	lamp.shadow_caster_mask &= ~BodyShadow.LAYER
 	cam.add_child(lamp)
-	var shade := BodyShadow.new()
 	shade.player = self
 	add_child(shade)
 
@@ -75,7 +112,7 @@ func look(relative: Vector2) -> void:
 
 ## Darf gerade etwas tun: kein Fenster offen und nicht benommen
 func can_act() -> bool:
-	return active and stun <= 0.0
+	return active and stun <= 0.0 and unroll < 0.0 and warp <= 0.0
 
 
 func shake(amount: float) -> void:
@@ -86,11 +123,20 @@ func speed() -> float:
 	var v := WALK * (1.1 if site.has(pid, "m0") else 1.0)
 	if site.has(pid, "m1") and Input.is_physical_key_pressed(KEY_SHIFT):
 		v *= 1.5
+	if pushing:
+		v = minf(v, WALK) * 0.65
+	elif hauling:
+		v = minf(v, WALK) * 0.75
 	return v
 
 
 func _physics_process(delta: float) -> void:
 	stun = maxf(stun - delta, 0.0)
+	sip = maxf(sip - delta, 0.0)
+	toss = maxf(toss - delta, 0.0)
+	if warp > 0.0:
+		_warping(delta)
+		return
 	var dir := auto_move if stun <= 0.0 else Vector2.ZERO
 	if can_act():
 		dir += Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
@@ -99,20 +145,47 @@ func _physics_process(delta: float) -> void:
 	var flat := Vector3(velocity.x, 0, velocity.z).lerp(want, 1.0 - exp(-delta * (14.0 if is_on_floor() else 4.0)))
 	velocity.x = flat.x
 	velocity.z = flat.z
+	var jump := can_act() and Input.is_physical_key_pressed(KEY_SPACE) or auto_jump and stun <= 0.0
+	if not _ledge.is_empty():
+		_pull_up(delta)
+		return
+	if not _rope.is_empty():
+		_slide(delta, jump)
+		return
+	if hook != Vector3.INF:
+		_reel(delta)
+		return
+	if pushing:
+		jump = false
+	_fly(delta, jump or auto_jet and not is_on_floor(), want)
 	if is_on_floor():
-		if can_act() and Input.is_physical_key_pressed(KEY_SPACE):
+		if jump:
 			velocity.y = JUMP
 	else:
-		velocity.y -= GRAVITY * delta
+		if jet > 0.0:
+			velocity.y = move_toward(velocity.y, 4.3, 24.0 * delta)
+		elif hovering:
+			velocity.y = move_toward(velocity.y, -3.0 if Input.is_physical_key_pressed(KEY_CTRL) else 0.0, 22.0 * delta)
+		else:
+			velocity.y -= GRAVITY * delta
+		if jump and want.length() > 0.5 and _grab(want.normalized()):
+			return
+		_cling -= delta                # am Seilhaken angekommen: von selbst über die Kante
+		if _cling > 0.0 and _grab(_cling_dir):
+			_cling = 0.0
+			return
 	if is_on_floor() and want.length() > 0.5:
 		_climb(flat * delta)
 	var before := global_position
 	var fall := -velocity.y
 	var air := not is_on_floor()
-	_top = maxf(_top, before.y) if air else before.y
+	if not air or jet > 0.0 or hovering:
+		_top = before.y
 	move_and_slide()
 	if air and is_on_floor() and fall > 2.5:
 		landed.emit()
+	if air and is_on_floor() and _top > global_position.y + 0.1:
+		dropped.emit(_top - global_position.y)
 	if air and is_on_floor() and _top - global_position.y > FALL:
 		stun = clampf(1.6 + (_top - global_position.y) * 0.35, 2.4, 4.0)
 		crashed.emit(_top - global_position.y)
@@ -131,6 +204,202 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < -5.0:
 		global_position = World.DEPOT
 		_top = global_position.y
+
+
+## Im Sprung nach einer Kante greifen: Mauer, Balken, Dach oder Geländer
+func _grab(dir: Vector3) -> bool:
+	if site.busy(pid):      # mit vollen Händen klettert niemand
+		return false
+	var gloves := site.has(pid, "mk")
+	var high := GRAB + (0.5 if gloves else 0.0)
+	var space := get_world_3d().direct_space_state
+	for i in 13:
+		var over := global_position + dir * (0.25 + i * 0.05)
+		var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(over + Vector3.UP * high, over + Vector3.UP * 0.2, 1))
+		if not h or h.normal.y < 0.7:
+			continue
+		# Auf einer Schräge steht der flache Fuß mit der Kante auf.
+		var to: Vector3 = h.position + Vector3.UP * (0.02 + 0.28 * sqrt(1.0 - h.normal.y * h.normal.y) / h.normal.y)
+		# Schmales wie ein Geländer überspringt man, statt darauf stehen zu bleiben.
+		var behind := over + dir * 0.16
+		var thin := space.intersect_ray(PhysicsRayQueryParameters3D.create(behind + Vector3.UP * high, Vector3(behind.x, to.y - 0.3, behind.z), 1)).is_empty()
+		if thin and _railing(h.collider):
+			to += dir * 0.36
+		var up := Vector3.UP * (to.y - global_position.y)
+		if test_move(global_transform, up) or test_move(global_transform.translated(up), to - global_position - up):
+			continue
+		_ledge = [global_position, to, (0.22 + 0.22 * up.y) * (0.5 if gloves else 1.0), dir]
+		climbing = 0.001
+		velocity = Vector3.ZERO
+		return true
+	return false
+
+
+## Jetpack: Leertaste in der Luft noch einmal drücken und halten. Mit Schwebedüse bleibt man danach oben.
+func _fly(delta: float, space: bool, want: Vector3) -> void:
+	var was := jet > 0.0
+	jet = 0.0
+	hovering = false
+	_dash -= delta
+	if is_on_floor():
+		_again = false
+		flown = false
+		fuel = minf(1.0, fuel + delta / 1.2)
+	if not space:
+		_again = true
+	var endless := site.has(pid, "mu")
+	if endless:
+		fuel = 1.0
+	var tank := JET * (2.0 if site.has(pid, "mt") else 1.0)
+	if not is_on_floor() and can_act() and site.has(pid, "mj") and fuel > 0.0:
+		if space and (_again or auto_jet):
+			jet = 1.0
+			flown = true
+			fuel -= delta / tank
+		elif flown and site.has(pid, "mh"):
+			hovering = true
+			fuel -= delta / tank * 0.08
+		var shift := Input.is_physical_key_pressed(KEY_SHIFT)
+		if shift and not _shift and site.has(pid, "mn") and _dash <= 0.0 and want.length() > 0.5:
+			_dash = 0.45
+			_dash_dir = want.normalized()
+			flown = true
+			fuel -= 0.25
+			jetted.emit(true)
+	_shift = Input.is_physical_key_pressed(KEY_SHIFT)
+	fuel = clampf(fuel, 0.0, 1.0)
+	if _dash > 0.0:
+		velocity.x = _dash_dir.x * 14.0
+		velocity.z = _dash_dir.z * 14.0
+		velocity.y = maxf(velocity.y, 0.0)
+		_top = global_position.y
+	if was != (jet > 0.0):
+		jetted.emit(jet > 0.0)
+
+
+## Seilhaken: zieht bis dicht vor die Stelle, dort geht es mit einem kleinen Schwung nach oben weiter.
+func launch(at: Vector3) -> void:
+	hook = at
+	_pull = 0.0
+	hooked.emit()
+
+
+func _reel(delta: float) -> void:
+	_pull += delta
+	var to := hook - (global_position + Vector3(0, 1.0, 0))
+	var before := global_position
+	velocity = to.normalized() * 15.0
+	move_and_slide()
+	_top = global_position.y
+	if to.length() < 1.1 or _pull > 2.5 or _pull > 0.15 and global_position.distance_to(before) < 0.03:
+		var on := Vector3(to.x, 0, to.z).normalized()
+		velocity = on * 2.5 + Vector3.UP * (5.6 if hook.y > global_position.y + 0.3 else 1.0)
+		_cling = 0.9 if hook.y > global_position.y + 0.3 else 0.0
+		_cling_dir = on
+		hook = Vector3.INF
+
+
+func riding() -> bool:
+	return not _rope.is_empty() or hook != Vector3.INF
+
+
+func hanging() -> bool:
+	return not _rope.is_empty()
+
+
+const ROPE := Robot.HANG_ROPE  ## Höhe des Seils über den Fußpunkten
+
+
+## So tief hängt das Seil in der Mitte durch
+static func sag(far: float) -> float:
+	return 0.10 * clampf(far / 30.0, 0.0, 1.0)
+
+
+func ride(ends: Array[Vector3], from: int) -> void:
+	if ends.size() == 2:
+		_rope = [ends[from], ends[1 - from], 0.0]
+
+
+func _slide(delta: float, jump: bool) -> void:
+	var far: float = (_rope[0] as Vector3).distance_to(_rope[1])
+	_rope[2] += delta * minf(9.0, 3.0 + _rope[2] * 3.0)
+	var k: float = clampf(_rope[2] / far, 0.0, 1.0)
+	global_position = (_rope[0] as Vector3).lerp(_rope[1], k) + Vector3.UP * (ROPE - Robot.HANG_ROPE - sag(far) * sin(k * PI))
+	velocity = Vector3.ZERO
+	_top = global_position.y
+	if k >= 1.0 or jump and _rope[2] > 1.0:
+		_rope = []
+
+
+## An eine andere Stelle versetzen, ohne dass es als Sturz zählt
+func jump_to(at: Vector3) -> void:
+	global_position = at
+	velocity = Vector3.ZERO
+	_top = at.y
+	_rope = []
+	hook = Vector3.INF
+	reset_physics_interpolation()
+
+
+## Rückruf: wie jump_to, aber mit Lichtsäule und kurzer Blende
+func warp_to(at: Vector3) -> void:
+	if warp > 0.0:
+		return
+	_warp_goal = at
+	warp = 0.001
+	velocity = Vector3.ZERO
+	jet = 0.0
+	hovering = false
+	climbing = 0.0
+	_ledge = []
+	_rope = []
+	hook = Vector3.INF
+	Warp.show_at(get_parent(), global_position, true)
+
+
+func _warping(delta: float) -> void:
+	var before := warp
+	warp += delta / Warp.TIME
+	if before < 0.5 and warp >= 0.5:
+		jump_to(_warp_goal)
+		Warp.show_at(get_parent(), global_position, false)
+	if warp >= 1.0:
+		warp = 0.0
+
+
+## Blende vor den Augen beim Rückruf
+func _show_veil() -> void:
+	if _veil == null:
+		if warp <= 0.0:
+			return
+		var layer := CanvasLayer.new()
+		layer.layer = -1               # unter der Anzeige
+		add_child(layer)
+		_veil = ColorRect.new()
+		_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_veil.material = ShaderMaterial.new()
+		_veil.material.shader = load("res://shaders/warp_view.gdshader")
+		layer.add_child(_veil)
+	_veil.visible = warp > 0.0
+	_veil.material.set_shader_parameter("k", smoothstep(0.0, 0.46, warp) * (1.0 - smoothstep(0.54, 1.0, warp)))
+	_veil.material.set_shader_parameter("side", 1.0 if warp < 0.5 else -1.0)
+
+
+func _railing(body: Object) -> bool:
+	return body.has_meta("railing")
+
+
+func _pull_up(delta: float) -> void:
+	climbing = minf(climbing + delta / _ledge[2], 1.0)
+	var a: Vector3 = _ledge[0]
+	var b: Vector3 = _ledge[1]
+	var side := smoothstep(0.55, 1.0, climbing)
+	global_position = Vector3(lerpf(a.x, b.x, side), lerpf(a.y, b.y, smoothstep(0.0, 0.65, climbing)), lerpf(a.z, b.z, side))
+	if climbing >= 1.0:
+		velocity = _ledge[3] * 1.6
+		climbing = 0.0
+		_ledge = []
 
 
 ## Kleine Stufen wie das Fundament einfach hochgehen
@@ -165,8 +434,12 @@ func _process(delta: float) -> void:
 	_bob += delta * v * 1.75
 	var amp := clampf(v / 4.0, 0.0, 1.2)
 	var body := get_global_transform_interpolated().origin
-	cam.global_position = body + Vector3(0, EYE - 0.98 * lying - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)
+	cam.fov = lerpf(cam.fov, 46.0 if reading else 74.0 + 30.0 * Warp.pinch(warp), 1.0 - exp(-delta * (16.0 if warp > 0.0 else 6.0)))
+	_show_veil()
+	_kneel = lerpf(_kneel, 1.0 if unroll >= 0.0 and stun <= 0.0 else 0.0, 1.0 - exp(-delta * 7.0))
+	cam.global_position = body + Vector3(0, EYE - Robot.KNEEL * _kneel - 0.98 * lying - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)
 	cam.rotation = Vector3(pitch + sin(daze) * 0.06 * lying + randf_range(-1, 1) * _shake * 0.4, yaw + randf_range(-1, 1) * _shake * 0.4, cos(_bob) * 0.0016 * amp + cos(daze) * 0.11 * lying)
+	cam.global_position -= cam.global_basis.z * lean
 
 
 ## Für Aufnahmen und Testläufe: direkt hinschauen

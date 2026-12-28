@@ -1,0 +1,89 @@
+class_name Arm
+extends Node3D
+## Der rechte Arm des Roboters. Oberarm und Ellbogen sind fest, der Unterarm fährt wie eine Antenne aus,
+## damit die Hand das Werkzeug auch an entfernten Stellen wirklich hält. Dieselbe Klasse zeichnet den Arm
+## in der eigenen Ansicht und an den Figuren der Mitspieler.
+
+const UPPER := 0.27
+const SLEEVE := 0.17             ## festes Rohr am Ellbogen, aus dem die Stufen kommen
+const STAGES := 4
+const WRIST := 0.062             ## vom Griff bis zum Handgelenk
+
+var _upper := Node3D.new()
+var _sleeve := Node3D.new()
+var _stages: Array[Node3D] = []
+var _rings: Array[Node3D] = []
+var _hand := Node3D.new()
+var _fingers: MeshInstance3D
+var _cuff: MeshInstance3D
+static var _m := {}
+
+
+func _init() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if _m.is_empty():
+		_build()
+	for n: Node3D in [_upper, _sleeve, _hand]:
+		add_child(n)
+	Robot._show(_upper, Robot.part("Oberarm_rechts"))
+	Robot._show(_sleeve, Robot.part("Unterarm_rechts"))
+	for i in STAGES:
+		_stages.append(Robot._show(self, _m.stage, Mats.bright()))
+		_rings.append(Robot._show(self, _m.ring, Mats.brass() if i == STAGES - 1 else Mats.dark()))
+	Robot._show(_hand, Robot.part("Faust"))
+	_fingers = Robot._show(_hand, Robot.part("Faust_Finger"))
+
+
+func set_shadow(on: bool) -> void:
+	for m: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## climb: Kletterhandschuhe aus Gummi mit Manschette
+func gloves(on: bool, climb := false) -> void:
+	_fingers.material_override = Mats.rubber() if climb else glove() if on else null
+	if climb and _cuff == null:
+		_cuff = Robot._show(_hand, Robot.gear("Klettermanschette_rechts"))
+		_cuff.layers = _fingers.layers
+		_cuff.cast_shadow = _fingers.cast_shadow
+	if _cuff:
+		_cuff.visible = climb
+
+
+static func glove() -> Material:
+	if not _m.has("glove"):
+		_m.glove = Mats.paint(Color(0.62, 0.40, 0.19), 0.75)
+	return _m.glove
+
+
+## Nur die ausfahrenden Stufen entstehen hier, weil sie je nach Entfernung gestreckt werden. Der Rest ist aus Blender.
+static func _build() -> void:
+	var a := MeshKit.new()       # 1 m lang mit Radius 1
+	a.lathe(Vector3(0, -1, 0), [Vector2(1, 0), Vector2(1, 1)], 32)
+	_m.stage = a.mesh()
+	a = MeshKit.new()
+	a.lathe(Vector3(0, -0.5, 0), [Vector2(0.85, 0), Vector2(1.10, 0.04), Vector2(1.18, 0.16), Vector2(1.18, 0.84), Vector2(1.10, 0.96), Vector2(0.85, 1)], 32)
+	_m.ring = a.mesh()
+
+
+## Alles im Raum des Elternknotens. grip: Mitte des Griffs, axis: Richtung des Griffs.
+func pose(shoulder: Vector3, grip: Vector3, axis: Vector3, pole: Vector3, size := 1.0) -> void:
+	axis = axis.normalized()
+	# Das Handgelenk zeigt zur Schulter, soweit der Griff es zulässt.
+	var back := (shoulder - grip).normalized() * 0.8 + Vector3.DOWN * 0.35
+	back -= axis * back.dot(axis)
+	back = back.normalized() if back.length() > 0.02 else axis.cross(Vector3.RIGHT).normalized()
+	_hand.transform = Transform3D(Basis(axis.cross(back), axis, back) * Basis().scaled(Vector3.ONE * size), grip)
+	var wrist := grip + back * WRIST * size
+	var far := shoulder.distance_to(wrist)
+	var lower := maxf(SLEEVE + 0.075, far - UPPER * 0.93)
+	var q := Robot._reach(shoulder, wrist, UPPER, lower, pole)
+	var elbow: Vector3 = q[0]
+	_upper.transform = Robot._bone(shoulder, elbow, pole)
+	var bone := Robot._bone(elbow, wrist, pole)
+	_sleeve.transform = bone
+	var rest := maxf(elbow.distance_to(wrist) - SLEEVE, 0.01) / STAGES
+	for i in STAGES:
+		var r := 0.0205 - i * 0.0032
+		_stages[i].transform = bone * Transform3D(Basis().scaled(Vector3(r, rest, r)), Vector3(0, -SLEEVE - rest * i, 0))
+		_rings[i].transform = bone * Transform3D(Basis().scaled(Vector3(r, 0.012, r)), Vector3(0, -SLEEVE - rest * (i + 1) + 0.006, 0))

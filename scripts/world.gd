@@ -194,10 +194,20 @@ static func is_night(clock: float) -> bool:
 	return clock < 0.23 or clock > 0.77
 
 
-func apply_time(clock: float) -> void:
-	var day := clampf((clock - 0.22) / 0.56, 0.0, 1.0)
+const RISE := 0.225              ## hier wechselt das Licht zwischen Sonne und Mond, beide sind dann ganz dunkel
+const SET := 0.775
+
+
+## Wie hell der Tag ist: 0 in der Nacht, 1 am Tag, dazwischen ohne Sprung
+static func daylight(clock: float) -> float:
+	return smoothstep(0.0, 0.25, sin(clampf((clock - RISE) / (SET - RISE), 0.0, 1.0) * PI))
+
+
+## Die Sonne wandert in jedem Bild. Der Himmel ist teurer, ihn braucht es nur ein paar Mal je Sekunde.
+func apply_time(clock: float, all := true) -> void:
+	var day := clampf((clock - RISE) / (SET - RISE), 0.0, 1.0)
 	var high := sin(day * PI)
-	var night := is_night(clock)
+	var night := clock < RISE or clock > SET
 	var az := (clock - 0.5) * TAU * 0.52
 	var el := deg_to_rad(4.0 + 42.0 * high)
 	if night:      # der Mond steht fest über dem Wald
@@ -207,24 +217,27 @@ func apply_time(clock: float) -> void:
 	sun.look_at_from_position(dir * 10.0, Vector3.ZERO)
 	RenderingServer.global_shader_parameter_set("sun_dir", dir)
 	var warm := 1.0 - smoothstep(0.10, 0.75, high)
-	var fade := smoothstep(0.0, 0.10, high)
+	var light := daylight(clock)
 	if night:
-		var deep := smoothstep(0.0, 0.03, minf(absf(clock - 0.23), absf(clock - 0.77)))
+		var deep := smoothstep(0.0, 0.03, minf(absf(clock - RISE), absf(clock - SET)))
 		sun.light_color = Color(0.55, 0.68, 1.0)
 		sun.light_energy = 0.75 * deep
 		sun.light_volumetric_fog_energy = 2.0
 	else:
 		sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.62, 0.34), warm)
-		sun.light_energy = 7.0 * fade * lerpf(1.0, 0.7, warm)
+		sun.light_energy = 7.0 * light * lerpf(1.0, 0.7, warm)
 		sun.light_volumetric_fog_energy = 1.3
-	var light := 0.0 if night else fade
-	_sky.sky_top_color = Color(0.030, 0.050, 0.115).lerp(Color(0.20, 0.38, 0.66).lerp(Color(0.16, 0.24, 0.50), warm), light)
-	_sky.sky_horizon_color = Color(0.085, 0.120, 0.215).lerp(Color(0.74, 0.82, 0.90).lerp(Color(1.0, 0.62, 0.42), warm), light)
+	if not all:
+		return
+	# Dämmerung: Wenn die Sonne weg und der Mond noch nicht da ist, leuchtet der Himmel nach.
+	var dusk := 1.0 - smoothstep(0.0, 0.03, minf(absf(clock - RISE), absf(clock - SET)))
+	_sky.sky_top_color = Color(0.030, 0.050, 0.115).lerp(Color(0.10, 0.13, 0.30), dusk).lerp(Color(0.20, 0.38, 0.66).lerp(Color(0.16, 0.24, 0.50), warm), light)
+	_sky.sky_horizon_color = Color(0.085, 0.120, 0.215).lerp(Color(0.42, 0.33, 0.42), dusk).lerp(Color(0.74, 0.82, 0.90).lerp(Color(1.0, 0.62, 0.42), warm), light)
 	_sky.ground_horizon_color = _sky.sky_horizon_color
 	_sky.ground_bottom_color = Color(0.05, 0.06, 0.08).lerp(Color(0.16, 0.15, 0.11), light)
 	_sky.sky_curve = 0.22
 	_sky.sun_angle_max = 9.0
-	env.ambient_light_energy = 1.0
+	env.ambient_light_energy = 1.0 + 0.8 * dusk * (1.0 - light)
 	_bounce.light_energy = 0.65 * light
 	_bounce.visible = quality == 2 and _dust.visible and light > 0.01
 	env.fog_light_color = _sky.sky_horizon_color

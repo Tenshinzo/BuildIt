@@ -1,0 +1,627 @@
+class_name Gear
+extends Node3D
+## Zeigt, was in Field steht: Kisten, Schubkarre, Lampen, Seilrutsche, Aufzüge, Robos, Drohnen und Besucher.
+## Rechnet keine Spielregeln, nur Bilder, Kollision und Licht.
+
+const BOT_SIZE := 0.55
+const LIFT_SPEED := 1.5
+const VISITORS := 3
+
+var game: Node
+var site: Site
+var _views := {}                 ## Nummer -> {node, kind, light, fill, at}
+var _bots := {}                  ## Kennung -> {robot, own}
+var _drones := {}                ## Nummer -> Node3D
+var _lifts: Array[AnimatableBody3D] = []
+var _zip: Node3D
+var _zip_ends: Array[Vector3] = []
+var _marks := {}                 ## Spieler -> Node3D
+var _box: Node3D                 ## Spendenbox
+var _guests: Array[Dictionary] = []
+var _trail: Array[MeshInstance3D] = []
+var _trail_left := 0.0
+var _dirty := true
+var _night := false
+var _shine := 0.0                ## Lampen gehen in einer Sekunde an und aus
+var _time := 0.0
+
+static var _m := {}
+
+
+func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	process_priority = 11        # nach allen Figuren, sonst hängt die Ladung der Schubkarre ein Bild hinterher
+	site = game.site
+	site.field.changed.connect(func() -> void: _dirty = true)
+	site.bought.connect(func(_pid: int, _id: String) -> void: _dirty = true)
+	site.stage_done.connect(func(_s: int) -> void: _dirty = true)
+
+
+## Nach dem Laden oder Beitreten
+func reset() -> void:
+	_dirty = true
+
+
+# --- Modelle ---
+
+static func _show(to: Node3D, mesh: Mesh, mat: Material, at := Transform3D()) -> MeshInstance3D:
+	var i := MeshInstance3D.new()
+	i.mesh = mesh
+	i.material_override = mat
+	i.transform = at
+	i.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	to.add_child(i)
+	return i
+
+
+static func _mesh(key: String, make: Callable) -> Mesh:
+	if not _m.has(key):
+		var k := MeshKit.new()
+		make.call(k)
+		_m[key] = k.mesh()
+	return _m[key]
+
+
+static func _crate() -> Node3D:
+	var n := Node3D.new()
+	Blend.put(Blend.SITE, "Materialkiste", n)
+	return n
+
+
+## Dieselbe Schubkarre, die eine schiebende Figur zeigt. Ursprung am Boden unter den Griffen, fährt nach -z.
+static func _barrow() -> Node3D:
+	var n := Node3D.new()
+	Robot._show(n, Robot.gear("Schubkarre")).name = "Tub"
+	Robot._show(n, Robot.gear("Schubkarrenrad")).name = "Wheel"
+	(n.get_node("Wheel") as Node3D).position = Vector3(0, 0.20, -1.14)
+	return n
+
+
+## Leuchtet nach -z
+static func _lamp() -> Node3D:
+	var n := Node3D.new()
+	Blend.put(Blend.SITE, "Baustrahler", n)
+	Blend.put(Blend.SITE, "Baustrahler_Glas", n).name = "Glass"
+	return n
+
+
+static func _mast() -> Node3D:
+	var n := Node3D.new()
+	Blend.put(Blend.SITE, "Flutlichtmast", n)
+	Blend.put(Blend.SITE, "Flutlichtmast_Glas", n).name = "Glass"
+	return n
+
+
+static func _drone() -> Node3D:
+	var n := Node3D.new()
+	Blend.put(Blend.SITE, "Drohne", n)
+	for x: float in [-0.27, 0.27]:
+		for z: float in [-0.27, 0.27]:
+			Blend.put(Blend.SITE, "Drohnenrotor", n, Transform3D(Basis(), Vector3(x, 0.092, z))).add_to_group("rotor")
+	Blend.put(Blend.SITE, "Drohnenladung", n).name = "Load"
+	return n
+
+
+static var _lit: StandardMaterial3D
+static var _unlit: StandardMaterial3D
+
+static func _glass(on: bool) -> StandardMaterial3D:
+	if _lit == null:
+		_lit = Mats.glowing(Color(1.0, 0.92, 0.76), 5.0)
+		_unlit = Mats.paint(Color(0.55, 0.56, 0.54), 0.15)
+	return _lit if on else _unlit
+
+
+func _body(to: Node3D, at: Vector3, size: Vector3, layer: int, key := "", value: Variant = 0) -> StaticBody3D:
+	var b := StaticBody3D.new()
+	var c := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = size
+	c.shape = s
+	b.add_child(c)
+	b.position = at
+	b.collision_layer = layer
+	b.collision_mask = 0
+	if key:
+		b.set_meta(key, value)
+	to.add_child(b)
+	return b
+
+
+func _spot(to: Node3D, at: Vector3, tilt: float, energy: float, angle: float, reach: float) -> SpotLight3D:
+	var l := SpotLight3D.new()
+	l.position = at
+	l.rotation.x = tilt
+	l.light_color = Color(1.0, 0.91, 0.76)
+	l.light_energy = energy
+	l.spot_angle = angle
+	l.spot_range = reach
+	l.spot_attenuation = 0.8
+	l.light_specular = 0.3
+	l.light_volumetric_fog_energy = 0.35
+	l.shadow_enabled = true
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 45.0
+	l.distance_fade_shadow = 28.0
+	l.visible = false
+	l.set_meta("full", energy)
+	to.add_child(l)
+	return l
+
+
+# --- Aufstellen ---
+
+func _refresh() -> void:
+	_dirty = false
+	var f := site.field
+	for id: int in _views.keys():
+		if not f.things.has(id) or f.things[id].kind != _views[id].kind:
+			_views[id].node.queue_free()
+			_views.erase(id)
+	for id: int in f.things:
+		if not _views.has(id):
+			_views[id] = _build(id, f.things[id])
+		var v: Dictionary = _views[id]
+		var q: Dictionary = f.things[id]
+		if v.has("body"):
+			v.body.collision_layer = (Yard.USE_LAYER | (1 if q.kind == Field.CRATE else 0)) if q.by == 0 else 0
+		if v.has("fill"):
+			_fill(v, q.bag, f.room(id))
+	_refresh_zip()
+	if f.lift_ready() and _lifts.is_empty():
+		_build_lifts()
+	if site.shared.has("es") and _box == null:
+		_build_box()
+	for pid: int in _marks.keys():
+		if not f.orders.has(pid):
+			_marks[pid].queue_free()
+			_marks.erase(pid)
+	for pid: int in f.orders:
+		if pid != game.player.pid:
+			continue
+		if not _marks.has(pid):
+			_marks[pid] = _build_mark()
+		_marks[pid].position = f.orders[pid]
+	while site.shared.has("ef") and _guests.size() < VISITORS and site.plan.kind != Plan.BIRDHOUSE:
+		_invite(_guests.size())
+
+
+func _build(id: int, q: Dictionary) -> Dictionary:
+	var node: Node3D = [_crate, _barrow, _lamp, _mast][q.kind].call()
+	add_child(node)
+	node.global_transform = q.at
+	var v := {"node": node, "kind": q.kind}
+	match q.kind:
+		Field.CRATE:
+			v.body = _body(node, Vector3(0, 0.23, 0), Vector3(0.76, 0.46, 0.48), 1, "thing", id)
+			v.fill = _heaps(node, Vector3(0.62, 0.32, 0.36), 0.08)
+		Field.BARROW:
+			v.body = _body(node, Vector3(0, 0.42, -0.62), Vector3(0.72, 0.70, 1.40), Yard.USE_LAYER, "thing", id)
+			v.fill = _heaps(node, Vector3(0.46, 0.26, 0.56), 0.40, -0.74)
+		Field.LAMP:
+			v.light = _spot(node, Vector3(0, 1.74, -0.10), -0.10, 14.0, 58.0, 18.0)
+		Field.MAST:
+			_body(node, Vector3(0, 0.30, 0), Vector3(0.70, 0.62, 0.50), 1)
+			v.light = _spot(node, Vector3(0, 5.8, -0.20), -0.50, 60.0, 58.0, 36.0)
+	if v.has("light"):
+		_switch(v)
+	return v
+
+
+## Je Material ein Haufen, der mit der Menge wächst
+func _heaps(to: Node3D, size: Vector3, floor_at: float, z := 0.0) -> Array:
+	var out := []
+	for m in 3:
+		var n := Node3D.new()
+		n.position = Vector3((m - 1) * size.x / 3.0, floor_at, z)
+		to.add_child(n)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 11 + m
+		for i in 9:
+			var turn := Basis(Vector3.UP, rng.randf_range(-0.25, 0.25))
+			var at := Vector3(rng.randf_range(-0.02, 0.02), size.y * (i / 3 + 0.4) / 3.0, (i % 3 - 1) * size.z / 3.1)
+			var s := 1.4
+			if m == 2:
+				turn = Basis(Vector3.RIGHT, PI * 0.5 + rng.randf_range(-0.3, 0.3)) * turn
+				s = 2.2
+			elif m == 1:
+				at.z = rng.randf_range(-0.01, 0.01)
+				at.x += (i % 3 - 1) * 0.065
+			_show(n, Flow._look[m][0], Flow._look[m][1], Transform3D(turn.scaled(Vector3.ONE * s), at)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		out.append(n)
+	return out
+
+
+func _fill(v: Dictionary, bag: Array, room: int) -> void:
+	for m in 3:
+		var n: Node3D = v.fill[m]
+		var show := ceili(9.0 * bag[m] / (room * 0.3))
+		for i in n.get_child_count():
+			n.get_child(i).visible = i < show
+
+
+func _switch(v: Dictionary) -> void:
+	v.light.visible = _shine > 0.0
+	v.light.light_energy = v.light.get_meta("full") * _shine
+	(v.node.get_node("Glass") as MeshInstance3D).material_override = _glass(_night)
+
+
+# --- Seilrutsche, Aufzug, Marke, Spendenbox ---
+
+func _refresh_zip() -> void:
+	if site.field.zip == _zip_ends:
+		return
+	_zip_ends = site.field.zip.duplicate()
+	if _zip:
+		_zip.queue_free()
+		_zip = null
+	if _zip_ends.is_empty():
+		return
+	_zip = Node3D.new()
+	add_child(_zip)
+	for i in 2:
+		_post(_zip, _zip_ends[i])
+		_body(_zip, _zip_ends[i] + Vector3(0, 1.1, 0), Vector3(0.45, 2.2, 0.45), Yard.USE_LAYER, "zip", i)
+	var rope := MeshKit.new()
+	var a := _zip_ends[0] + Vector3(0, Player.ROPE, 0)
+	var b := _zip_ends[1] + Vector3(0, Player.ROPE, 0)
+	var p := PackedVector3Array()
+	for i in 21:
+		var k := i / 20.0
+		p.append(a.lerp(b, k) - Vector3(0, Player.sag(a.distance_to(b)) * sin(k * PI), 0))
+	rope.tube(p, 0.014, 8)
+	_show(_zip, rope.mesh(), Mats.graphite())
+
+
+func _post(to: Node3D, at: Vector3) -> void:
+	Blend.put(Blend.SITE, "Seilpfosten", to, Transform3D(Basis(), at))
+
+
+func _build_lifts() -> void:
+	game.yard.open_ends()
+	for i in 2:
+		var s := i * 2.0 - 1.0
+		var at := Vector3(s * Field.LIFT_X, 0, Field.LIFT_Z)
+		var frame := Node3D.new()
+		frame.position = at
+		add_child(frame)
+		Blend.put(Blend.SITE, "Aufzug_Rahmen", frame)
+		_body(frame, Vector3(0, 1.6, -0.46), Vector3(1.30, 3.2, 0.12), Yard.USE_LAYER | 1, "lift", i)
+		var deck := AnimatableBody3D.new()
+		var c := CollisionShape3D.new()
+		var b := BoxShape3D.new()
+		b.size = Vector3(1.10, 0.08, 0.98)
+		c.shape = b
+		deck.add_child(c)
+		Blend.put(Blend.SITE, "Aufzug_Plattform", deck)
+		deck.collision_layer = 1
+		deck.collision_mask = 0
+		deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+		deck.sync_to_physics = false     # sonst springt die Platte beim Aufstellen zurück
+		deck.position = at + Vector3(0, Field.DECK - 0.04 if site.field.lifts[i] else 0.08, 0)
+		add_child(deck)
+		_lifts.append(deck)
+
+
+func _physics_process(delta: float) -> void:
+	for i in _lifts.size():
+		var goal := Field.DECK - 0.04 if site.field.lifts[i] else 0.08
+		if absf(_lifts[i].position.y - goal) > 0.001:
+			_lifts[i].position.y = move_toward(_lifts[i].position.y, goal, LIFT_SPEED * delta)
+
+
+func _build_mark() -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	Blend.put(Blend.SITE, "Auftragsmarke", n)
+	return n
+
+
+func _build_box() -> void:
+	_box = Node3D.new()
+	_box.position = World.DEPOT + Vector3(-1.9, 0, -3.4)
+	add_child(_box)
+	Blend.put(Blend.SITE, "Spendenbox", _box)
+	for side in 2:
+		var l := Label3D.new()
+		l.text = "Donations"
+		l.font = UiKit.SIGN
+		l.font_size = 64
+		l.pixel_size = 0.0011
+		l.outline_size = 0
+		l.modulate = Color(1.0, 0.86, 0.45)
+		l.transform = Transform3D(Basis(Vector3.UP, PI * side), Vector3(0, 1.07, 0.1435 * (1.0 - side * 2.0)))
+		_box.add_child(l)
+	_body(_box, Vector3(0, 0.65, 0), Vector3(0.42, 1.3, 0.32), 1)
+
+
+# --- Lichtspur ---
+
+## Der Weg zum nächsten Teil für dieses Werkzeug
+func lead(act: int, seconds: float) -> bool:
+	for m in _trail:
+		m.queue_free()
+	_trail.clear()
+	var here: Vector3 = game.player.global_position
+	var best := -1
+	var least := INF
+	for p in site.plan.parts:
+		if site.is_open(p.id) and site.act(p.id) == act and p.xform.origin.distance_to(here) < least:
+			least = p.xform.origin.distance_to(here)
+			best = p.id
+	if best < 0:
+		return false
+	var part := site.plan.parts[best]
+	var path := site.field.route(here, site.field.spot(part))
+	path.append(part.xform.origin)
+	var far := Field.length(path, false)
+	var mat := Mats.glowing(Mats.TONES[act], 2.4)
+	var n := clampi(int(far / 0.7), 2, 60)
+	for i in range(1, n + 1):
+		var at := Field.along(path, far * i / n, false)[0]
+		_trail.append(_show(self, _mesh("dot", func(k: MeshKit) -> void: k.lathe(Vector3(), [Vector2(0.0, -0.045), Vector2(0.032, -0.032), Vector2(0.045, 0.0), Vector2(0.032, 0.032), Vector2(0.0, 0.045)], 12)), mat, Transform3D(Basis(), at + Vector3(0, 0.25 if i < n else 0.0, 0))))
+		_trail[-1].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trail_left = seconds
+	return true
+
+
+# --- Jedes Bild ---
+
+func _process(delta: float) -> void:
+	_time += delta
+	if _dirty:
+		_refresh()
+	if not game.playing:
+		return
+	var night := World.is_night(site.clock)
+	if night != _night or _shine != float(night):
+		_night = night
+		_shine = move_toward(_shine, float(night), delta)
+		for v: Dictionary in _views.values():
+			if v.has("light"):
+				_switch(v)
+	_move_things(delta)
+	_move_bots(delta)
+	_move_drones(delta)
+	_move_guests(delta)
+	_own()
+	for pid: int in _marks:
+		_marks[pid].rotation.y = _time * 1.2
+	if not _trail.is_empty():
+		_trail_left -= delta
+		for i in _trail.size():
+			var wave := 0.55 + 0.75 * maxf(0.0, sin(_time * 5.0 - i * 0.6))
+			_trail[i].scale = Vector3.ONE * maxf(0.01, wave * clampf(_trail_left, 0.0, 1.0))
+		if _trail_left <= 0.0:
+			for m in _trail:
+				m.queue_free()
+			_trail.clear()
+
+
+func _move_things(delta: float) -> void:
+	for id: int in _views:
+		if not site.field.things.has(id):
+			continue
+		var q: Dictionary = site.field.things[id]
+		var n: Node3D = _views[id].node
+		var goal: Transform3D = q.at
+		if q.by != 0:
+			var holder := _holder(q.by)
+			if holder == Transform3D():
+				continue
+			goal = holder * Transform3D(Basis(), Robot.BARROW if q.kind == Field.BARROW else Robot.HAUL)
+		var far := n.global_position.distance_to(goal.origin)
+		if q.by == 0 and n.global_transform.is_equal_approx(goal) and (q.kind != Field.BARROW or (n.get_node("Tub") as Node3D).visible):
+			continue
+		if q.kind == Field.BARROW:
+			# Beim Schieben zeichnet die Figur die Karre, hier bleibt nur die Ladung
+			for name: String in ["Tub", "Wheel"]:
+				(n.get_node(name) as Node3D).visible = q.by == 0
+			n.global_transform = goal
+		elif q.kind == Field.CRATE and q.by == 0 and far > 0.02 and far < 6.0:       # der Kistenaufzug fährt erst hoch, dann hinein
+			var at := n.global_position
+			if at.y < goal.origin.y - 0.02:
+				at.y = move_toward(at.y, goal.origin.y, delta * 1.2)
+			else:
+				at = at.move_toward(goal.origin, delta * 1.2)
+			n.global_transform = Transform3D(n.global_basis.slerp(goal.basis, 1.0 - exp(-delta * 4.0)), at)
+		else:
+			n.global_transform = goal
+
+
+## Wo ein Spieler steht, mit Blickrichtung
+func _holder(pid: int) -> Transform3D:
+	var p: Player = game.player
+	if pid == p.pid:
+		return p.shade.robot.global_transform
+	return game.net.mates[pid].robot.global_transform.orthonormalized() if game.net.mates.has(pid) else Transform3D()
+
+
+func _own() -> void:
+	var p: Player = game.player
+	p.pushing = site.field.pushing(p.pid) >= 0
+	p.hauling = site.field.hauling(p.pid) >= 0
+
+# --- Robos ---
+
+func _move_bots(delta: float) -> void:
+	var f := site.field
+	for key: String in _bots.keys():
+		if not f.bots.has(key):
+			_bots[key].robot.queue_free()
+			_bots.erase(key)
+	for key: String in f.bots:
+		var b: Dictionary = f.bots[key]
+		if not site.players.has(b.own):
+			continue
+		if not _bots.has(key):
+			var color: int = game.net.people[b.own].color if game.net.people.has(b.own) else 0
+			var robot := Robot.new(Robot.COLORS[color])
+			robot.scale = Vector3.ONE * BOT_SIZE
+			add_child(robot)
+			robot.global_position = b.path[0]
+			robot.boots = true
+			var jet := JetSound.new()
+			jet.spatial = true
+			robot.add_child(jet)
+			_bots[key] = {"robot": robot, "jet": jet, "worn": "", "yaw": 0.0, "beat": 0.0}
+		_move_bot(b, _bots[key], delta)
+
+
+func _move_bot(b: Dictionary, v: Dictionary, delta: float) -> void:
+	var r: Robot = v.robot
+	var worn := "%d%s%s" % [site.tier(b.own, b.act), site.has(b.own, "rk"), site.has(b.own, "rh")]
+	if worn != v.worn:
+		v.worn = worn
+		var on := {}
+		for u in Robot.VISIBLE:
+			on[u] = u in ["rk", "rh"] and site.has(b.own, u)
+		on.v0 = true
+		var tiers := [0, 0, 0]
+		tiers[b.act] = site.tier(b.own, b.act)
+		r.equip(on, tiers)
+		for i in 3:                    # jeder Robo hat nur sein eigenes Werkzeug
+			if i != b.act and r._belt[i]:
+				r._belt[i].queue_free()
+				r._belt[i] = null
+	var walking: bool = b.state in [Field.FETCH, Field.GO]
+	var now: Array[Vector3] = Field.along(b.path, b.t * Field.BOT_SPEED) if walking else ([b.path[-1], Vector3.ZERO, Vector3.ZERO] as Array[Vector3])
+	var at := now[0]
+	var dir := now[1]
+	var before := r.global_position
+	r.global_position = at if before.distance_to(at) > 3.0 else before.lerp(at, 1.0 - exp(-delta * 14.0))
+	var moved := (r.global_position - before) / maxf(delta, 0.001)
+	var working: bool = b.state == Field.WORK and b.part >= 0 and b.part < game.views.size()
+	r.spot = []
+	r.action = -1
+	var look := dir
+	if working:
+		var view: PartView = game.views[b.part]
+		var eye := r.global_position + Vector3(0, 0.9, 0)
+		var act := site.act(b.part)
+		if act == b.act:
+			r.action = act
+			if act == Plan.SAW:
+				var c := view.cut_spot(eye)
+				r.spot = [c.pos, c.normal, c.along]
+				r.through = c.through
+			elif act == Plan.SCREW:
+				var s := view.screw_spot()
+				r.spot = [s.origin, s.basis.y, s.basis.x]
+			else:
+				var part := view.part
+				var to := part.xform.affine_inverse() * eye
+				var half := part.size * 0.5
+				var hit := to.clamp(-half, half)
+				var n := Vector3()
+				var axis := ((to - hit).abs() / maxf((to - hit).length(), 0.001)).max_axis_index()
+				n[axis] = signf(to[axis])
+				hit[axis] = half[axis] * n[axis]
+				var x := part.xform * hit
+				var normal := (part.xform.basis * n).normalized()
+				r.spot = [x, normal, Worker._up_basis(normal).x]
+				v.beat += delta
+				if v.beat > Worker.BEAT * 1.4:
+					v.beat = 0.0
+					r.swing = 0.0
+			look = r.spot[0] - r.global_position
+	if Vector2(look.x, look.z).length() > 0.05:
+		v.yaw = lerp_angle(v.yaw, atan2(-look.x, -look.z), 1.0 - exp(-delta * 9.0))
+	r.rotation.y = v.yaw
+	r.swing += delta
+	r.tool = b.act
+	r.tier = site.tier(b.own, b.act)
+	r.pitch = clampf(atan2(look.y - 0.9, Vector2(look.x, look.z).length()), -1.1, 0.8) if working else 0.0
+	r.velocity = Basis(Vector3.UP, -v.yaw) * Vector3(moved.x, 0, moved.z) / BOT_SIZE + Vector3(0, moved.y, 0)
+	var part: Plan.Part = site.plan.parts[b.part] if working else null
+	var floats := working and not Field.stands(part)
+	r.climbing = working and Field.hangs(part, site.plan.kind)
+	r.grounded = not (floats or r.climbing or now[2].x > 0.0)
+	r.hover = floats
+	r.thrust = 0.35 if floats else now[2].y
+	v.jet.fly(floats or now[2].x > 0.0 and r.thrust > 0.05, r.thrust)
+	r.animate(delta)
+
+
+# --- Drohnen ---
+
+func _move_drones(delta: float) -> void:
+	var f := site.field
+	for id: int in _drones.keys():
+		if not f.drones.has(id):
+			_drones[id].queue_free()
+			_drones.erase(id)
+	for id: int in f.drones:
+		var d: Dictionary = f.drones[id]
+		if not _drones.has(id):
+			_drones[id] = _drone()
+			add_child(_drones[id])
+		var n: Node3D = _drones[id]
+		var goal := World.DEPOT
+		if d.thing >= 0:
+			goal = _views[d.thing].node.global_position + Vector3(0, 1.1, 0) if _views.has(d.thing) else goal      # auch wenn sie gerade getragen wird
+		else:
+			var h := _holder(d.to)
+			goal = h * Vector3(0, 2.15, -0.9) if h != Transform3D() else goal
+		var k: float = d.t / Field.DRONE_OUT
+		var home := World.DEPOT + Vector3(2.4, 1.0, -0.8)
+		var u := smoothstep(0.0, 1.0, clampf(k * 1.12, 0.0, 1.0) if k < 1.0 else clampf(2.0 - k, 0.0, 1.0))
+		var at := home.lerp(goal, u) + Vector3(0, 5.5 * sin(u * PI) * minf(1.0, home.distance_to(goal) / 12.0) + sin(_time * 2.6 + id) * 0.04, 0)
+		var v := at - n.global_position
+		n.global_position = at
+		if Vector2(v.x, v.z).length() > 0.01:
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(-v.x, -v.z), 1.0 - exp(-delta * 5.0))
+		n.rotation.x = lerpf(n.rotation.x, -0.22 if Vector2(v.x, v.z).length() > delta * 2.0 else 0.0, 1.0 - exp(-delta * 4.0))
+		(n.get_node("Load") as Node3D).visible = k < 1.0
+		for c in n.get_children():
+			if c.is_in_group("rotor"):
+				c.rotation.y += delta * 60.0
+
+
+# --- Besucher ---
+
+func _invite(nr: int) -> void:
+	var r := Robot.new(Robot.COLORS[[4, 5, 7][nr % 3]])
+	r.scale = Vector3.ONE * [0.95, 0.88, 0.78][nr % 3]
+	add_child(r)
+	r.global_position = Vector3(3.0 + nr, 0, 30.0)
+	_guests.append({"robot": r, "goal": 0, "path": PackedVector3Array(), "far": 0.0, "rest": 0.5 + nr * 4.0, "yaw": 0.0})
+	var on := {}
+	for u in Robot.VISIBLE:
+		on[u] = false
+	r.equip(on, [0, 0, 0])
+
+
+## Sie schlendern ums Haus, bleiben stehen und schauen. In fertigen Räumen gehen sie auch hinein.
+func _move_guests(delta: float) -> void:
+	for g: Dictionary in _guests:
+		var r: Robot = g.robot
+		var before := r.global_position
+		var look := Vector3(0, 1.8, 0) - before
+		if g.rest > 0.0:
+			g.rest -= delta
+			if g.rest <= 0.0:
+				var spots := [Vector3(-4.9, 0, 6.2), Vector3(4.9, 0, 6.2), Vector3(5.0, 0, -5.2), Vector3(-5.0, 0, -5.2), Vector3(1.5, 0, 18.0), Vector3(-0.6, 0, 19.0)]
+				if site.stage >= 3 and site.plan.kind == Plan.HOUSE:
+					spots.append_array([Vector3(0.0, Plan.FLOOR, 0.8), Vector3(-1.2, Plan.FLOOR, -1.6)])
+				g.path = site.field.route(before, spots[randi() % spots.size()] + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)))
+				g.far = 0.0
+		else:
+			g.far += delta * 1.25
+			var now := Field.along(g.path, g.far, false)
+			r.global_position = now[0]
+			look = now[1]
+			if now[1] == Vector3.ZERO:
+				g.rest = randf_range(5.0, 12.0)
+		var v := (r.global_position - before) / maxf(delta, 0.001)
+		if Vector2(look.x, look.z).length() > 0.05:
+			g.yaw = lerp_angle(g.yaw, atan2(-look.x, -look.z), 1.0 - exp(-delta * 4.0))
+		r.rotation.y = g.yaw
+		r.velocity = Basis(Vector3.UP, -g.yaw) * Vector3(v.x, 0, v.z)
+		r.pitch = 0.18 if g.rest > 0.0 else 0.0
+		r.animate(delta)
+		if r._tool:                    # Besucher arbeiten nicht
+			r._tool.visible = false
+		for t in r._belt:
+			if t:
+				t.visible = false

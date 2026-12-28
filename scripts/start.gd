@@ -140,7 +140,7 @@ func close() -> void:
 # --- Bausteine ---
 
 func _title(text: String, sub := "") -> void:
-	_rows.add_child(UiKit.label(text, 32, UiKit.BRASS))
+	_rows.add_child(UiKit.title(text, 76 if page == "main" else 46))
 	if sub:
 		_rows.add_child(UiKit.wrap(sub, 17, UiKit.MUTED, 520))
 
@@ -166,10 +166,7 @@ func _field(into: Control, text: String, hint: String, length: int) -> LineEdit:
 	e.max_length = length
 	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	e.add_theme_font_size_override("font_size", 20)
-	var s := UiKit.box(1.0, 9.0, 7)
-	s.bg_color = Color(0.10, 0.105, 0.13)
-	s.set_border_width_all(1)
-	s.border_color = Color(1, 1, 1, 0.16)
+	var s := UiKit.card(false, 9.0)
 	var on: StyleBoxFlat = s.duplicate()
 	on.border_color = UiKit.BRASS
 	e.add_theme_stylebox_override("normal", s)
@@ -231,7 +228,7 @@ func _main() -> void:
 	var recent := _title_page_worlds()
 	if not trained:
 		_rows.add_child(UiKit.wrap("Start with a birdhouse. In about five minutes you learn every tool. After that you can build with friends.", 18, UiKit.PAPER, 520))
-		_button("Build the birdhouse", func() -> void: play.emit({"tutorial": true})).add_theme_color_override("font_color", UiKit.BRASS)
+		UiKit.primary(_button("Build the birdhouse", func() -> void: play.emit({"tutorial": true})))
 		if recent:
 			_button("Continue  “%s”" % Net.clean(str(recent.name), 30), func() -> void: play.emit({"load": recent.id}))
 		_button("Skip tutorial", func() -> void: skip.emit())
@@ -240,12 +237,14 @@ func _main() -> void:
 		return
 	if recent:
 		var b := _button("Continue  “%s”" % Net.clean(str(recent.name), 30), func() -> void: play.emit({"load": recent.id}))
-		b.add_theme_color_override("font_color", UiKit.BRASS)
+		UiKit.primary(b)
 	else:
-		_button("Start building", func() -> void: play.emit({"new": "My first house"})).add_theme_color_override("font_color", UiKit.BRASS)
+		UiKit.primary(_button("Start building", func() -> void: play.emit({"new": "My first house"})))
 	_button("Building sites", show_page.bind("worlds"))
 	_button("Join friends", show_page.bind("join"))
 	_button("Tutorial", func() -> void: play.emit({"tutorial": true}))
+	if Plan.has_test_world():        # nie in einem Release, der Ordner scripts/dev fehlt dort
+		_button("Test world", func() -> void: play.emit({"test": true}))
 	_button("Settings", func() -> void: settings.emit())
 	_button("Quit", func() -> void: get_tree().quit())
 
@@ -343,7 +342,7 @@ func _wait() -> void:
 ## Nach dem Vogelhaus
 func _graduate() -> void:
 	_title("Well done!", "You know every tool now. The birdhouse was practice, so its money and upgrades stay here. You can host your own site or join your friends.")
-	_button("Build a house", func() -> void: play.emit({"new": "My first house" if Saves.all().is_empty() else "New site"})).add_theme_color_override("font_color", UiKit.BRASS)
+	UiKit.primary(_button("Build a house", func() -> void: play.emit({"new": "My first house" if Saves.all().is_empty() else "New site"})))
 	_button("Start screen", func() -> void: play.emit({}))
 	_button("Look at the birdhouse a little longer", func() -> void: back.emit())
 

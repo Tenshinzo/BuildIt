@@ -33,6 +33,12 @@ func _ready() -> void:
 		await get_tree().process_frame
 	match step:
 		0:
+			var hidden := "release" in OS.get_cmdline_user_args()      # so läuft die Prüfung vor jedem Release
+			s.trained = true
+			s.show_page("main")
+			check((button("Test world", s) == null) == hidden and Plan.has_test_world() != hidden, "Testwelt ist im Release versteckt" if hidden else "Testwelt ist im Projektordner da")
+			s.trained = false
+			s.show_page("main")
 			if DisplayServer.get_name() != "headless":
 				for i in 90:
 					await get_tree().process_frame

@@ -70,14 +70,68 @@ func _ready() -> void:
 	check(strokes in [6, 7], "Zwei Sekunden Sägen ergeben %d Züge" % strokes)
 	s.play("offcut")
 	await _wait(0.9)
-	s.screw_goal = 1.0
+	s.running = "screw_loop"
 	for i in 40:
-		s.screw_pitch = 0.9 + i / 40.0 * 0.25
+		s.gauge = i / 40.0
 		await _wait(0.05)
-	s.screw_goal = 0.0
+	s.running = ""
 	s.play("screw_tight")
 	s.play("perfect")
 	await _wait(1.2)
+
+	# Jede Stufe klingt nach ihrem Werkzeug
+	for up in ["h", "s", "d"]:
+		for n in [2, 3, 4]:
+			game.site.players[game.player.pid].up["%s%d" % [up, n]] = true
+			game.site.player_changed.emit(game.player.pid)
+			await get_tree().process_frame
+			var act: int = {"h": Plan.HAMMER, "s": Plan.SAW, "d": Plan.SCREW}[up]
+			check(w.tier(act) == n - 1, "%s hat Stufe %d" % [up, n])
+			if act == Plan.HAMMER:
+				for i in 4:
+					s.hammer(&"stone", i == 2, n - 1); await _wait(Worker.BEAT)
+				continue
+			var loop := Sounds.loop_of(act, n - 1)
+			s.running = loop
+			s.gauge = 0.5
+			before = -1
+			strokes = 0
+			for i in 120:
+				w._stroke += 9.5 / 60.0
+				if act == Plan.SAW:
+					w._saw_sound(true)
+					strokes += int(w._saw_half != before)
+					before = w._saw_half
+				await get_tree().create_timer(1.0 / 60.0).timeout
+			check((loop == "") == (act == Plan.SAW and n == 2), "%s%d: %s" % [up, n, loop if loop else "einzelne Züge"])
+			check(loop == "" or s._loops[loop].playing and not s._loops[loop].stream_paused, "Läuft beim Arbeiten")
+			s.running = ""
+			w._saw_sound(false)
+			await _wait(0.6)
+			check(loop == "" or s._loops[loop].stream_paused, "Schweigt danach")
+
+	for key in Sounds.TUNED:
+		s.play(key, 1.06)
+		check(s._one[key].pitch_scale == 1.0 and not Sounds.LIST[key][3], "%s bleibt gestimmt" % key)
+		await _wait(0.8)
+
+	# Jetpack: zünden, schweben, steigen, schweben, aus
+	for other in [false, true]:
+		var jet := JetSound.new()
+		jet.spatial = other
+		game.player.add_child(jet)
+		await _wait(0.3)
+		check(not jet._parts.jet_hover.playing, "Jetpack ist aus")
+		jet.fly(true, 1.0)
+		await _wait(1.6)
+		check(jet._parts.jet_hover.playing and jet._parts.jet_thrust.playing, "Steigt mit Brummen und Schub")
+		jet.fly(true, 0.0)
+		await _wait(3.0)
+		check(jet._parts.jet_hover.playing and not jet._parts.jet_thrust.playing, "Schwebt nur mit Brummen")
+		jet.fly(false)
+		await _wait(0.8)
+		check(not jet._parts.jet_hover.playing, "Geht wieder aus")
+		jet.queue_free()
 
 	# Fertiges Haus: Holzboden und Raumklang
 	for id in game.plan.parts.size():
@@ -95,7 +149,7 @@ func _ready() -> void:
 	check(await _stand(Vector3(12, 0.05, 0)) == "step_grass", "Draußen wieder Gras")
 	await _wait(0.8)
 	check(s._reverb.wet < 0.01, "Draußen hallt es nicht")
-	for key in ["bench", "buy", "deny", "early", "land", "step_stone"]:
+	for key in ["bench", "buy", "deny", "early", "land", "step_stone", "take_glass", "set_glass", "glass_break"]:
 		s.play(key); await _wait(1.2)
 	game.site.clock = 0.9
 	await _wait(8.0)

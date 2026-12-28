@@ -1,11 +1,12 @@
 class_name BodyShadow
 extends Node3D
-## Die eigene Figur, die man selbst nie sieht: Sie wirft nur den Schatten zum Werkzeug.
+## Die eigene Figur: Sie wirft den Schatten, und beim Blick nach unten sieht man Beine, Schuhe und Gürtel.
 
 const LAYER := 2           ## eigene Ebene, damit die Stirnlampe sie auslässt
 
 var player: Player
 var robot := Robot.new()
+var tool := 0              ## setzt worker.gd
 
 
 func _ready() -> void:
@@ -13,7 +14,8 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	process_priority = 10      # nach Kamera und Werkzeug
 	add_child(robot)
-	robot.shadow_only(LAYER)
+	robot.first_person(LAYER)
+	robot.position.z = 0.12     # etwas hinter den Augen, damit man die Füße sieht
 
 
 func _process(delta: float) -> void:
@@ -23,6 +25,21 @@ func _process(delta: float) -> void:
 	robot.grounded = player.is_on_floor()
 	robot.stunned = player.stun > 0.0
 	robot.pitch = player.pitch
+	robot.climbing = player.climbing > 0.0
+	robot.tool = tool
+	robot.jet = player.jet
+	robot.hover = player.hovering
+	robot.push = player.pushing
+	robot.haul = player.hauling
+	robot.hang = player.hanging()
+	robot.hook = player.hook
+	robot.unroll = player.unroll
+	robot.warp = player.warp
+	robot.map_out = player.map_out
+	robot.drink = 1.0 - player.sip / Player.SIP if player.sip > 0.0 else 0.0
+	robot.throwing = player.toss / Player.TOSS
+	if player.site.players.has(player.pid):
+		robot.wear(player.site, player.pid)
 	if player.hand != Vector3.INF:
-		robot.grip_at = to_local(player.hand)
+		robot.grip_at = robot.to_local(player.hand)
 	robot.animate(delta)

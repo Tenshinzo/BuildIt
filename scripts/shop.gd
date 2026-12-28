@@ -6,16 +6,23 @@ signal closed
 signal bought(id: String)
 
 const HANDBOOK := [
-	["Hammer", 0, "For stone, wall panels and slate. Uses stone. Click in rhythm: a blow in the right moment counts 50 % more. Holding the button hits steadily, but without the bonus."],
-	["Saw", 1, "For beams, floorboards and planks. Uses wood. Hold the button and follow the bright dot with the crosshair. Staying on the line saws up to 50 % faster."],
-	["Screwdriver", 2, "For brackets, boards and glass. Uses screws. Hold to turn, let go in the golden zone: the screw sits at once and the next one gets a head start."],
+	["Hammer", 0, "For blocks, wall panels and slate. Uses stone. Click in rhythm: a blow in the right moment counts 50 % more. Holding the button hits steadily, but without the bonus."],
+	["Saw", 1, "For beams, floorboards and planks. Uses wood. Hold the button and follow the bright dot with the crosshair. Staying close saws up to 50 % faster."],
+	["Screwdriver", 2, "For brackets, boards and glass. Uses screws. Hold to turn, let go in the golden zone: the screw sits at once and the next one starts by itself. Click or let go in its golden zone to keep the streak going. Miss it and you have to press again for every screw."],
 	["Material", -1, "One piece lasts for 5 seconds of work, no matter how good the tool is. Better tools get more done with each piece. Supplies are free and never run out, the price is the walk."],
-	["Money", -1, "Every point of work pays €1. In multiplayer all players earn into one shared purse, while tools and upgrades belong to the player who buys them. You can not do anything wrong: missed timing only costs the bonus."],
+	["Glass", 3, "Panes come from the glass rack, one at a time. Carrying one fills both hands. Take it to the frame and press E, then screw it in. It breaks if you drop more than 1.2 metres. You can set panes down for later, up to 20 at once."],
+	["Gadgets", -1, "Crates, lamps, the grappling hook and other devices share one slot. Press B to choose one and G to use it. At crates and at the wheelbarrow, hold E to take material for the tool in your hand and Q to put it in. While you push the wheelbarrow, E at a supply pile loads it directly."],
+	["Blueprint map", -1, "Press M on flat ground to roll it out, press M again or walk away to pack it up. Coloured parts can be worked on now, the colour shows the tool. Pale parts are finished."],
+	["Jetpack", -1, "Jump, let go of Space, then press and hold it again. The tank refills on the ground. With hover jets you stay in the air when you let go, and Ctrl brings you down. Shift gives a push forward with the afterburner."],
+	["Robots", -1, "Every robot does one job and belongs to the player who bought it. It fetches its own material, stays out of the way of parts you are working on and earns for the shared purse. Without climbing feet it only reaches what can be done from the ground or the floor."],
+	["Money", -1, "Later sections pay better: €0.70 for each point of work on the first one, then €1.60, €3.50 and €7. In multiplayer all players earn into one shared purse. Most upgrades belong to the player who buys them, those marked \"for everybody\" work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
 ]
 
 var site: Site
 var pid := 1
-var _money := UiKit.label("", 28, UiKit.BRASS)
+var _money := UiKit.title("", 38)
+var _rank := UiKit.label("", 16, UiKit.MUTED)      ## Ausbaustufe der Werkbank
+var crew: Array = []             ## wer gerade mitbaut, für den Durchschnitt
 var _list := VBoxContainer.new()
 var _book := VBoxContainer.new()
 var _side := VBoxContainer.new()
@@ -37,11 +44,15 @@ func setup(s: Site, p: int) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	rows.add_child(head)
-	var title := UiKit.label("Workbench", 30)
+	var title := UiKit.title("Workbench", 48)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
+	_rank.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(_rank)
 	head.add_child(_money)
 	var x := UiKit.button("Close  [E]", 17)
+	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x.pressed.connect(func() -> void: closed.emit())
 	head.add_child(x)
 	var halves := HBoxContainer.new()
@@ -62,7 +73,7 @@ func setup(s: Site, p: int) -> void:
 	both.add_child(_book)
 	for h in HANDBOOK:
 		var v := VBoxContainer.new()
-		v.add_child(UiKit.label(h[0], 22, Mats.TONES[h[1]].lerp(Color.WHITE, 0.25) if h[1] >= 0 else UiKit.BRASS))
+		v.add_child(UiKit.sign_label(h[0], 24, Mats.TONES[h[1]].lerp(Color.WHITE, 0.25) if h[1] >= 0 else UiKit.BRASS))
 		v.add_child(UiKit.wrap(h[2], 19, UiKit.PAPER, 730))
 		_book.add_child(v)
 	site.money_changed.connect(func(_m: float) -> void:
@@ -139,14 +150,15 @@ func _side_button(text: String, count: String, ready: bool, group: String) -> vo
 ## Was sich für diesen Spieler gerade ändert, mit echten Zahlen
 func _effect(id: String) -> String:
 	match id:
-		"h2", "s2", "d2":
-			return "1 → 2.5 points per second. Same material, more than twice the work."
-		"t0":
-			return "All three jobs 5 % faster."
-		"e1":
-			return "€1.00 → €1.10 for each point of work you do."
-		"v0":
-			return "Bag 30 → 40 pieces, so fewer trips to the supplies."
+		"h5", "s5", "d5":
+			var act := "hsd".find(id[0])
+			return "%s → %s points of work per second%s." % [Site.RATE[act][3], Site.RATE[act][4], ", several screws at once" if act == Plan.SCREW else ""]
+		"eg":
+			return "%s You have it %d times." % [Upgrades.find(id).text, site.players[pid].gold]
+		"h2", "h3", "h4", "s2", "s3", "s4", "d2", "d3", "d4":
+			var act := "hsd".find(id[0])
+			var t := int(id[1]) - 1
+			return "%s → %s points of work per second, with the same material." % [Site.RATE[act][t - 1], Site.RATE[act][t]]
 		"m0":
 			return "Walking speed %.1f → %.1f m/s." % [Player.WALK, Player.WALK * 1.1]
 		"m1":
@@ -161,6 +173,7 @@ func _effect(id: String) -> String:
 func _fill() -> void:
 	_waiting = false
 	_money.text = UiKit.euro(site.money)
+	_rank.text = Bench.status(site, crew if crew else [pid])
 	_fill_side()
 	for c in _list.get_children():
 		_list.remove_child(c)
@@ -173,29 +186,41 @@ func _fill() -> void:
 			continue
 		if u.sub != sub:
 			sub = u.sub
-			_list.add_child(UiKit.label(sub, 17, UiKit.BRASS))
+			_list.add_child(UiKit.sign_label(sub, 19, UiKit.BRASS))
 		var pc := PanelContainer.new()
 		var owned := site.has(pid, u.id)
-		var b := UiKit.box(1.0, 11.0, 8)
-		b.bg_color = Color(0.10, 0.11, 0.135) if not owned else Color(0.09, 0.13, 0.10)
-		pc.add_theme_stylebox_override("panel", b)
+		pc.add_theme_stylebox_override("panel", UiKit.card(owned))
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 16)
 		pc.add_child(line)
+		var kind: int = Hud.ACTION.find(u.sub) if str(u.id).right(1).is_valid_int() else -1
+		if kind >= 0:           # das Werkzeug selbst als Bild
+			var icon := ModelIcon.new(Vector2(104, 58))
+			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			icon.show_tool(kind, int(str(u.id).right(1)) - 1)
+			line.add_child(icon)
 		var texts := VBoxContainer.new()
 		texts.add_theme_constant_override("separation", 1)
 		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		texts.add_child(UiKit.label(u.name, 21))
-		texts.add_child(UiKit.wrap(_effect(u.id), 17, UiKit.MUTED, 510))
+		var name_line := HBoxContainer.new()
+		name_line.add_theme_constant_override("separation", 12)
+		name_line.add_child(UiKit.label(u.name, 21))
+		if u.get("shared", false):
+			var all := UiKit.label("for everybody", 15, UiKit.GOOD)
+			all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			name_line.add_child(all)
+		texts.add_child(name_line)
+		texts.add_child(UiKit.wrap(_effect(u.id), 17, UiKit.MUTED, 510 if kind < 0 else 390))
 		line.add_child(texts)
 		var buy := UiKit.button("", 19)
 		buy.custom_minimum_size.x = 170
 		buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var again: bool = u.id == "eg"
 		var missing := ""
 		for n: String in u.need:
 			if not site.has(pid, n):
 				missing = Upgrades.find(n).name
-		if owned:
+		if owned and not again:
 			buy.text = "Owned"
 			buy.disabled = true
 		elif missing:
@@ -203,10 +228,10 @@ func _fill() -> void:
 			buy.add_theme_font_size_override("font_size", 15)
 			buy.disabled = true
 		else:
-			buy.text = UiKit.euro(u.price)
+			buy.text = UiKit.euro(site.price(pid, u.id))
 			buy.disabled = not site.can_buy(pid, u.id)
 			if not buy.disabled:
-				buy.add_theme_color_override("font_color", UiKit.BRASS)
+				UiKit.primary(buy)
 		buy.pressed.connect(_buy.bind(u.id))
 		line.add_child(buy)
 		_list.add_child(pc)

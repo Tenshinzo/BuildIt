@@ -2,7 +2,9 @@
 *.png binary
 *.jpg binary
 *.glb binary
+*.blend binary
 *.ogg binary
 *.wav binary
 *.webp binary
 *.bat text eol=crlf
+*.txt text eol=crlf

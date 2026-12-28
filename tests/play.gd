@@ -147,6 +147,8 @@ func saw(id: int) -> void:
 		await get_tree().process_frame
 		t += get_process_delta_time()
 	await mouse(false)
+	if t >= 20.0:
+		print("   Säge steht: Ziel %d statt %d, gedrückt %s, Wechsel %.2f, Material %s, Fortschritt %.2f, Spieler %s, Stelle %s" % [w.target, id, w.held, w.swapping, game.site.players[1].bag, game.site.step_progress(id, 0), game.player.global_position, w.cut.get("pos")])
 
 
 func screw(id: int) -> int:
@@ -184,6 +186,11 @@ func _tutorial() -> void:
 	check(w.target == a, "Hammer zielt auf den Stein")
 	var bag: int = s.players[1].bag[0]
 	await hammer(a)
+	var b := -1
+	for q in s.plan.parts:
+		if q.label == "Foundation stone" and q.xform.origin.distance_to(Vector3(0, 0.15, 2.975)) < 0.1:
+			b = q.id
+	await _hold_over(Vector3(0.9, 1.2, 9.0), b, "Hammer")
 	check(s.is_done(a), "Stein gehämmert, %d gute Schläge" % w.stats.perfect)
 	check(s.players[1].bag[0] < bag, "Stein verbraucht Material")
 	await _wait(3.0)
@@ -211,6 +218,8 @@ func _tutorial() -> void:
 	await walk(Vector3(-0.9, 0, 0.4))
 	await aim(game.views[f].cut_spot(p.cam.global_position).pos)
 	check(w.target == f, "Säge zielt auf die Diele")
+	await _hold_over(Vector3(-0.9, 1.9, -4.0), f, "Säge")
+	await aim(game.views[f].cut_spot(p.cam.global_position).pos)
 	await saw(f)
 	check(s.act(f) == Plan.SCREW, "Diele gesägt, jetzt schrauben")
 	await _wait(1.0)
@@ -218,9 +227,11 @@ func _tutorial() -> void:
 	await walk(Vector3(-0.9, 0, 1.2))
 	await aim(game.views[f].screw_spot().origin)
 	check(w.target == f, "Schraubendreher zielt auf die Diele")
+	await _streak(f)
 	var good := await screw(f)
 	check(s.is_done(f), "Diele verschraubt, %d mal im goldenen Bereich losgelassen" % good)
 	check(good >= 2, "Goldener Bereich wird belohnt")
+	await _next_part(f)
 	await _wait(4.0)
 	# Leere Tasche
 	s.players[1].bag[2] = 0
@@ -245,12 +256,12 @@ func _tutorial() -> void:
 	await tap(KEY_E)
 	check(game.shop.visible and not p.active, "Werkbank öffnet mit E")
 	var before := s.rate(1, Plan.HAMMER)
-	var button := _button(game.shop, "120")
-	check(button != null, "Kaufknopf für 120 gefunden")
+	var button := _button(game.shop, "60")
+	check(button != null, "Kaufknopf für 60 gefunden")
 	if button:
 		button.pressed.emit()
-	check(s.has(1, "h2") and absf(s.money - 10.0) < 0.1, "Mallet gekauft, Rest %.0f Euro" % s.money)
-	check(s.rate(1, Plan.HAMMER) > before * 2.0, "Hammer ist jetzt schneller")
+	check(s.has(1, "h2") and absf(s.money - 70.0) < 0.1, "Mallet gekauft, Rest %.0f Euro" % s.money)
+	check(s.rate(1, Plan.HAMMER) > before * 1.6, "Hammer ist jetzt schneller")
 	await _wait(0.3)
 	await tap(KEY_ESCAPE)
 	check(not game.shop.visible and p.active, "Werkbank schließt mit Escape")
@@ -259,8 +270,70 @@ func _tutorial() -> void:
 	check(game.menu.visible, "Menü öffnet")
 	await tap(KEY_ESCAPE)
 	check(not game.menu.visible and p.active, "Menü schließt")
-	for id in ["walk", "supply", "hammer", "saw", "screw", "empty", "bench"]:
-		check(tips.has(id), "Tutorial-Schritt %s kam" % id)
+	for id in ["walk", "supply", "hammer", "saw", "screw", "bench"]:
+		check(not tips.has(id), "Im Haus keine Grundlagen mehr: %s" % id)
+
+
+## Mit schon gedrückter Taste auf ein Teil zu schauen darf keine Arbeit auslösen
+func _hold_over(away: Vector3, id: int, what: String) -> void:
+	await aim(away)
+	await mouse(true)
+	await _wait(0.2)
+	var before: float = game.site.done[id]
+	await aim(game.views[id].cut_spot(game.player.cam.global_position).pos if game.worker.tool == Plan.SAW else game.views[id].global_position)
+	await _wait(1.6)
+	check(game.worker.target == id and game.site.done[id] == before, "%s: gehaltene Taste arbeitet nicht" % what)
+	await mouse(false)
+
+
+## Schrauben: ohne Timing hält es nach jeder Schraube an, mit Timing läuft die nächste von allein
+func _streak(id: int) -> void:
+	var w: Worker = game.worker
+	var v: PartView = game.views[id]
+	await mouse(true)
+	await _wait(5.0)
+	check(v.screw_index() == 1 and w.gauge < 0.1, "Ohne Loslassen bleibt es nach einer Schraube stehen (%d, %.2f)" % [v.screw_index(), w.gauge])
+	await mouse(false)
+	await aim(v.screw_spot().origin)
+	await mouse(true)
+	while w.gauge < 0.84 and v.screw_index() == 1:
+		await get_tree().process_frame
+	await mouse(false)
+	check(v.screw_index() == 2, "Perfekt losgelassen")
+	await aim(v.screw_spot().origin)
+	var at := w.gauge
+	await _wait(0.3)
+	check(w.gauge > at + 0.1 and not w.held, "Die nächste Schraube dreht von allein (%.2f auf %.2f)" % [at, w.gauge])
+
+
+## Die letzte Schraube eines Teils perfekt: am nächsten Teil darf nichts von allein anfangen
+func _next_part(done: int) -> void:
+	var s: Site = game.site
+	var w: Worker = game.worker
+	var two: Array[int] = []
+	for q in s.plan.parts:
+		if q.label == "Floorboard" and q.id != done and two.size() < 2 and q.xform.origin.z > 0.0 and absf(q.xform.origin.x + 0.9) < 1.0:
+			while s.act(q.id) == Plan.SAW:
+				s.push(1, q.id)
+			two.append(q.id)
+	s.players[1].bag[2] = 9
+	while game.views[two[0]].screw_index() < 3:
+		s.work(1, two[0], Plan.SCREW, 0.05)
+	await _wait(0.2)
+	await aim(game.views[two[0]].screw_spot().origin)
+	await mouse(true)
+	while w.gauge < 0.84 and s.act(two[0]) == Plan.SCREW:
+		await get_tree().process_frame
+	await mouse(false)
+	check(s.is_done(two[0]), "Letzte Schraube sitzt perfekt")
+	await aim(game.views[two[1]].screw_spot().origin)
+	var before: float = s.done[two[1]]
+	await _wait(1.0)
+	check(w.target == two[1] and s.done[two[1]] == before, "Nächstes Teil wartet auf einen neuen Klick")
+	await mouse(true)
+	await _wait(0.4)
+	check(s.done[two[1]] > before, "Mit neuem Klick geht es weiter")
+	await mouse(false)
 
 
 func _button(n: Node, text: String) -> Button:
@@ -278,8 +351,7 @@ func _finish(id: int) -> void:
 	for i in 60:
 		if s.is_done(id) or not s.is_open(id):
 			return
-		s.players[1].bag[s.act(id)] = 5
-		s.work(1, id, s.act(id), 2.0)
+		s.push(1, id)
 
 
 func _scaffold() -> void:

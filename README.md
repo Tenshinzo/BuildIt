@@ -15,6 +15,8 @@ Aus dem Quellcode: `Spielen.bat` doppelklicken. Beim ersten Mal lädt sie Godot 
 
 Beim ersten Start gibt es eine kleine Tutorial-Welt: ein Vogelhaus aus 16 Teilen, das alle drei Werkzeuge zeigt. Mehrspieler geht erst, wenn es fertig oder übersprungen ist.
 
+Wer aus dem Projektordner startet (`Spielen.bat`), hat im Startbildschirm zusätzlich "Test world": Plattformen, Wände, Bögen, Stein zum Sägen und genug Geld für alle Upgrades. Sie liegt in `scripts/dev`, dieser Ordner fehlt in jedem Release, und der Release-Ablauf prüft das.
+
 Gebaut wird danach ein kleines Testhaus mit einem Raum. Jede Baustelle wird automatisch gespeichert, mehrere liegen nebeneinander.
 
 Mit Freunden (bis zu 8): Einer öffnet im Menü unter **Friends** seine Baustelle, die anderen wählen im Startbildschirm **Join friends**. Im selben Netz erscheint sie dort von selbst. Übers Internet geht es mit dem Einladungscode, der unter **Friends** steht (Vermittlung: `server/README.md`).
@@ -26,10 +28,15 @@ Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspiele
 | W A S D, Leertaste, Maus | laufen, springen, umsehen |
 | 1, 2, 3 oder Mausrad | Hammer, Säge, Schraubendreher |
 | Linke Maustaste | arbeiten (Hammer: im Takt klicken, Säge und Schrauben: halten) |
-| E / Q halten | Material nehmen / zurücklegen, E öffnet die Werkbank und gibt Mitspielern Material |
+| E mit Glas | Scheibe nehmen, abstellen, aufheben, einsetzen |
+| E / Q halten | Material nehmen / zurücklegen, E öffnet die Werkbank, gibt Mitspielern Material und nimmt einen Kaffee vom Tisch daneben |
+| Mausradtaste halten, G | Gerät im Auswahlrad wählen, benutzen (B wechselt der Reihe nach) |
+| G an einer Kiste | Kiste samt Inhalt tragen und wieder abstellen |
+| R an einer Kiste | Lieferungen der Drohnen für diese Kiste an oder aus |
 | Umschalt, C, F | Sprint, Scanner, Stirnlampe, wenn gekauft |
 | V | Mikrofon an oder aus, nach jedem Start aus |
-| T | Zeit zwei Stunden vorstellen (nur zum Testen) |
+| T | Zeit zwei Stunden vorstellen, nur in der Testwelt |
+| M | Blaupausen-Karte ausrollen und einrollen (Upgrade) |
 | Esc, F11 | Menü mit Grafikstufe und Tutorial, Vollbild |
 
 ## Technik
@@ -38,8 +45,10 @@ Godot 4.8, GDScript.
 
 - `scripts/plan.gd` ist der Bauplan als Liste von Bauteilen, `scripts/site.gd` der Bauzustand mit allen Regeln. Beide kennen weder Szene noch Eingabe. Im Netz rechnet nur der Host: Bei Gästen schicken dieselben Funktionen eine Bitte an ihn. `to_dict()` liefert den Spielstand.
 - `scripts/part_view.gd` zeigt ein Bauteil nur an, `scripts/worker.gd` übersetzt Eingaben in Arbeit.
+- `scripts/field.gd` ist wie `site.gd` ohne Bild und enthält alles, was herumsteht oder sich selbst bewegt: Kisten, Schubkarre, Lampen, Robos, Drohnen. `scripts/gear.gd` zeigt es, `scripts/gadgets.gd` löst die Geräte aus, `scripts/wheel.gd` ist ihr Auswahlrad.
 - `scripts/net.gd` überträgt Bau, Kasse und Bewegung, `scripts/online.gd` verbindet über Einladungscode und WebRTC, `scripts/lan.gd` findet Baustellen im selben Netz. `scripts/mate.gd` zeigt einen Mitspieler, `scripts/robot.gd` ist die Figur.
 - `scripts/mic.gd` nimmt auf und blendet Stille aus, `scripts/voice_codec.gd` packt die Sprache (8 kB pro Sekunde), `scripts/voice_out.gd` spielt sie ab. Alle drei stammen aus Speed Game. Gesprochenes geht über den Host und nur an Spieler, die in Hörweite stehen. Aufgezeichnet wird nichts.
+- `scripts/reporter.gd` macht aus **Report a bug** im Menü ein Ticket auf GitHub, der Zugang dafür liegt nur in der Vermittlung (`server/README.md`).
 - `scripts/saves.gd` legt Spielstände unter `user://worlds` ab. Auch Gäste behalten eine Kopie, so kann jeder aus der Gruppe die Baustelle wieder öffnen.
 - Fertige Teile verlieren ihr Hologramm ganz, fertige Seitenwände verdecken beim Zeichnen, was dahinter liegt. Es gibt drei Grafikstufen.
 - `sounds/` enthält alle Geräusche. Wie sie entstehen, steht in `tools/sound/README.md`, Quellen und Lizenzen in `sounds/QUELLEN.md`.
@@ -51,12 +60,18 @@ Prüfungen (mit der Konsolenversion von Godot):
 godot --headless --path . -s tests/site.gd       Regeln, Spieldauer, Spielstand
 godot --headless --path . -s tests/update.gd     Selbst-Update mit lokalem Server
 godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß erreichbar
+godot --headless --path . -- run=sandbox kind=test    Testwelt: Sägeblätter, Karte, alle Upgrades
 godot --headless --path . -- run=bird kind=birdhouse    Testspieler baut das ganze Vogelhaus der Tutorial-Welt
 godot --headless --path . -- run=first user=neu fresh   erster Start: Sperre, Tutorial, Überspringen
+godot --headless --path . -- run=climb                 klettern auf Mauer, Balken und Dach, übers Geländer springen
+godot --headless --path . -- run=glass                 Glasscheiben tragen, abstellen, einsetzen, zerbrechen
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
 godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
+godot --headless --path . -- run=report          Fehler melden, gegen einen Server auf dem eigenen PC
 godot --headless --path . -- run=net user=host    Mehrspieler, gleichzeitig mit user=mia und user=tom starten
 godot --path . -- run=robot                      Bilder der Figur in allen Haltungen
+godot --path . -- run=look names=hud,shop,start   Bilder der Oberfläche ohne 3D-Welt, geht auch ohne Grafikkarte
+godot --path . -- run=bench names=bench3,yard,house   Bilder von Werkbank, Lager und Haus in kleiner Testszene
 godot --path . -- run=friends user=bild          Bilder der Mehrspieler-Fenster, Bildrate mit 8 Figuren
 godot --path . -- run=shots names=yard,room      Bilder und Bildrate, landen in shots/
 godot --headless --fixed-fps 97 --path . -- run=hold   Werkzeug liegt ruhig in der Hand

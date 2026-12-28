@@ -9,10 +9,17 @@ const LIST := {
 	"hammer_slate": [4, -8.0, 4, true],
 	"saw_push": [4, -9.0, 2, true],
 	"saw_pull": [3, -15.0, 2, true],
-	"screw_tight": [3, -11.0, 2, true],
+	"japan_pull": [3, -11.0, 2, true],
+	"japan_push": [2, -20.0, 2, true],
+	"power_hit": [3, -10.0, 2, true],
+	"jack_hit": [3, -10.0, 2, true],
+	"screw_tight": [3, -15.0, 2, true],
 	"take_stone": [3, -12.0, 4, true],
 	"take_wood": [3, -14.0, 4, true],
 	"take_screws": [4, -14.0, 4, true],
+	"take_glass": [2, -17.0, 2, true],
+	"set_glass": [2, -15.0, 2, true],
+	"glass_break": [4, -6.0, 3, true],
 	"step_grass": [4, -21.0, 3, true],
 	"step_path": [5, -21.0, 3, true],
 	"step_wood": [4, -15.0, 3, true],
@@ -22,29 +29,42 @@ const LIST := {
 	"swap": [2, -17.0, 1, true],
 	"early": [2, -20.0, 2, true],
 	"deny": [1, -15.0, 1, false],
-	"perfect": [1, -21.0, 4, false],
-	"done": [1, -14.0, 3, false],
-	"stage": [1, -7.0, 1, false],
-	"buy": [1, -8.0, 2, false],
+	"perfect": [1, -22.0, 4, false],
+	"done": [3, -17.0, 3, false],
+	"stage": [1, -12.0, 1, false],
+	"buy": [1, -12.0, 2, false],
 	"bench": [1, -13.0, 1, false],
+}
+## Laufende Werkzeuge: Name -> [Lautstärke in dB, läuft hoch und aus wie ein Motor].
+## Bewusst leiser als die Hammerschläge, denn sie sind minutenlang zu hören.
+const LOOPS := {
+	"screw_loop": [-14.0, false],
+	"ratchet_loop": [-12.0, false],
+	"driver_loop": [-13.0, true],
+	"impact_loop": [-12.0, true],
+	"jigsaw_loop": [-11.0, true],
+	"circular_loop": [-10.0, true],
 }
 ## Meldungen der Oberfläche hallen nicht im Raum.
 const FLAT: Array[String] = ["deny", "perfect", "done", "stage", "buy"]
+## Sind aufeinander gestimmt. Eine andere Tonhöhe würde schief klingen, play() übergeht sie hier.
+const TUNED: Array[String] = ["perfect", "done", "stage"]
 const MATERIALS: Array[String] = ["take_stone", "take_wood", "take_screws"]
 const SILENT := -80.0
 const VOICES := &"Voices"         ## Stimmen der Mitspieler
 
 var _one := {}
-var _screw: AudioStreamPlayer
+var _loops := {}
+var _mix := {}
+var _drift := 0.0
 var _beds := {}
-var _screw_mix := 0.0
 var _room := 0.0
 var _night := 0.0
 var _last_take := 0
 var _reverb := AudioEffectReverb.new()
 var _muffle := AudioEffectLowPassFilter.new()
-var screw_goal := 0.0
-var screw_pitch := 1.0
+var running := ""               ## Schleife des Werkzeugs, das gerade läuft
+var gauge := 0.0                ## Fortschritt der Schraube, 0 bis 1
 var room := 0.0                 ## 0 im Freien, 1 im fertigen Raum
 var night := 0.0                ## 0 Tag, 1 Nacht
 
@@ -67,14 +87,18 @@ func _ready() -> void:
 		p.bus = &"Master" if FLAT.has(key) else &"Work"
 		add_child(p)
 		_one[key] = p
-	_screw = _loop("screw_loop", &"Work")
+	for key: String in LOOPS:
+		_loops[key] = _loop(key, &"Work")
+		_loops[key].stream_paused = true
+		_mix[key] = 0.0
 	for key: String in ["day", "night", "wind"]:
 		_beds[key] = _loop(key, &"Outside")
 
 
-func play(key: String, pitch := 1.0) -> void:
+func play(key: String, pitch := 1.0, db := 0.0) -> void:
 	var p: AudioStreamPlayer = _one[key]
-	p.pitch_scale = pitch
+	p.volume_db = LIST[key][1] + db
+	p.pitch_scale = 1.0 if TUNED.has(key) else pitch
 	p.play()
 
 
@@ -90,13 +114,46 @@ func in_space(key: String) -> AudioStreamPlayer3D:
 	return p
 
 
-func hammer(material: StringName, perfect: bool) -> void:
+## Schleife zu Werkzeug und Stufe, leer bei Werkzeugen, die in einzelnen Zügen oder Schlägen klingen
+static func loop_of(tool: int, tier: int) -> String:
+	if tool == Plan.SCREW:
+		return ["screw_loop", "ratchet_loop", "driver_loop", "impact_loop"][mini(tier, 3)]
+	if tool == Plan.SAW and tier > 1:
+		return "jigsaw_loop" if tier == 2 else "circular_loop"
+	return ""
+
+
+## Ein Zug der Handsägen. Die erste schneidet auf Stoß, die Japansäge auf Zug.
+static func stroke_of(tier: int, push: bool) -> String:
+	if tier == 0:
+		return "saw_push" if push else "saw_pull"
+	return "japan_push" if push else "japan_pull"
+
+
+## Laufendes Werkzeug eines Mitspielers
+func loop_in_space(key: String) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = (_loops[key] as AudioStreamPlayer).stream
+	p.volume_db = LOOPS[key][0] - 3.0
+	p.max_db = p.volume_db
+	p.unit_size = 4.0
+	p.max_distance = 30.0
+	p.bus = &"Work"
+	return p
+
+
+func hammer(material: StringName, perfect: bool, tier := 0) -> void:
 	var key := "hammer_stone"
 	if material == &"plaster":
 		key = "hammer_panel"
 	elif String(material).begins_with("slate"):
 		key = "hammer_slate"
-	play(key, 1.04 if perfect else 0.97)
+	var pitch := 1.04 if perfect else 0.97
+	if tier < 2:
+		play(key, pitch * (0.86 if tier == 1 else 1.0))      # der Fäustel ist schwerer
+		return
+	play(key, pitch * 0.9, -7.0)
+	play("power_hit" if tier == 2 else "jack_hit", pitch)
 
 
 ## Beim Beladen kommen bis zu 18 Stück in der Sekunde, hörbar bleibt etwa jedes zweite.
@@ -109,9 +166,22 @@ func take(material: int, fill: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_screw_mix = move_toward(_screw_mix, screw_goal, delta * 12.0)
-	_screw.volume_db = _db(_screw_mix * 0.24)
-	_screw.pitch_scale = screw_pitch
+	_drift += delta
+	for key: String in LOOPS:
+		var on := running == key
+		var was: float = _mix[key]
+		if was == 0.0 and not on:
+			continue
+		var motor: bool = LOOPS[key][1]
+		var now := move_toward(was, 1.0 if on else 0.0, delta * ((9.0 if on else 5.0) if motor else 12.0))
+		_mix[key] = now
+		var p: AudioStreamPlayer = _loops[key]
+		p.stream_paused = now == 0.0
+		p.volume_db = _db(db_to_linear(LOOPS[key][0]) * now)
+		var pitch := 0.94 + gauge * (0.08 if motor else 0.20)
+		if motor:      # hochlaufen, und ein wenig schwanken, sonst ermüdet der gleiche Ton
+			pitch *= 0.72 + 0.28 * now + 0.012 * sin(_drift * 1.3) + 0.008 * sin(_drift * 3.1)
+		p.pitch_scale = pitch
 	_room = move_toward(_room, room, delta * 2.0)
 	_reverb.wet = _room * 0.20
 	_muffle.cutoff_hz = lerpf(16000.0, 1500.0, sqrt(_room))

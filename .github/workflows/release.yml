@@ -32,8 +32,8 @@ jobs:
       - name: Godot laden
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL -o godot.zip "${GODOT}_linux.x86_64.zip"
-          curl -fsSL -o templates.tpz "${GODOT}_export_templates.tpz"
+          curl -fsSL --retry 5 --retry-all-errors -o godot.zip "${GODOT}_linux.x86_64.zip"
+          curl -fsSL --retry 5 --retry-all-errors -o templates.tpz "${GODOT}_export_templates.tpz"
           sha512sum -c - <<'SUMS'
           3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b  godot.zip
           1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307  templates.tpz
@@ -57,9 +57,7 @@ jobs:
             done
             cp "$(dirname "$ext")"/LICENSE* build/windows/Licenses/
           done
-          for f in LICENSE COPYRIGHT; do
-            curl -fsSL -o "build/windows/Licenses/Godot-$f.txt" "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/$f.txt"
-          done
+          cp licenses/*.txt fonts/OFL-*.txt build/windows/Licenses/
           cp sounds/QUELLEN.md build/windows/Licenses/Sounds.md
           (cd build/windows && zip -qr ../BuildIt-Windows.zip .)
       - name: Prüfen
@@ -67,16 +65,22 @@ jobs:
           godot="$HOME/godot/Godot_v4.8-stable_linux.x86_64"
           run() {
             local log
-            log=$(timeout 300 "$godot" --headless "${@:2}" 2>&1) || { echo "$log"; echo "FEHLER in $1"; return 1; }
+            log=$(timeout 480 "$godot" --headless "${@:2}" 2>&1) || { echo "$log"; echo "FEHLER in $1"; return 1; }
             echo "$log"
             ! grep -q "SCRIPT ERROR" <<< "$log"
           }
           pids=()
+          node server/test/report.mjs
+          run report --main-pack build/windows/BuildIt.exe -- run=report & pids+=($!)
           run Regeln --path . -s tests/site.gd & pids+=($!)
           run Update --path . -s tests/update.gd & pids+=($!)
-          for t in reach play sound "bird kind=birdhouse" "first user=neu fresh"; do
+          for t in reach climb glass gadgets play sound "bird kind=birdhouse" "first user=neu fresh"; do
             run "$t" --main-pack build/windows/BuildIt.exe -- run=$t & pids+=($!)
           done
+          # Aus einem leeren Ordner: findet das Spiel hier die Testwelt nicht, fehlt sie wirklich im Paket
+          exe="$PWD/build/windows/BuildIt.exe"
+          (cd "$(mktemp -d)" && run "Testwelt versteckt" --main-pack "$exe" -- run=first user=release fresh release) & pids+=($!)
+          run "sandbox" --path . -- run=sandbox kind=test & pids+=($!)
           run hold --fixed-fps 97 --main-pack build/windows/BuildIt.exe -- run=hold & pids+=($!)
           for p in "${pids[@]}"; do wait "$p"; done
           pids=()
