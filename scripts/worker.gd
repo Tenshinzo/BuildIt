@@ -54,12 +54,15 @@ var _dot := MeshInstance3D.new()
 var _dust: Array[GPUParticles3D] = []
 var _pose := Transform3D()
 var _posed := false
+var _last_cam := Transform3D()
 var _wait_release := false
 var _spark := OmniLight3D.new()
 
 
 func _ready() -> void:
 	top_level = true
+	# Die Hand folgt der Kamera in jedem Bild. Die Glättung zwischen den Physikschritten ließe sie zittern.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for i in 3:
 		_models.append(null)
 		_refresh_model(i)
@@ -434,8 +437,10 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 		_pose = goal
 		_posed = true
 	var k := 1.0 - exp(-delta * quick)
-	if size == 1.0 and _pose.origin.distance_to(goal.origin) < 0.12:
-		k = 1.0 if delta > 0.0 else k      # in der Hand ohne Nachziehen
+	var cam_now := player.cam.global_transform
+	if size == 1.0:      # in der Hand: erst mit der Kamera mitnehmen, dann nur den Rest ausgleichen
+		_pose = cam_now * _last_cam.affine_inverse() * _pose
+	_last_cam = cam_now
 	_pose.origin = _pose.origin.lerp(goal.origin, k)
 	if driving:
 		_pose.basis = goal.basis

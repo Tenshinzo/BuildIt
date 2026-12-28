@@ -26,7 +26,7 @@ static func _put(n: Node3D, m: MeshKit, mat: Material, x := Transform3D()) -> vo
 
 
 static func _oak() -> ShaderMaterial:
-	return Mats.pbr("oak", {"triplanar": false, "scale": 5.0, "tint": Color(0.86, 0.76, 0.68), "rough_mul": 0.55, "normal_strength": 0.6, "vary": 0.0})
+	return Mats.pbr("oak", {"triplanar": false, "scale": 5.0, "tint": Color(0.86, 0.76, 0.68), "rough_mul": 0.55, "normal_strength": 0.6, "vary": 0.0, "carried": true})
 
 
 ## Griff entlang -y, Zwinge bei y = 0

@@ -183,7 +183,7 @@ func _drop_offcut(id: int) -> void:
 	var b := RigidBody3D.new()
 	var m := MeshInstance3D.new()
 	m.mesh = Shapes.box(v.stub_size())
-	m.material_override = Mats.build(&"oak")
+	m.material_override = Mats.build(&"offcut")
 	b.add_child(m)
 	var c := CollisionShape3D.new()
 	var s := BoxShape3D.new()
