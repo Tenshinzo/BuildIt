@@ -62,6 +62,7 @@ func _ready() -> void:
 	_body.add_child(c)
 	_body.collision_layer = Yard.USE_LAYER
 	_body.collision_mask = 0
+	_body.sync_to_physics = false      # die Figur bewegt ihn in jedem Bild selbst
 	_body.set_meta("mate", pid)
 	add_child(_body)
 	visible = false

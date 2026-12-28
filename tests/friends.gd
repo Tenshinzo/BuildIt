@@ -65,6 +65,13 @@ func _ready() -> void:
 	p.reset_physics_interpolation()
 	p.face(net.mates[1001].global_position + Vector3(0, 1.0, 0))
 	await shot("give")
+	print("Hinweis: ", game.hud._prompt.text)
+	var had: int = game.site.players[1001].bag[0]
+	game.worker.take_held = true
+	for i in 60:
+		await get_tree().process_frame
+	game.worker.take_held = false
+	print("Mia hat jetzt %d Steine mehr" % (game.site.players[1001].bag[0] - had))
 	p.active = false
 	s.show_page("friends")
 	await shot("friends")

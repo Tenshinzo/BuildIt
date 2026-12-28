@@ -13,14 +13,16 @@ Fertig für Windows: `BuildIt-…-windows.zip` aus den [Releases](https://github
 
 Aus dem Quellcode: `Spielen.bat` doppelklicken. Beim ersten Mal lädt sie Godot 4.8 (etwa 70 MB) und bereitet das Projekt vor, danach startet das Spiel direkt. Liegt der Ordner `TrueSpeed` daneben, wird dessen Godot mitbenutzt.
 
-Gebaut wird ein kleines Testhaus mit einem Raum. Fortschritt wird noch nicht gespeichert.
+Gebaut wird ein kleines Testhaus mit einem Raum. Jede Baustelle wird automatisch gespeichert, mehrere liegen nebeneinander.
+
+Mit Freunden (bis zu 8): Einer öffnet im Menü unter **Friends** seine Baustelle, die anderen wählen im Startbildschirm **Join friends**. Im selben Netz erscheint sie dort von selbst. Übers Internet geht es mit einem Einladungscode, sobald die Vermittlung eingerichtet ist (`server/README.md`).
 
 | Taste | Wirkung |
 | --- | --- |
 | W A S D, Leertaste, Maus | laufen, springen, umsehen |
 | 1, 2, 3 oder Mausrad | Hammer, Säge, Schraubendreher |
 | Linke Maustaste | arbeiten (Hammer: im Takt klicken, Säge und Schrauben: halten) |
-| E / Q halten | Material nehmen / zurücklegen, E öffnet die Werkbank |
+| E / Q halten | Material nehmen / zurücklegen, E öffnet die Werkbank und gibt Mitspielern Material |
 | Umschalt, C, F | Sprint, Scanner, Stirnlampe, wenn gekauft |
 | T | Zeit zwei Stunden vorstellen (nur zum Testen) |
 | Esc, F11 | Menü mit Grafikstufe und Tutorial, Vollbild |
@@ -29,8 +31,10 @@ Gebaut wird ein kleines Testhaus mit einem Raum. Fortschritt wird noch nicht ges
 
 Godot 4.8, GDScript.
 
-- `scripts/plan.gd` ist der Bauplan als Liste von Bauteilen, `scripts/site.gd` der Bauzustand mit allen Regeln. Beide kennen weder Szene noch Eingabe. Für Online-Spiel und Speichern ruft später der Host dieselben Funktionen auf, `to_dict()` liefert den Spielstand.
+- `scripts/plan.gd` ist der Bauplan als Liste von Bauteilen, `scripts/site.gd` der Bauzustand mit allen Regeln. Beide kennen weder Szene noch Eingabe. Im Netz rechnet nur der Host: Bei Gästen schicken dieselben Funktionen eine Bitte an ihn. `to_dict()` liefert den Spielstand.
 - `scripts/part_view.gd` zeigt ein Bauteil nur an, `scripts/worker.gd` übersetzt Eingaben in Arbeit.
+- `scripts/net.gd` überträgt Bau, Kasse und Bewegung, `scripts/online.gd` verbindet über Einladungscode und WebRTC, `scripts/lan.gd` findet Baustellen im selben Netz. `scripts/mate.gd` zeigt einen Mitspieler, `scripts/robot.gd` ist die Figur.
+- `scripts/saves.gd` legt Spielstände unter `user://worlds` ab. Auch Gäste behalten eine Kopie, so kann jeder aus der Gruppe die Baustelle wieder öffnen.
 - Fertige Teile verlieren ihr Hologramm ganz, fertige Seitenwände verdecken beim Zeichnen, was dahinter liegt. Es gibt drei Grafikstufen.
 - `sounds/` enthält alle Geräusche. Wie sie entstehen, steht in `tools/sound/README.md`, Quellen und Lizenzen in `sounds/QUELLEN.md`.
 
@@ -41,6 +45,9 @@ godot --headless --path . -s tests/site.gd       Regeln, Spieldauer, Spielstand
 godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß erreichbar
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
 godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
+godot --headless --path . -- run=net user=host    Mehrspieler, gleichzeitig mit user=mia und user=tom starten
+godot --path . -- run=robot                      Bilder der Figur in allen Haltungen
+godot --path . -- run=friends user=bild          Bilder der Mehrspieler-Fenster, Bildrate mit 8 Figuren
 godot --path . -- run=shots names=yard,room      Bilder und Bildrate, landen in shots/
 godot --headless --fixed-fps 97 --path . -- run=hold   Werkzeug liegt ruhig in der Hand
 godot --path . -- run=perf at=yard,room       Zeit je Bild auf der Grafikkarte, einzeln nach Merkmal
