@@ -140,6 +140,11 @@ func _refresh_model(i: int) -> void:
 	add_child(_models[i])
 
 
+func refresh_models() -> void:
+	for i in 3:
+		_refresh_model(i)
+
+
 func select(i: int) -> void:
 	i = posmod(i, 3)
 	if i == tool:
@@ -410,11 +415,6 @@ func action() -> int:
 
 func tier(i := tool) -> int:
 	return maxi(_tiers[i], 0)
-
-
-## Wo die rechte Hand am Werkzeug sitzt, in Weltkoordinaten
-func hand() -> Vector3:
-	return _models[tool].global_transform * Robot.GRIP[tool] if _models[tool] else Vector3.INF
 
 
 func _rest_pose() -> Transform3D:

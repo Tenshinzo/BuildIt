@@ -11,6 +11,10 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/bg_color=Color(0.05, 0.06, 0.08, 1)
 boot_splash/show_image=false
 
+[buildit]
+
+lobby=""
+
 [display]
 
 window/size/viewport_width=1600

@@ -77,6 +77,18 @@ func play(key: String, pitch := 1.0) -> void:
 	p.play()
 
 
+## Dasselbe Geräusch an einem Ort im Raum, für Mitspieler
+func in_space(key: String) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = (_one[key] as AudioStreamPlayer).stream
+	p.volume_db = LIST[key][1]
+	p.max_polyphony = 2
+	p.unit_size = 5.0
+	p.max_distance = 45.0
+	p.bus = &"Work"
+	return p
+
+
 func hammer(material: StringName, perfect: bool) -> void:
 	var key := "hammer_stone"
 	if material == &"plaster":

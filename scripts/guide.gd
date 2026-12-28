@@ -19,7 +19,7 @@ var _time := 0.0
 var _title := UiKit.label("", 19, UiKit.BRASS)
 var _text := UiKit.wrap("", 22, UiKit.PAPER, 700)
 var _check := UiKit.label("Done", 18, UiKit.GOOD)
-var _did := {"hits": 0, "bought": false, "took": {}, "good": 0, "empty": false}
+var _did := {"hits": 0, "bought": false, "took": {}, "good": 0, "empty": false, "gave": false}
 
 
 func setup(s: Site, p: Player, w: Worker) -> void:
@@ -53,6 +53,7 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 		_did.hits += 1
 		_did.good += int(good))
 	worker.fetched.connect(func(m: int) -> void: _did.took[m] = true)
+	worker.gave.connect(func() -> void: _did.gave = true)
 	worker.empty.connect(func(_m: int) -> void: _did.empty = true)
 
 
@@ -64,7 +65,7 @@ func forget() -> void:
 	_known.clear()
 	_now = {}
 	_file.clear()
-	_did = {"hits": 0, "bought": false, "took": {}, "good": 0, "empty": false}
+	_did = {"hits": 0, "bought": false, "took": {}, "good": 0, "empty": false, "gave": false}
 	if save_path:
 		_file.save(save_path)
 
@@ -94,8 +95,10 @@ func _next() -> Dictionary:
 		{"id": "roof", "when": site.stage == 2, "title": "Next section: roof", "text": "Two scaffolds with stairs now stand beside the house. Inside you can reach most beams from the floor, the slate tiles are easier from the scaffold.", "done": func() -> bool: return player.global_position.y > 1.4 or site.stage_progress(2).x > 8},
 		{"id": "interior", "when": site.stage == 3, "title": "Last section", "text": "Window, door and table. Watch the floor when the stained glass goes in while the sun is out.", "done": func() -> bool: return _time > 9.0},
 		{"id": "wrong", "when": act < 0 and worker.other >= 0, "title": "Colour shows the tool", "text": "Blue is for the hammer, orange for the saw, violet for the screwdriver. Switch with 1, 2, 3 or the mouse wheel.", "done": func() -> bool: return worker.target >= 0},
-		{"id": "bench", "when": site.money >= 50.0, "title": "Your first money", "text": "Work earns money. Spend it at the workbench next to the supplies: better tools, a bigger bag, faster legs. Later in multiplayer the money is shared, but every upgrade belongs to the player who buys it.", "done": func() -> bool: return _did.bought or _time > 16.0},
+		{"id": "bench", "when": site.money >= 50.0, "title": "Your first money", "text": "Work earns money. Spend it at the workbench next to the supplies: better tools, a bigger bag, faster legs. With friends the money is shared, but every upgrade belongs to the player who buys it.", "done": func() -> bool: return _did.bought or _time > 16.0},
 	]
+	if worker.use.has("mate"):
+		tips.push_front({"id": "mate", "when": true, "title": "Share your material", "text": "Look at a teammate and hold E to hand over the material of the tool you are holding. That way one of you can fetch supplies while the others keep building.", "done": func() -> bool: return _did.gave or _time > 12.0})
 	for t in tips:
 		if t.when and not _known.has(t.id):
 			return t

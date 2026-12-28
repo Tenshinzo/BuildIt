@@ -24,6 +24,10 @@ var _shown_money := 0.0
 var _pop := 0.0
 var _pop_good := false
 var _alarm := [0.0, 0.0, 0.0]
+var _people := VBoxContainer.new()
+var _feed := VBoxContainer.new()
+var _gift := {}                 ## laufende Übergabe: gleiche Lieferungen zählen zusammen
+var net: Net
 var _times := PackedFloat32Array()
 
 
@@ -56,6 +60,13 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	_bar.add_theme_stylebox_override("fill", fill)
 	rows.add_child(_bar)
 	rows.add_child(_count)
+
+	_people.position = Vector2(30, 176)
+	_people.add_theme_constant_override("separation", 2)
+	add_child(_people)
+	_feed.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 26)
+	_feed.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	add_child(_feed)
 
 	var low := VBoxContainer.new()
 	low.add_theme_constant_override("separation", 8)
@@ -113,6 +124,63 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 		_pop = 1.0
 		_pop_good = good)
 	worker.empty.connect(func(m: int) -> void: _alarm[m] = 1.0)
+
+
+## Wer mitbaut, mit Helmfarbe
+func show_people(n: Net) -> void:
+	net = n
+	for c in _people.get_children():
+		_people.remove_child(c)
+		c.queue_free()
+	if not net.active():
+		return
+	for pid: int in net.people:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		var chip := ColorRect.new()
+		chip.color = Robot.COLORS[net.people[pid].color]
+		chip.custom_minimum_size = Vector2(12, 12)
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(chip)
+		var l := UiKit.label(net.people[pid].name, 17)
+		l.add_theme_constant_override("outline_size", 5)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+		h.add_child(l)
+		_people.add_child(h)
+
+
+## Kurze Meldung oben in der Mitte
+func toast(text: String) -> Label:
+	var l := UiKit.label(text, 21)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_constant_override("outline_size", 7)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
+	_feed.add_child(l)
+	if _feed.get_child_count() > 5:
+		_feed.get_child(0).queue_free()
+	_fade(l)
+	return l
+
+
+func _fade(l: Label) -> void:
+	if l.has_meta("tween"):
+		(l.get_meta("tween") as Tween).kill()
+	l.modulate.a = 1.0
+	var t := l.create_tween()
+	l.set_meta("tween", t)
+	t.tween_interval(3.5)
+	t.tween_property(l, "modulate:a", 0.0, 0.7)
+	t.tween_callback(l.queue_free)
+
+
+func gift(who: String, material: int, count: int) -> void:
+	var key := "%s %d" % [who, material]
+	if _gift.get("key") == key and is_instance_valid(_gift.label) and not _gift.label.is_queued_for_deletion():
+		_gift.count += count
+	else:
+		_gift = {"key": key, "count": count, "label": toast("")}
+	_gift.label.text = "%s gave you %d %s" % [who, _gift.count, Yard.NAMES[material].to_lower()]
+	_fade(_gift.label)
 
 
 func announce(title: String, sub: String, seconds := 5.0) -> void:
@@ -189,6 +257,8 @@ func _measure(delta: float) -> void:
 func _hint() -> String:
 	if not player.active:
 		return ""
+	if player.stun > 0.0:
+		return "Ouch! That was a long way down"
 	if worker.use.has("bench"):
 		return "[E]  Open workbench"
 	if worker.use.has("supply"):
@@ -196,6 +266,15 @@ func _hint() -> String:
 		if site.carried(player.pid) >= site.capacity(player.pid):
 			return "Bag is full     [Q]  Put %s back" % m
 		return "[E]  Hold to take %s     [Q]  Put back" % m
+	if worker.use.has("mate") and net and net.people.has(worker.use.mate):
+		var to: int = worker.use.mate
+		var m: String = Yard.NAMES[worker.tool].to_lower()
+		var who: String = net.people[to].name
+		if site.carried(to) >= site.capacity(to):
+			return "%s has a full bag" % who
+		if site.players[player.pid].bag[worker.tool] <= 0:
+			return "%s     you have no %s to give" % [who, m]
+		return "[E]  Hold to give %s to %s   (has %d)" % [m, who, site.players[to].bag[worker.tool]]
 	if worker.target >= 0:
 		if not site.supplied(player.pid, worker.tool):
 			return "Out of %s. Get more at the supply yard" % Yard.NAMES[worker.tool].to_lower()
@@ -209,10 +288,27 @@ func _hint() -> String:
 	return ""
 
 
+## Kreisende Sterne, solange man benommen am Boden sitzt
+func _draw_stars(c: Vector2) -> void:
+	var t := Time.get_ticks_msec() * 0.0028
+	for i in 6:
+		var a := t + TAU * i / 6.0
+		var near := 0.5 + 0.5 * sin(a)
+		var at := c + Vector2(cos(a) * size.x * 0.20, -size.y * 0.26 + sin(a) * size.y * 0.055)
+		var p := PackedVector2Array()
+		for k in 10:
+			var r := (11.0 + 13.0 * near) * (1.0 if k % 2 == 0 else 0.45)
+			p.append(at + Vector2.from_angle(TAU * k / 10.0 + t * 1.5 + i) * r)
+		draw_colored_polygon(p, Color(1.0, 0.82, 0.30, player.lying * (0.45 + 0.5 * near)))
+
+
 func _draw() -> void:
 	if site == null or not player.active:
 		return
 	var c := size * 0.5
+	if player.lying > 0.05:
+		_draw_stars(c)
+		return
 	var ink := Color(1, 1, 1, 0.85)
 	draw_circle(c, 2.4, Color(0, 0, 0, 0.5))
 	draw_circle(c, 1.7, ink)

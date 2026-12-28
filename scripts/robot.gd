@@ -16,7 +16,6 @@ const ANKLE := 0.07
 const SHOULDER := Vector3(0.215, 0.44, 0.0)     ## vom Becken aus
 const UPPER := 0.27
 const LOWER := 0.27
-const GRIP: Array[Vector3] = [Vector3(0, -0.20, 0), Vector3(-0.09, 0.06, 0), Vector3(0, 0.23, 0)]
 const TOOL_SIZE := 1.25
 
 var velocity := Vector3.ZERO     ## im Raum der Figur
@@ -381,7 +380,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		if i == 1 and _tool:
 			_tool.visible = grip_at == Vector3.INF
 			var palm: Vector3 = q[1] + (q[1] - q[0]).normalized() * 0.045
-			_tool.transform = Transform3D(hold.scaled(Vector3.ONE * TOOL_SIZE), palm - hold * GRIP[tool] * TOOL_SIZE)
+			_tool.transform = Transform3D(hold.scaled(Vector3.ONE * TOOL_SIZE), palm - hold * Worker.GRIP[tool] * TOOL_SIZE)
 	_started = true
 	if _tool_key != tool * 10 + tier and grip_at == Vector3.INF:
 		_tool_key = tool * 10 + tier

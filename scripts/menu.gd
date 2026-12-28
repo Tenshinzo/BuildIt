@@ -5,6 +5,8 @@ extends PanelContainer
 signal closed
 signal changed
 signal tips_again
+signal friends
+signal leave
 
 const SAVE := "user://settings.cfg"
 const LIMITS: Array[int] = [0, 60, 90, 120]
@@ -21,6 +23,7 @@ var _quality: Button
 var _tips: Button
 var _fps: Button
 var _limit: Button
+var _site: Array[Button] = []     ## nur auf einer Baustelle sinnvoll
 
 
 func setup() -> void:
@@ -44,10 +47,13 @@ func setup() -> void:
 	rows.custom_minimum_size.x = 440
 	add_child(rows)
 	rows.add_child(UiKit.label("BuildIt", 32, UiKit.BRASS))
-	rows.add_child(UiKit.label("Test build 0.1. Progress is not saved yet.", 17, UiKit.MUTED))
+	rows.add_child(UiKit.label("Test build. Your site is saved automatically.", 17, UiKit.MUTED))
 	var go := UiKit.button("Continue")
 	go.pressed.connect(func() -> void: closed.emit())
 	rows.add_child(go)
+	var f2 := UiKit.button("Friends")
+	f2.pressed.connect(func() -> void: friends.emit())
+	rows.add_child(f2)
 	_quality = UiKit.button("")
 	_quality.pressed.connect(func() -> void: quality = (quality + 1) % 3; _apply())
 	rows.add_child(_quality)
@@ -66,10 +72,23 @@ func setup() -> void:
 	_fps.pressed.connect(func() -> void: fps = not fps; _apply())
 	rows.add_child(_fps)
 	rows.add_child(UiKit.wrap("1 2 3 or mouse wheel: tools     E: use, take     Q: put back\nSpace: jump     F11: fullscreen     T: skip two hours", 16, UiKit.MUTED, 440))
+	var away := UiKit.button("Save and leave")
+	away.pressed.connect(func() -> void: leave.emit())
+	rows.add_child(away)
+	_site = [f2, away]
 	var quit := UiKit.button("Quit")
-	quit.pressed.connect(func() -> void: get_tree().quit())
+	quit.pressed.connect(func() -> void: get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST); get_tree().quit())
 	rows.add_child(quit)
 	_texts()
+
+
+## Vom Startbildschirm aus geöffnet: nur Einstellungen
+func open(on_site: bool) -> void:
+	visible = true
+	for b in _site:
+		b.visible = on_site
+	reset_size()
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 
 
 func _slider(text: String, low: float, high: float, value: float, on_change: Callable) -> Control:
