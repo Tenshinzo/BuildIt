@@ -533,13 +533,20 @@ func _draw() -> void:
 				var hot := worker.beat >= Worker.BEAT - Worker.SWEET_BEFORE and worker.beat <= Worker.BEAT + Worker.SWEET_AFTER
 				draw_arc(c, 16.0 + 38.0 * maxf(0.0, 1.0 - t), 0, TAU, 56, UiKit.BRASS if hot else Color(1, 1, 1, 0.75), 4.5 if hot else 2.5, true)
 		Plan.SCREW:
-			var r := 26.0
+			# Dunkle Bahn mit Rand wie beim Punkt der Säge, damit die Anzeige auch vor Holz und Putz auffällt.
+			var r := 27.0
 			var from := -PI * 0.5
-			draw_arc(c, r, 0, TAU, 56, Color(0, 0, 0, 0.35), 7.0, true)
-			draw_arc(c, r, from + TAU * worker.zone.x, from + TAU * worker.zone.y, 16, Color(UiKit.BRASS, 0.9), 7.0, true)
+			var end := from + TAU * worker.gauge
+			var hot := worker.gauge >= worker.zone.x and worker.gauge <= worker.zone.y
+			draw_arc(c, r, 0, TAU, 64, Color(0, 0, 0, 0.30), 17.0, true)
+			draw_arc(c, r, 0, TAU, 64, Color(0.03, 0.035, 0.045, 0.80), 13.0, true)
+			draw_arc(c, r, from + TAU * worker.zone.x, from + TAU * worker.zone.y, 24, UiKit.BRASS, 9.0, true)
 			if worker.gauge > 0.01:
-				var hot := worker.gauge >= worker.zone.x and worker.gauge <= worker.zone.y
-				draw_arc(c, r, from, from + TAU * worker.gauge, 48, Color(1, 1, 1) if hot else tone, 4.0, true)
+				draw_arc(c, r, from, end, 48, Color(0.03, 0.035, 0.045), 10.0, true)
+				draw_arc(c, r, from, end, 48, Color(1.0, 0.97, 0.88), 4.5, true)
+				var tip := c + Vector2.from_angle(end) * r
+				draw_circle(tip, 7.5 if hot else 6.5, Color(0.03, 0.035, 0.045))
+				draw_circle(tip, 5.5 if hot else 4.5, Color(1, 1, 1))
 		Plan.SAW:
 			if worker.cut and not player.cam.is_position_behind(worker.cut.pos):      # dunkler Rand, damit der Punkt auch vor hellem Metall auffällt
 				var at := player.cam.unproject_position(worker.cut.pos) * size / get_viewport().get_visible_rect().size
