@@ -48,6 +48,7 @@ Godot 4.8, GDScript.
 - `scripts/field.gd` ist wie `site.gd` ohne Bild und enthält alles, was herumsteht oder sich selbst bewegt: Kisten, Schubkarre, Lampen, Robos, Drohnen. `scripts/gear.gd` zeigt es, `scripts/gadgets.gd` löst die Geräte aus, `scripts/wheel.gd` ist ihr Auswahlrad.
 - `scripts/net.gd` überträgt Bau, Kasse und Bewegung, `scripts/online.gd` verbindet über Einladungscode und WebRTC, `scripts/lan.gd` findet Baustellen im selben Netz. `scripts/mate.gd` zeigt einen Mitspieler, `scripts/robot.gd` ist die Figur.
 - `scripts/mic.gd` nimmt auf und blendet Stille aus, `scripts/voice_codec.gd` packt die Sprache (8 kB pro Sekunde), `scripts/voice_out.gd` spielt sie ab. Alle drei stammen aus Speed Game. Gesprochenes geht über den Host und nur an Spieler, die in Hörweite stehen. Aufgezeichnet wird nichts.
+- `scripts/reporter.gd` macht aus **Report a bug** im Menü ein Ticket auf GitHub, der Zugang dafür liegt nur in der Vermittlung (`server/README.md`).
 - `scripts/saves.gd` legt Spielstände unter `user://worlds` ab. Auch Gäste behalten eine Kopie, so kann jeder aus der Gruppe die Baustelle wieder öffnen.
 - Fertige Teile verlieren ihr Hologramm ganz, fertige Seitenwände verdecken beim Zeichnen, was dahinter liegt. Es gibt drei Grafikstufen.
 - `sounds/` enthält alle Geräusche. Wie sie entstehen, steht in `tools/sound/README.md`, Quellen und Lizenzen in `sounds/QUELLEN.md`.
@@ -66,6 +67,7 @@ godot --headless --path . -- run=climb                 klettern auf Mauer, Balke
 godot --headless --path . -- run=glass                 Glasscheiben tragen, abstellen, einsetzen, zerbrechen
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
 godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
+godot --headless --path . -- run=report          Fehler melden, gegen einen Server auf dem eigenen PC
 godot --headless --path . -- run=net user=host    Mehrspieler, gleichzeitig mit user=mia und user=tom starten
 godot --path . -- run=robot                      Bilder der Figur in allen Haltungen
 godot --path . -- run=look names=hud,shop,start   Bilder der Oberfläche ohne 3D-Welt, geht auch ohne Grafikkarte

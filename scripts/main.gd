@@ -16,6 +16,7 @@ var shop := Shop.new()
 var menu := Menu.new()
 var panes := Panes.new()
 var updater := Updater.new()
+var reporter := Reporter.new()
 var net := Net.new()
 var online := Online.new()
 var lan := Lan.new()
@@ -148,6 +149,9 @@ func _ready() -> void:
 	start.setup(net, online, lan, mic)
 	ui.add_child(start)
 	_wire_net()
+	reporter.setup()
+	reporter.describe = _situation
+	ui.add_child(reporter)
 	updater.setup()
 	ui.add_child(updater)
 
@@ -178,6 +182,8 @@ func _ready() -> void:
 			start.show_page("main"))
 	menu.friends.connect(func() -> void: menu.visible = false; start.show_page("friends"))
 	menu.leave.connect(_go.bind({}))
+	menu.report.connect(func() -> void: menu.visible = false; reporter.open())
+	reporter.closed.connect(func() -> void: menu.open(playing))
 	menu.skip.connect(_skip)
 	menu.unlock.connect(func() -> void:
 		for u in Upgrades.LIST:
@@ -383,6 +389,17 @@ func _failed(why: String) -> void:
 	else:
 		start.show_page("main")
 		start.say(why)
+
+
+## Lage im Spiel für eine Fehlermeldung, ohne Namen und Einladungscode
+func _situation() -> PackedStringArray:
+	if not playing:
+		return ["On the start screen"]
+	var done := views.filter(func(v: PartView) -> bool: return v.done()).size()
+	var at := player.global_position
+	return ["%s, %s, %d of %d parts done" % ["Tutorial" if tutorial else "House", "finished" if site.finished() else "section " + plan.stages[site.stage], done, views.size()],
+		"Players: %d%s" % [net.people.size(), ", online" if net.active() else ""],
+		"Position: %.1f, %.1f, %.1f, tool %d, quality %d" % [at.x, at.y, at.z, worker.tool + 1, menu.quality]]
 
 
 func save() -> void:
@@ -732,6 +749,9 @@ func _key(key: Key, pressed: bool) -> void:
 		var full := get_window().mode == Window.MODE_FULLSCREEN
 		get_window().mode = Window.MODE_MAXIMIZED if full else Window.MODE_FULLSCREEN
 	elif key == KEY_ESCAPE:
+		if reporter.visible:
+			reporter.close()
+			return
 		if not playing:
 			if menu.visible:
 				menu.closed.emit()

@@ -1,6 +1,7 @@
 // Vermittlung für BuildIt: kennt zu jedem Einladungscode den Host und reicht beim Beitreten die
-// Verbindungsdaten weiter. Danach reden die Spieler direkt miteinander. Gespeichert wird nichts.
+// Verbindungsdaten weiter. Danach reden die Spieler direkt miteinander. Außerdem macht sie aus Fehlermeldungen Tickets auf GitHub (report.js).
 import { DurableObject } from "cloudflare:workers";
+import { countReport, report } from "./report.js";
 
 const MOST_SOCKETS = 600;
 const MOST_PER_ADDRESS = 12;
@@ -12,9 +13,11 @@ const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // ohne I, O, 0 und 1
 
 export default {
 	async fetch(request, env) {
+		const lobby = env.LOBBY.get(env.LOBBY.idFromName("main"));
+		if (new URL(request.url).pathname === "/report") return report(request, env, (address) => lobby.mayReport(address));
 		if (new URL(request.url).pathname !== "/ws") return new Response("BuildIt lobby is running.\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
 		if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket expected", { status: 426 });
-		return env.LOBBY.get(env.LOBBY.idFromName("main")).fetch(request);
+		return lobby.fetch(request);
 	},
 };
 
@@ -40,6 +43,10 @@ export class Lobby extends DurableObject {
 		this.ctx.acceptWebSocket(server, ["ip:" + address]);
 		server.serializeAttachment({ role: "", since: Date.now() });
 		return new Response(null, { status: 101, webSocket: client });
+	}
+
+	mayReport(address) {
+		return countReport(this.ctx.storage, address);
 	}
 
 	async webSocketMessage(ws, raw) {

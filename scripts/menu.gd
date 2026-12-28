@@ -8,6 +8,7 @@ signal tips_again
 signal skip
 signal friends
 signal leave
+signal report
 
 const SAVE := "user://settings.cfg"
 const LIMITS: Array[int] = [0, 60, 90, 120]
@@ -93,6 +94,9 @@ func setup() -> void:
 	_fps.pressed.connect(func() -> void: fps = not fps; _apply())
 	rows.add_child(_fps)
 	rows.add_child(UiKit.wrap("1 2 3 or mouse wheel: tools     E: use, take     Q: put back\nSpace: jump     F11: fullscreen     T: skip two hours", 16, UiKit.MUTED, 440))
+	var bug := UiKit.button("Report a bug")
+	bug.pressed.connect(func() -> void: report.emit())
+	rows.add_child(bug)
 	var away := UiKit.button("Save and leave")
 	away.pressed.connect(func() -> void: leave.emit())
 	rows.add_child(away)
