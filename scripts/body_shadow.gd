@@ -27,12 +27,13 @@ func _process(delta: float) -> void:
 	robot.pitch = player.pitch
 	robot.climbing = player.climbing > 0.0
 	robot.tool = tool
-	# Neue Bewegungen. set() übergeht, was die Figur noch nicht kennt.
-	robot.set("jet", player.jet)
-	robot.set("hover", player.hovering)
-	robot.set("push", player.pushing)
-	robot.set("hang", player.riding() and player.hook == Vector3.INF)
-	robot.set("hook", player.hook)
+	robot.jet = player.jet
+	robot.hover = player.hovering
+	robot.push = player.pushing
+	robot.hang = player.hanging()
+	robot.hook = player.hook
+	robot.drink = 1.0 - player.sip / Player.SIP if player.sip > 0.0 else 0.0
+	robot.throwing = player.toss / Player.TOSS
 	if player.site.players.has(player.pid):
 		robot.wear(player.site, player.pid)
 	if player.hand != Vector3.INF:

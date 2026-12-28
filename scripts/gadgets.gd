@@ -162,7 +162,7 @@ func _do(id: String) -> bool:
 		"vs":
 			if f.pushing(p.pid) >= 0:
 				var at := p.global_transform
-				return f.let_go(p.pid, Transform3D(Basis(Vector3.UP, p.yaw), at.origin) * Transform3D(Basis(), Vector3(0, 0, -0.9)))
+				return f.let_go(p.pid, Transform3D(Basis(Vector3.UP, p.yaw), at.origin) * Transform3D(Basis(), Robot.BARROW))
 			var near := -1
 			for t: int in f.things:
 				if f.things[t].kind == Field.BARROW and f.things[t].by == 0 and f.things[t].at.origin.distance_to(p.global_position) < 2.6:

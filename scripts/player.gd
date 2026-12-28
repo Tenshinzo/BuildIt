@@ -53,6 +53,8 @@ var _shift := false
 var _dash := 0.0
 var _dash_dir := Vector3.ZERO
 var _pull := 0.0
+var _cling := 0.0
+var _cling_dir := Vector3.ZERO
 var _rope := []                ## [Start, Ziel, Weg in Metern] an der Seilrutsche
 var _ledge := []               ## [Start, Ziel, Dauer, Richtung] beim Hochziehen
 
@@ -154,6 +156,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity.y -= GRAVITY * delta
 		if jump and want.length() > 0.5 and _grab(want.normalized()):
+			return
+		_cling -= delta                # am Seilhaken angekommen: von selbst über die Kante
+		if _cling > 0.0 and _grab(_cling_dir):
+			_cling = 0.0
 			return
 	if is_on_floor() and want.length() > 0.5:
 		_climb(flat * delta)
@@ -275,6 +281,8 @@ func _reel(delta: float) -> void:
 	if to.length() < 1.1 or _pull > 2.5 or _pull > 0.15 and global_position.distance_to(before) < 0.03:
 		var on := Vector3(to.x, 0, to.z).normalized()
 		velocity = on * 2.5 + Vector3.UP * (5.6 if hook.y > global_position.y + 0.3 else 1.0)
+		_cling = 0.9 if hook.y > global_position.y + 0.3 else 0.0
+		_cling_dir = on
 		hook = Vector3.INF
 
 
@@ -282,7 +290,17 @@ func riding() -> bool:
 	return not _rope.is_empty() or hook != Vector3.INF
 
 
-const ROPE := 2.2              ## Höhe des Seils über den Fußpunkten
+func hanging() -> bool:
+	return not _rope.is_empty()
+
+
+const ROPE := 2.15             ## Höhe des Seils über den Fußpunkten
+
+
+## So tief hängt das Seil in der Mitte durch
+static func sag(far: float) -> float:
+	return 0.15 * clampf(far / 30.0, 0.0, 1.0)
+
 
 func ride(ends: Array[Vector3], from: int) -> void:
 	if ends.size() == 2:
@@ -293,7 +311,7 @@ func _slide(delta: float, jump: bool) -> void:
 	var far: float = (_rope[0] as Vector3).distance_to(_rope[1])
 	_rope[2] += delta * minf(9.0, 3.0 + _rope[2] * 3.0)
 	var k: float = clampf(_rope[2] / far, 0.0, 1.0)
-	global_position = (_rope[0] as Vector3).lerp(_rope[1], k) + Vector3.UP * (0.12 - 0.35 * sin(k * PI) * clampf(far / 30.0, 0.0, 1.0))
+	global_position = (_rope[0] as Vector3).lerp(_rope[1], k) + Vector3.UP * (ROPE - Robot.HANG_ROPE - sag(far) * sin(k * PI))
 	velocity = Vector3.ZERO
 	_top = global_position.y
 	if k >= 1.0 or jump and _rope[2] > 1.0:

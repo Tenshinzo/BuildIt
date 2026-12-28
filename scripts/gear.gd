@@ -20,8 +20,6 @@ var _box: Node3D                 ## Spendenbox
 var _guests: Array[Dictionary] = []
 var _trail: Array[MeshInstance3D] = []
 var _trail_left := 0.0
-var _hook_line: MeshInstance3D
-var _cup: MeshInstance3D
 var _dirty := true
 var _night := false
 var _time := 0.0
@@ -36,10 +34,6 @@ func _ready() -> void:
 	site.field.changed.connect(func() -> void: _dirty = true)
 	site.bought.connect(func(_pid: int, _id: String) -> void: _dirty = true)
 	site.stage_done.connect(func(_s: int) -> void: _dirty = true)
-	_hook_line = _show(self, _rope_mesh(), Mats.graphite())
-	_hook_line.visible = false
-	_cup = _show(self, _cup_mesh(), Mats.shell())
-	_cup.visible = false
 
 
 ## Nach dem Laden oder Beitreten
@@ -67,17 +61,6 @@ static func _mesh(key: String, make: Callable) -> Mesh:
 	return _m[key]
 
 
-## 1 m lang entlang -z, Radius 1
-static func _rope_mesh() -> Mesh:
-	return _mesh("rope", func(k: MeshKit) -> void: k.tube(MeshKit.seg(Vector3(), Vector3(0, 0, -1)), 1.0, 8))
-
-
-static func _cup_mesh() -> Mesh:
-	return _mesh("cup", func(k: MeshKit) -> void:
-		k.lathe(Vector3(), [Vector2(0.0, 0.0), Vector2(0.030, 0.0), Vector2(0.036, 0.008), Vector2(0.040, 0.095), Vector2(0.036, 0.095), Vector2(0.032, 0.080), Vector2(0.0, 0.080)], 24)
-		k.tube(PackedVector3Array([Vector3(0.036, 0.075, 0), Vector3(0.062, 0.070, 0), Vector3(0.066, 0.045, 0), Vector3(0.037, 0.025, 0)]), 0.006, 8))
-
-
 static func _crate() -> Node3D:
 	var n := Node3D.new()
 	_show(n, _mesh("crate_frame", func(k: MeshKit) -> void:
@@ -101,31 +84,12 @@ static func _crate() -> Node3D:
 	return n
 
 
-## Griffe zeigen nach +z zum Schiebenden
+## Dieselbe Schubkarre, die eine schiebende Figur zeigt. Ursprung am Boden unter den Griffen, fährt nach -z.
 static func _barrow() -> Node3D:
 	var n := Node3D.new()
-	_show(n, _mesh("barrow_tub", func(k: MeshKit) -> void:
-		k.box(Vector3(0, 0.36, -0.08), Vector3(0.44, 0.025, 0.62), Basis(), 0.008)
-		for s: float in [-1.0, 1.0]:
-			k.box(Vector3(s * 0.275, 0.49, -0.08), Vector3(0.022, 0.30, 0.76), Basis(Vector3.BACK, -s * 0.32), 0.006)
-		k.box(Vector3(0, 0.49, -0.46), Vector3(0.58, 0.30, 0.022), Basis(Vector3.RIGHT, -0.40), 0.006)
-		k.box(Vector3(0, 0.48, 0.27), Vector3(0.56, 0.27, 0.022), Basis(Vector3.RIGHT, 0.25), 0.006)), Mats.safety())
-	_show(n, _mesh("barrow_frame", func(k: MeshKit) -> void:
-		for s: float in [-1.0, 1.0]:
-			k.tube(PackedVector3Array([Vector3(s * 0.07, 0.19, -0.62), Vector3(s * 0.20, 0.32, -0.30), Vector3(s * 0.24, 0.36, 0.25), Vector3(s * 0.27, 0.66, 0.78)]), 0.017, 10)
-			k.tube(PackedVector3Array([Vector3(s * 0.23, 0.35, 0.16), Vector3(s * 0.24, 0.02, 0.26), Vector3(s * 0.24, 0.02, 0.34)]), 0.014, 8)), Mats.graphite())
-	_show(n, _mesh("barrow_rubber", func(k: MeshKit) -> void:
-		for s: float in [-1.0, 1.0]:
-			k.tube(MeshKit.seg(Vector3(s * 0.265, 0.61, 0.69), Vector3(s * 0.275, 0.69, 0.83)), 0.022, 10)), Mats.rubber())
-	var wheel := _show(n, _mesh("barrow_wheel", func(k: MeshKit) -> void:
-		var p := PackedVector3Array()
-		for i in 28:
-			p.append(Vector3(0, cos(TAU * i / 28.0), sin(TAU * i / 28.0)) * 0.155)
-		k.tube(p, 0.038, 10, true)
-		k.tube(MeshKit.seg(Vector3(-0.075, 0, 0), Vector3(0.075, 0, 0)), 0.018, 8)
-		for i in 3:
-			k.box(Vector3(), Vector3(0.018, 0.29, 0.030), Basis(Vector3.RIGHT, PI * i / 3.0), 0.003)), Mats.rubber(), Transform3D(Basis(), Vector3(0, 0.193, -0.62)))
-	wheel.name = "Wheel"
+	Robot._show(n, Robot.gear("Schubkarre")).name = "Tub"
+	Robot._show(n, Robot.gear("Schubkarrenrad")).name = "Wheel"
+	(n.get_node("Wheel") as Node3D).position = Vector3(0, 0.20, -1.14)
 	return n
 
 
@@ -281,8 +245,8 @@ func _build(id: int, q: Dictionary) -> Dictionary:
 			v.body = _body(node, Vector3(0, 0.23, 0), Vector3(0.76, 0.46, 0.48), 1, "thing", id)
 			v.fill = _heaps(node, Vector3(0.62, 0.32, 0.36), 0.08)
 		Field.BARROW:
-			v.body = _body(node, Vector3(0, 0.42, 0.05), Vector3(0.72, 0.60, 1.50), Yard.USE_LAYER, "thing", id)
-			v.fill = _heaps(node, Vector3(0.46, 0.26, 0.60), 0.38, -0.08)
+			v.body = _body(node, Vector3(0, 0.42, -0.62), Vector3(0.72, 0.70, 1.40), Yard.USE_LAYER, "thing", id)
+			v.fill = _heaps(node, Vector3(0.46, 0.26, 0.56), 0.40, -0.74)
 		Field.LAMP:
 			v.light = _spot(node, Vector3(0, 1.74, -0.10), -0.10, 5.0, 58.0, 15.0)
 		Field.MAST:
@@ -352,7 +316,7 @@ func _refresh_zip() -> void:
 	var p := PackedVector3Array()
 	for i in 21:
 		var k := i / 20.0
-		p.append(a.lerp(b, k) - Vector3(0, 0.35 * sin(k * PI) * clampf(a.distance_to(b) / 30.0, 0.0, 1.0), 0))
+		p.append(a.lerp(b, k) - Vector3(0, Player.sag(a.distance_to(b)) * sin(k * PI), 0))
 	rope.tube(p, 0.014, 8)
 	_show(_zip, rope.mesh(), Mats.graphite())
 
@@ -400,8 +364,9 @@ func _build_lifts() -> void:
 		deck.collision_layer = 1
 		deck.collision_mask = 0
 		deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
-		add_child(deck)
+		deck.sync_to_physics = false     # sonst springt die Platte beim Aufstellen zurück
 		deck.position = at + Vector3(0, Field.DECK - 0.04 if site.field.lifts[i] else 0.08, 0)
+		add_child(deck)
 		_lifts.append(deck)
 
 
@@ -493,7 +458,7 @@ func _process(delta: float) -> void:
 	_move_bots(delta)
 	_move_drones(delta)
 	_move_guests(delta)
-	_own(delta)
+	_own()
 	for pid: int in _marks:
 		_marks[pid].rotation.y = _time * 1.2
 	if not _trail.is_empty():
@@ -518,14 +483,15 @@ func _move_things(delta: float) -> void:
 			var holder := _holder(q.by)
 			if holder == Transform3D():
 				continue
-			goal = holder * Transform3D(Basis(Vector3.RIGHT, 0.10), Vector3(0, 0.05, -0.86))
+			goal = holder * Transform3D(Basis(), Robot.BARROW)
 		var far := n.global_position.distance_to(goal.origin)
-		if far < 0.001 and n.global_transform.is_equal_approx(goal):
+		if q.by == 0 and n.global_transform.is_equal_approx(goal) and (q.kind != Field.BARROW or (n.get_node("Tub") as Node3D).visible):
 			continue
 		if q.kind == Field.BARROW:
-			var wheel: Node3D = n.get_node("Wheel")
-			wheel.rotation.x -= (goal.origin - n.global_position).dot(-goal.basis.z) / 0.19
-			n.global_transform = goal if q.by == game.player.pid else n.global_transform.interpolate_with(goal, 1.0 - exp(-delta * 18.0))
+			# Beim Schieben zeichnet die Figur die Karre, hier bleibt nur die Ladung
+			for name: String in ["Tub", "Wheel"]:
+				(n.get_node(name) as Node3D).visible = q.by == 0
+			n.global_transform = goal
 		elif q.kind == Field.CRATE and far > 0.02 and far < 6.0:       # der Kistenaufzug fährt erst hoch, dann hinein
 			var at := n.global_position
 			if at.y < goal.origin.y - 0.02:
@@ -541,24 +507,13 @@ func _move_things(delta: float) -> void:
 func _holder(pid: int) -> Transform3D:
 	var p: Player = game.player
 	if pid == p.pid:
-		return Transform3D(Basis(Vector3.UP, p.yaw), p.get_global_transform_interpolated().origin)
+		return p.shade.robot.global_transform
 	return game.net.mates[pid].robot.global_transform.orthonormalized() if game.net.mates.has(pid) else Transform3D()
 
 
-func _own(delta: float) -> void:
+func _own() -> void:
 	var p: Player = game.player
 	p.pushing = site.field.pushing(p.pid) >= 0
-	_hook_line.visible = p.hook != Vector3.INF
-	if _hook_line.visible:
-		var from := p.cam.global_transform * Vector3(0.25, -0.30, -0.4)
-		var to := p.hook - from
-		_hook_line.global_transform = Transform3D(Basis.looking_at(to, Vector3.UP if absf(to.normalized().y) < 0.99 else Vector3.RIGHT) * Basis.from_scale(Vector3(0.010, 0.010, to.length())), from)
-	_cup.visible = p.sip > 0.0
-	if _cup.visible:
-		var k := 1.0 - p.sip / Player.SIP
-		var up := smoothstep(0.0, 0.3, k) * (1.0 - smoothstep(0.8, 1.0, k))
-		_cup.global_transform = p.cam.global_transform * Transform3D(Basis(Vector3.RIGHT, 1.1 * smoothstep(0.3, 0.5, k) * up), Vector3(0.06, -0.42 + 0.27 * up, -0.34))
-
 
 # --- Robos ---
 
@@ -651,7 +606,7 @@ func _move_bot(b: Dictionary, v: Dictionary, delta: float) -> void:
 	r.velocity = Basis(Vector3.UP, -v.yaw) * Vector3(moved.x, 0, moved.z) / BOT_SIZE
 	var high: bool = working and Field.height(site.plan.parts[b.part]) > 0
 	r.grounded = not high and absf(moved.y) < 1.2
-	r.set("hover", working and Field.height(site.plan.parts[b.part]) == 2)
+	r.hover = (working and Field.height(site.plan.parts[b.part]) == 2)
 	r.climbing = high and Field.height(site.plan.parts[b.part]) == 1
 	r.animate(delta)
 
@@ -708,7 +663,7 @@ func _invite(nr: int) -> void:
 	r.scale = Vector3.ONE * [0.95, 0.88, 0.78][nr % 3]
 	add_child(r)
 	r.global_position = Vector3(3.0 + nr, 0, 30.0)
-	_guests.append({"robot": r, "goal": 0, "path": PackedVector3Array(), "far": 0.0, "rest": nr * 4.0, "yaw": 0.0})
+	_guests.append({"robot": r, "goal": 0, "path": PackedVector3Array(), "far": 0.0, "rest": 0.5 + nr * 4.0, "yaw": 0.0})
 	var on := {}
 	for u in Robot.VISIBLE:
 		on[u] = false

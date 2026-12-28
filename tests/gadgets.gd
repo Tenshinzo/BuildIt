@@ -1,0 +1,327 @@
+extends "res://tests/climb.gd"
+## Benutzt jedes Gerät einmal über echte Tasten: Kiste, Schubkarre, Lampen, Jetpack, Seilhaken, Seilrutsche,
+## Aufzug, Robos, Drohne, Rückruf, Kaffee. Mit Fenster entstehen dabei Bilder in shots/g_*.jpg.
+## godot --headless --path . -- run=gadgets
+
+
+func own(ids: String) -> void:
+	for id in ids.split(" "):
+		game.site._own(1, id)
+	await _wait(0.2)
+
+
+## Wählt ein Gerät mit B
+func pick(id: String) -> void:
+	for i in 12:
+		if game.gadgets.current == id:
+			return
+		await tap(KEY_B)
+	check(false, "Gerät %s lässt sich wählen" % id)
+
+
+func shot(name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for i in 12:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var im := get_viewport().get_texture().get_image()
+	im.resize(1600, int(1600.0 * im.get_height() / im.get_width()), Image.INTERPOLATE_LANCZOS)
+	im.save_jpg("res://shots/g_%s.jpg" % name, 0.9)
+
+
+## Freie Kamera für ein Bild von außen
+func look(name: String, from: Vector3, to: Vector3) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var c := Camera3D.new()
+	c.fov = 60.0
+	c.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(c)
+	c.look_at_from_position(from, to)
+	c.make_current()
+	await shot(name)
+	game.player.cam.make_current()
+	c.queue_free()
+
+
+func of_kind(kind: int) -> int:
+	for id: int in game.site.field.things:
+		if game.site.field.things[id].kind == kind:
+			return id
+	return -1
+
+
+func _ready() -> void:
+	game.guide.enabled = false
+	Engine.time_scale = 1.0
+	var s: Site = game.site
+	var p: Player = game.player
+	var f := s.field
+	s.money = 5000.0
+	await _wait(0.5)
+	check(game.gadgets.hint() == "", "Ohne Geräte kein Hinweis")
+
+	# Kiste: hinstellen, füllen, wieder nehmen
+	await own("vk")
+	await _put(Vector3(0, 0.0, 6.0))
+	await aim(Vector3(0, 0.0, 3.9))
+	await tap(KEY_G)
+	var crate := of_kind(Field.CRATE)
+	check(crate >= 0, "Kiste steht: %s" % (f.things[crate].at.origin if crate >= 0 else null))
+	s.players[1].bag = [12, 0, 0]
+	await tap(KEY_1)
+	await _wait(0.7)
+	await aim(f.things[crate].at.origin + Vector3(0, 0.3, 0))
+	check(game.worker.use.get("thing", -1) == crate, "Kiste ist anvisiert: %s" % game.worker.use)
+	key(KEY_Q, true)
+	await _wait(1.2)
+	key(KEY_Q, false)
+	check(f.load_of(crate) == 12 and s.carried(1) == 0, "Q füllt die Kiste: %s" % [f.things[crate].bag])
+	f.things[crate].bag = [20, 14, 26]
+	f.changed.emit()
+	await shot("kiste")
+	key(KEY_E, true)
+	await _wait(0.4)
+	key(KEY_E, false)
+	check(s.players[1].bag[0] > 2, "E nimmt Steine heraus: %s" % [s.players[1].bag])
+
+	# Schubkarre
+	await own("vs")
+	var cart := of_kind(Field.BARROW)
+	check(cart >= 0, "Schubkarre steht beim Lager")
+	await look("karre_steht", Field.BARROW_HOME + Vector3(1.6, 1.3, 1.6), Field.BARROW_HOME + Vector3(0, 0.4, -0.6))
+	await _put(Field.BARROW_HOME + Vector3(0, 0, 0.5))
+	await aim(Field.BARROW_HOME + Vector3(0, 0.5, -0.6))
+	await pick("vs")
+	await tap(KEY_G)
+	await _wait(0.4)
+	check(p.pushing, "Schubkarre wird geschoben")
+	s.players[1].bag = [0, 0, 0]
+	await _put(World.DEPOT + Vector3(0.6, 0, -2.2))
+	await aim(World.DEPOT + Vector3(2.5, 0.35, -2.2))
+	key(KEY_E, true)
+	await _wait(1.5)
+	key(KEY_E, false)
+	check(f.load_of(cart) > 20, "Schubkarre am Lager beladen: %d" % f.load_of(cart))
+	await _put(Vector3(0.0, 0, 12.0))
+	await aim(Vector3(0, 1.0, 5.0))
+	p.pitch = -0.45
+	await shot("karre_schieben")
+	var from := p.global_position
+	key(KEY_W, true)
+	key(KEY_SHIFT, true)
+	await _wait(1.0)
+	await look("karre_fahrt", p.global_position + Vector3(3.0, 1.6, -2.0), p.global_position + Vector3(0, 0.8, -0.6))
+	key(KEY_W, false)
+	key(KEY_SHIFT, false)
+	check(p.global_position.distance_to(from) > 1.0, "Schieben geht voran, %.1f m" % p.global_position.distance_to(from))
+	await tap(KEY_G)
+	await _wait(0.2)
+	check(not p.pushing and f.things[cart].by == 0, "Schubkarre abgestellt")
+
+	# Lampen
+	await own("ia im")
+	await _put(Vector3(3.0, 0, 9.0))
+	await aim(Vector3(3.0, 0.0, 6.5))
+	await pick("ia")
+	await tap(KEY_G)
+	await _put(Vector3(-5.5, 0, 9.0))
+	await aim(Vector3(-5.5, 0.0, 7.0))
+	await pick("im")
+	await tap(KEY_G)
+	check(f.count(Field.LAMP) == 1 and f.count(Field.MAST) == 1, "Baustrahler und Mast stehen")
+	var clock := s.clock
+	for i in 48:
+		if not World.is_night(s.clock):
+			s.clock = fposmod(s.clock + 0.5, 24.0)
+	await _wait(0.4)
+	await look("lampen", Vector3(9, 3.5, 15), Vector3(-0.5, 1.6, 4))
+	s.clock = clock
+
+	# Jetpack
+	await own("mj")
+	await _put(Vector3(8.0, 0, 10.0))
+	await _fly_up(0.25, 1.1)
+	var low: float = _high
+	check(low > 1.8 and low < 5.5, "Jetpack hebt auf %.1f m" % low)
+	await own("mt")
+	await _put(Vector3(8.0, 0, 10.0))
+	await _wait(1.5)
+	await _fly_up(0.25, 1.8)
+	check(_high > low + 1.0, "Zusatztank hebt höher: %.1f m" % _high)
+	await own("mh mu mn")
+	await _put(Vector3(8.0, 0, 10.0))
+	await _fly_up(0.25, 0.8, false)
+	var y := p.global_position.y
+	await _wait(1.0)
+	check(absf(p.global_position.y - y) < 0.6, "Schwebt weiter auf %.1f m" % p.global_position.y)
+	await look("schweben", p.global_position + Vector3(2.2, 1.4, 2.6), p.global_position + Vector3(0, 0.9, 0))
+	from = p.global_position
+	p.yaw = 0.0
+	key(KEY_W, true)
+	await _wait(0.1)
+	await tap(KEY_SHIFT)
+	await _wait(0.4)
+	key(KEY_W, false)
+	check(p.global_position.distance_to(from) > 3.5, "Nachbrenner schiebt %.1f m" % p.global_position.distance_to(from))
+	key(KEY_CTRL, true)
+	await _wait(3.0)
+	key(KEY_CTRL, false)
+	check(p.is_on_floor() and p.stun <= 0.0, "Strg senkt sanft ab")
+
+	# Haus bis zum Dach
+	while s.stage < 3:
+		var now := s.stage
+		for q in s.plan.parts:
+			if q.stage <= now:
+				_finish(q.id)
+		await get_tree().process_frame
+	await _wait(0.5)
+
+	# Seilhaken aufs Dach
+	await own("ms")
+	await _put(Vector3(7.0, 0, 1.0))
+	await aim(Vector3(2.2, 3.4, 1.0))
+	await pick("ms")
+	key(KEY_G, true)
+	await _wait(0.12)
+	key(KEY_G, false)
+	check(p.hook != Vector3.INF, "Seilhaken hängt")
+	await shot("haken")
+	await _wait(2.0)
+	check(p.global_position.y > 1.8, "Seilhaken zieht nach oben: %s" % p.global_position)
+
+	# Aufzug am Gerüst
+	await own("ma")
+	await _wait(0.4)
+	await look("aufzug", Vector3(7.5, 2.6, -7.5), Vector3(3.4, 1.4, -3.2))
+	await _put(Vector3(Field.LIFT_X, 0.15, Field.LIFT_Z + 0.1))
+	await aim(Vector3(Field.LIFT_X + 0.5, 1.15, Field.LIFT_Z - 0.4))
+	check(game.worker.use.has("lift"), "Aufzug ist anvisiert: %s" % game.worker.use)
+	if f.lifts[1]:
+		f.call_lift(1, 1)
+		await _wait(2.0)
+	print("   Aufzug %s, Platte %s, Spieler %s" % [f.lifts, game.gear._lifts[1].global_position, p.global_position])
+	await tap(KEY_E)
+	await _wait(2.5)
+	print("   Aufzug %s, Platte %s, Spieler %s" % [f.lifts, game.gear._lifts[1].global_position, p.global_position])
+	check(p.global_position.y > 1.7, "Aufzug trägt nach oben: %.2f" % p.global_position.y)
+	await walk(Vector3(Field.LIFT_X, 0, -1.5), 0.4, 4.0)
+	check(p.global_position.y > 1.7 and p.global_position.z > -2.2, "Vom Aufzug aufs Gerüst: %s" % p.global_position)
+
+	# Seilrutsche vom Gerüst zum Boden
+	await own("mz")
+	await pick("mz")
+	await aim(Vector3(Field.LIFT_X, 1.93, -0.2))
+	await tap(KEY_G)
+	await _put(Vector3(5.0, 0, 13.0))
+	await aim(Vector3(5.0, 0.0, 15.0))
+	await tap(KEY_G)
+	check(f.zip.size() == 2, "Seilrutsche gespannt: %s" % [f.zip])
+	if f.zip.size() == 2:
+		await look("seil", Vector3(11, 3.5, 12), Vector3(4, 1.5, 5))
+		await _put(f.zip[0] + Vector3(0, 0.05, -0.9))
+		await aim(f.zip[0] + Vector3(0, 1.2, 0))
+		check(game.worker.use.has("zip"), "Seilpfosten ist anvisiert: %s" % game.worker.use)
+		await tap(KEY_E)
+		await _wait(0.5)
+		check(p.hanging(), "Hängt am Seil")
+		await shot("seil_selbst")
+		await look("seil_fahrt", p.global_position + Vector3(3.0, 0.8, 1.5), p.global_position + Vector3(0, 1.0, 0))
+		await _wait(3.0)
+		check(p.global_position.distance_to(f.zip[1]) < 2.0, "Unten angekommen: %s" % p.global_position)
+
+	# Rückruf hin und zurück
+	await own("mr")
+	from = p.global_position
+	await pick("mr")
+	await tap(KEY_G)
+	check(p.global_position.distance_to(World.DEPOT) < 3.0, "Rückruf zur Werkbank")
+	await tap(KEY_G)
+	check(p.global_position.distance_to(from) < 0.5, "Und zurück")
+
+	# Kaffee
+	await own("tk")
+	game.shop.coffee.emit()
+	check(s.players[1].coffee > 0.0 and p.sip > 0.0, "Kaffee wirkt")
+	await _wait(0.8)
+	await shot("kaffee")
+	await _wait(1.0)
+
+	# Drohne
+	await own("vd")
+	await pick("vd")
+	s.players[1].bag = [0, 0, 0]
+	await tap(KEY_G)
+	await _wait(3.0)
+	check(f.drones.size() == 1, "Drohne ist unterwegs")
+	if f.drones.size():
+		var d: Node3D = game.gear._drones.values()[0]
+		await look("drohne", d.global_position + Vector3(1.2, 0.5, 1.4), d.global_position)
+	await _wait(3.0)
+	check(s.carried(1) >= 15, "Drohne hat geliefert: %s" % [s.players[1].bag])
+
+	# Robos
+	await own("r1 rs rd rk rh ef es")
+	var done := s.stage_progress(3).x
+	var shown := false
+	for i in 60:
+		await _wait(1.0)
+		var busy: Array = f.bots.values().filter(func(b: Dictionary) -> bool: return b.state == Field.WORK)
+		if busy.size() and not shown and i > 4:
+			shown = true
+			var key_of: String = f.bots.find_key(busy[0])
+			var r: Node3D = game.gear._bots[key_of].robot
+			var side: Vector3 = r.global_basis.orthonormalized() * Vector3(1.0, 0.8, 1.5)
+			await look("robo", r.global_position + side, r.global_position + Vector3(0, 0.5, 0))
+		if i % 6 == 0:
+			print("   %d s: %s" % [i, f.bots.values().map(func(b: Dictionary) -> Array: return [b.act, b.state, b.part, s.plan.parts[b.part].label if b.part >= 0 else "", snappedf(b.load, 0.1)])])
+		if s.stage_progress(3).x > done:
+			break
+	check(f.bots.size() == 3, "Drei Robos im Dienst")
+	check(shown, "Ein Robo hat gearbeitet")
+	check(s.stage_progress(3).x > done or s.stage > 3, "Robos haben ein Teil fertig: %d" % (s.stage_progress(3).x - done))
+	check(game.gear._guests.size() == Gear.VISITORS, "Besucher sind da")
+	await look("besucher", Vector3(6, 2.2, 14), Vector3(0, 1.2, 4))
+	await look("spende", World.DEPOT + Vector3(-1.4, 1.5, -5.4), World.DEPOT + Vector3(-1.9, 0.8, -3.4))
+
+	# Einsicht
+	await own("iv if ig iw is ir")
+	await _put(Vector3(0.5, 0, 9.0))
+	await aim(Vector3(0, 1.5, 3.0))
+	await pick("iv")
+	await tap(KEY_G)
+	await shot("vorschau")
+	check(game.views.any(func(v: PartView) -> bool: return v.preview), "Vorschau zeigt fertige Teile")
+	await _wait(6.5)
+	check(not game.views.any(func(v: PartView) -> bool: return v.preview), "Vorschau ist wieder aus")
+	print("   ", range(4).map(func(a: int) -> int: return first(a)))
+	await tap(KEY_C)
+	await _wait(0.4)
+	await shot("lichtspur")
+	check(game.gear._trail.size() > 0, "Lichtspur führt zum nächsten Teil")
+	print("OK" if fails == 0 else "FEHLER: %d" % fails)
+	get_tree().quit(int(fails > 0))
+
+
+var _high := 0.0
+
+## Springt, lässt Leertaste los und hält sie dann
+func _fly_up(wait: float, seconds: float, land := true) -> void:
+	var p: Player = game.player
+	key(KEY_SPACE, true)
+	await _wait(0.08)
+	key(KEY_SPACE, false)
+	await _wait(wait)
+	key(KEY_SPACE, true)
+	var t := 0.0
+	_high = 0.0
+	while t < seconds:
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+		_high = maxf(_high, p.global_position.y)
+	key(KEY_SPACE, false)
+	while land and not p.is_on_floor():
+		await get_tree().physics_frame
+		_high = maxf(_high, p.global_position.y)
