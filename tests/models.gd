@@ -38,12 +38,19 @@ func _init() -> void:
 		if tier > 1:
 			check(m.parts.any(func(q: Array) -> bool: return q[2]) or act == Plan.HAMMER, name + " hat ein bewegliches Teil")
 		print("%s: %d Teile, %d Dreiecke, %.0f x %.0f x %.0f mm" % [name, m.parts.size(), tris, all.size.x * 1000, all.size.y * 1000, all.size.z * 1000])
-	Robot.part("Kopf")
-	for piece: String in Robot.BONES.values() + ["Hand_links", "Guertel", "Helm", "Augen", "Mund", "Benommen", "Stern", "Oberarm_rechts", "Unterarm_rechts", "Faust",
-			"Faust_Finger", "Tasche_klein", "Tasche_gross", "Weste", "Tragegestell", "Schuh", "Schuhschaft", "Sohle", "Sprintstreifen", "Stirnlampe", "Suchantenne"]:
-		check(Robot._meshes.has(piece), "Figur.blend: Teil %s fehlt" % piece)
-		if Robot._meshes.has(piece):
-			var b: AABB = Robot._meshes[piece].get_aabb()
-			check(b.size.length() < 1.0 and b.get_center().length() < 0.6, "Figur.blend: %s ist zu groß oder zu weit vom Gelenk" % piece)
+	var wanted := {
+		Blend.FIGURE: Robot.BONES.values() + ["Hand_links", "Guertel", "Helm", "Augen", "Mund", "Benommen", "Stern", "Oberarm_rechts", "Unterarm_rechts", "Faust",
+			"Faust_Finger", "Tasche_klein", "Tasche_gross", "Weste", "Tragegestell", "Schuh", "Schuhschaft", "Sohle", "Sprintstreifen", "Stirnlampe", "Suchantenne"],
+		Blend.BENCH: ["Stufe1", "Stufe2", "Lochwand_Loecher", "Stufe3", "Bildschirm", "Matte_Raster", "Stufe4", "Stufe5", "Hologramm"],
+		Blend.YARD: ["Lager_Stein", "Lager_Holz", "Lager_Schrauben", "Lager_Glas"] + Yard.SIGNS.values(),
+	}
+	for file: String in wanted:
+		var far: float = {Blend.FIGURE: 1.0, Blend.BENCH: 4.2, Blend.YARD: 3.2}[file]      # größte erlaubte Ausdehnung in Metern
+		var have := Blend.parts(file)
+		for piece: String in wanted[file]:
+			check(have.has(piece), "%s.blend: Teil %s fehlt" % [file.get_file(), piece])
+			if have.has(piece):
+				var b: AABB = have[piece].get_aabb()
+				check(b.size.length() < far and b.get_center().length() < far * 0.6, "%s.blend: %s ist zu groß oder zu weit vom Leerobjekt" % [file.get_file(), piece])
 	print("Modelle OK" if fails == 0 else "FEHLER: %d" % fails)
 	quit(int(fails > 0))

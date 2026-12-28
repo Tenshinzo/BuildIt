@@ -67,7 +67,6 @@ var _work := 0.0
 var _hand := [Vector3.ZERO, Vector3.ZERO]
 var _started := false
 var _carried := false
-static var _meshes := {}
 
 
 func _init(color := COLORS[0]) -> void:
@@ -139,12 +138,7 @@ static func _show(n: Node3D, mesh: Mesh, mat: Material = null) -> MeshInstance3D
 
 ## Alle Teile der Figur stehen in blender/Figur/Figur.blend, jedes mit dem Gelenk als Ursprung.
 static func part(name: String) -> Mesh:
-	if _meshes.is_empty():
-		var scene: Node = (load("res://models/figure/Figur.glb") as PackedScene).instantiate()
-		for i: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			_meshes[String(i.name)] = ToolModels.dress(i.mesh)
-		scene.free()
-	return _meshes[name]
+	return Blend.parts(Blend.FIGURE)[name]
 
 
 ## Upgrades und Werkzeugstufen eines Spielers anziehen

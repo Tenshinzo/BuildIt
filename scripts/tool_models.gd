@@ -14,29 +14,6 @@ const FILES := {
 }
 
 static var _made := {}          ## Tätigkeit * 10 + Stufe -> {parts, spin, grip, axis}, damit jede Figur dieselben Netze benutzt
-static var _wood: ShaderMaterial
-
-
-## Materialien, die das Spiel stellt. Alle anderen kommen so, wie sie in Blender eingestellt sind.
-static func _material(from: Material) -> Material:
-	match from.resource_name if from else "":
-		"Spiel_Eiche":
-			if _wood == null:
-				_wood = Mats.pbr("oak", {"triplanar": false, "scale": 5.0, "tint": Color(0.86, 0.76, 0.68), "rough_mul": 0.55, "normal_strength": 0.6, "vary": 0.0, "carried": true})
-			return _wood
-		"Spiel_Messing": return Mats.brass()
-		"Spiel_Stahl_dunkel": return Mats.dark()
-		"Spiel_Stahl_hell": return Mats.bright()
-		"Spiel_Saegeblatt": return Mats.metal(0.33, Color(0.66, 0.67, 0.69))
-	return from
-
-
-static func dress(mesh: Mesh) -> Mesh:
-	for s in mesh.get_surface_count():
-		var own := _material(mesh.surface_get_material(s))
-		if own != mesh.surface_get_material(s):
-			mesh.surface_set_material(s, own)
-	return mesh
 
 
 static func _load(key: int) -> Dictionary:
@@ -54,7 +31,7 @@ static func _load(key: int) -> Dictionary:
 		m.axis = x.basis.y.normalized()
 	for i: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var moving := hub != null and hub.is_ancestor_of(i)
-		dress(i.mesh)
+		Blend.dress(i.mesh)
 		m.parts.append([i.mesh, _inside(i, hub if moving else scene), moving])
 	scene.free()
 	_made[key] = m

@@ -4,7 +4,7 @@ blender -b blender/Werkzeuge/Powerdrill.blend --python tools/blender/export.py -
 
 Modifier werden angewendet und alle Teile mit demselben Material zusammengefasst, damit das Spiel wenig
 Zeichenaufrufe braucht. Was unter dem Leerobjekt "Dreht" hängt, bleibt ein eigener, beweglicher Teil.
-Figur.blend besteht aus vielen Teilen: Jedes oberste Leerobjekt ist ein Gelenk, was daran hängt, wird ein Teil.
+Figur, Werkbank und Lager bestehen aus vielen Teilen: Jedes oberste Leerobjekt ist ein Gelenk, was daran hängt, wird ein Teil.
 Objekte, die im Rendern ausgeblendet sind (Kamera-Symbol im Outliner), kommen nicht mit.
 """
 import bpy, os, sys
@@ -15,7 +15,7 @@ scene = bpy.context.scene
 fails, hints = [], []
 grip = scene.objects.get("Griff")
 spin = scene.objects.get("Dreht")
-figure = os.path.basename(os.path.dirname(out)) == "figure"
+figure = os.path.basename(os.path.dirname(out)) != "tools"       # Figur, Werkbank und Lager bestehen aus benannten Teilen
 if grip is None and not figure:
     fails.append('Das Leerobjekt "Griff" fehlt. Es sagt dem Spiel, wo die Hand zufasst.')
 

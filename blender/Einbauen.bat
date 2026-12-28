@@ -20,11 +20,13 @@ set COUNT=0
 if "%~1"=="" (
   for %%F in (blender\Werkzeuge\*.blend) do call :one "%%F" tools
   for %%F in (blender\Figur\*.blend) do call :one "%%F" figure
+  for %%F in (blender\Baustelle\*.blend) do call :one "%%F" yard
 ) else (
   for %%N in (%*) do (
     set HIT=0
     if exist "blender\Werkzeuge\%%~nN.blend" set HIT=1& call :one "blender\Werkzeuge\%%~nN.blend" tools
     if exist "blender\Figur\%%~nN.blend" set HIT=1& call :one "blender\Figur\%%~nN.blend" figure
+    if exist "blender\Baustelle\%%~nN.blend" set HIT=1& call :one "blender\Baustelle\%%~nN.blend" yard
     if !HIT!==0 echo %%~nN.blend gibt es nicht.& set FAILED=1
   )
 )

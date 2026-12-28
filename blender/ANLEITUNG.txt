@@ -32,6 +32,8 @@ Werkzeuge\Ratchet.blend           Schraubenzieher, Stufe 2
 Werkzeuge\Powerdrill.blend        Schraubenzieher, Stufe 3 (im Spiel "Cordless driver")
 Werkzeuge\Impact_driver.blend     Schraubenzieher, Stufe 4 (Schlagschrauber)
 Figur\Figur.blend                 der Roboter mit Helm, Weste, Schuhen und der übrigen Ausrüstung
+Baustelle\Werkbank.blend          die Werkbank mit ihren fünf Ausbaustufen
+Baustelle\Lager.blend             Stein, Holz, Schrauben, Glasgestell und die Schilder
 Den Dateinamen bitte lassen, daran erkennt das Spiel das Modell.
 
 
@@ -77,13 +79,30 @@ das ist das Gelenk, um das sich der Teil im Spiel dreht. Alles, was daran hängt
 - Ändern sich Längen von Armen oder Beinen, sag Claude Bescheid, die Bewegung rechnet damit.
 
 
+Werkbank und Lager
+------------------
+Aufgebaut wie die Figur: eine Sammlung je Teil, darin ein Leerobjekt, an dem alles hängt. Für die
+Leerobjekte gilt dasselbe, also nicht umbenennen, löschen oder verschieben.
+- Die Stufen der Werkbank kommen im Spiel aufeinander. Stufe 4 zeigt also Stufe2, Stufe3 und Stufe4
+  zusammen. Nur die Klappböcke aus Stufe1 verschwinden wieder, sie sind mit dem Auge ausgeblendet.
+- Spiel_Schublade ist bis Stufe 3 orange und ab Stufe 4 weiß.
+- Hologramm dreht sich im Spiel um sein Leerobjekt.
+- Die Werkzeuge an der Lochwand, die Glasscheiben, die Schrift auf den Schildern und die
+  Lichtquellen setzt das Spiel dazu, sie fehlen deshalb in Blender.
+- Alle Schrauben im Regal teilen sich ein Netz. Änderst du eine, ändern sich alle.
+- Wird etwas deutlich breiter oder höher, sag Claude Bescheid. Wogegen man läuft und was man
+  anklicken kann, steht im Spiel und wächst nicht von selbst mit.
+
+
 Materialien
 -----------
 Materialien, deren Name mit "Spiel_" beginnt, ersetzt das Spiel durch seine eigenen, damit Holz und
 Metall überall gleich aussehen:
    Spiel_Eiche, Spiel_Messing, Spiel_Stahl_dunkel, Spiel_Stahl_hell, Spiel_Saegeblatt,
-   Spiel_Helmfarbe
-Farbänderungen daran siehst du nur in Blender. Teile mit Spiel_Eiche brauchen eine UV-Map.
+   Spiel_Helmfarbe, Spiel_Graphit, Spiel_Orange, Spiel_Schublade, Spiel_Weiss, Spiel_Gummi,
+   Spiel_Holz, Spiel_Stein, Spiel_Bildschirm
+Farbänderungen daran siehst du nur in Blender. Teile mit Spiel_Eiche, Spiel_Holz oder
+Spiel_Bildschirm brauchen eine UV-Map.
 
 Alle anderen (Gummi, Gehaeuse_violett, LED_gruen und deine eigenen) kommen genau so ins Spiel, wie
 du sie einstellst. Es zählt der Shader "Principled BSDF" mit Base Color, Metallic, Roughness und
