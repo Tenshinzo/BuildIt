@@ -312,8 +312,10 @@ func _rueckruf() -> void:
 	from = p.global_position
 	await pick("mr")
 	await tap(KEY_G)
+	await _wait(Warp.TIME + 0.2)
 	check(p.global_position.distance_to(World.DEPOT) < 3.0, "Rückruf zur Werkbank")
 	await tap(KEY_G)
+	await _wait(Warp.TIME + 0.2)
 	check(p.global_position.distance_to(from) < 0.5, "Und zurück")
 
 
