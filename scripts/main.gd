@@ -56,6 +56,7 @@ func _ready() -> void:
 	var pm := ShaderMaterial.new()
 	pm.shader = load("res://shaders/post.gdshader")
 	rect.material = pm
+	post.name = "Post"
 	post.add_child(rect)
 	add_child(post)
 	ui.layer = 5
@@ -207,6 +208,7 @@ func _drop_offcut(id: int) -> void:
 func _process(delta: float) -> void:
 	# Die Nacht vergeht doppelt so schnell.
 	site.clock = fmod(site.clock + delta / World.DAY_SECONDS * (2.0 if World.is_night(site.clock) else 1.0), 1.0)
+	world.grass.walk(player.global_position)
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick = 0.1

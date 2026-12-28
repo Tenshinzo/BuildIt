@@ -13,6 +13,10 @@ func _ready() -> void:
 	game.menu.tips = opts.has("tips")
 	game.menu.quality = int(opts.get("quality", "2"))
 	game._settings()
+	if opts.has("native"):
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		get_viewport().scaling_3d_scale = 1.0
+		get_viewport().use_taa = true
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	DirAccess.make_dir_recursive_absolute("res://shots")
@@ -170,6 +174,8 @@ func _shot(name: String) -> void:
 		last = Time.get_ticks_usec()
 	await RenderingServer.frame_post_draw
 	var im := get_viewport().get_texture().get_image()
+	if opts.has("crop"):      # Mitte in voller Auflösung, um Schärfe zu vergleichen
+		im.get_region(Rect2i(im.get_width() / 2 - 100, im.get_height() / 2 - 100, 1600, 900)).save_jpg("res://shots/%s%s_crop.jpg" % [name, opts.get("tag", "")], 0.95)
 	im.resize(1600, int(1600.0 * im.get_height() / im.get_width()), Image.INTERPOLATE_LANCZOS)
 	im.save_jpg("res://shots/%s%s.jpg" % [name, opts.get("tag", "")], 0.92)
 	print("%-9s %4d fps  schlechtestes Bild %.1f ms  %d Zeichenaufrufe  %d Tsd. Dreiecke  Ziel %d  %s" % [name, n, worst / 1000.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, w.target, get_viewport().get_visible_rect().size])

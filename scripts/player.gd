@@ -17,6 +17,7 @@ var yaw := 0.0
 var pitch := 0.0
 var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
+var hand := Vector3.INF        ## wo die rechte Hand das Werkzeug hält, für den Schatten
 signal stepped
 signal landed
 
@@ -53,7 +54,11 @@ func _ready() -> void:
 	lamp.light_volumetric_fog_energy = 0.7
 	lamp.position = Vector3(0.0, 0.16, 0.05)
 	lamp.visible = false
+	lamp.shadow_caster_mask &= ~BodyShadow.LAYER
 	cam.add_child(lamp)
+	var shade := BodyShadow.new()
+	shade.player = self
+	add_child(shade)
 
 
 func look(relative: Vector2) -> void:
