@@ -1,6 +1,6 @@
 extends Node
 ## Bilder von Arm, Werkzeugstufen, Ausrüstung und wanderndem Material:
-## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long,moves,own,things,map nur einzelne Reihen
+## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long,moves,own,things,map,leap,warp,move nur einzelne Reihen
 
 var game: Node
 var only := []
@@ -24,7 +24,7 @@ func _ready() -> void:
 	game._settings()
 	game.hud.visible = false
 	await get_tree().process_frame
-	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own", "things", "map"]:
+	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own", "things", "map", "leap", "warp", "move"]:
 		if only.is_empty() or what in only:
 			await call(what)
 	get_tree().quit()
@@ -498,3 +498,160 @@ func map() -> void:
 	own.queue_free()
 	p.set_physics_process(true)
 	game.worker.visible = true
+
+
+## Helfer-Robo im Sprung hinauf und hinunter, dazu der Kaffeetisch
+func leap() -> void:
+	game.worker.visible = false
+	var none := {}
+	for u in Robot.VISIBLE:
+		none[u] = false
+	var step := MeshInstance3D.new()
+	step.mesh = BoxMesh.new()
+	step.mesh.size = Vector3(1.6, 1.6, 1.6)
+	step.position = Vector3(8.0, 0.8, 23.6)
+	game.add_child(step)
+	var table := Blend.put(Blend.SITE, "Kaffeetisch", game, Transform3D(Basis(Vector3.UP, PI + 0.3), Vector3(9.6, 0, 25.6)))
+	var a := Vector3(5.6, 0, 24.2)
+	var b := Vector3(7.8, 1.6, 24.2)
+	var c := Vector3(10.4, 0, 24.2)
+	var all := []
+	var steps := [0.12, 0.35, 0.62, 2.0, 0.3, 0.55, 0.85, 1.12]
+	for i in 8:
+		var r := Robot.new(Robot.COLORS[i])
+		game.add_child(r)
+		r.scale = Vector3.ONE * 0.55
+		r.rotation.y = -PI * 0.5
+		r.boots = true
+		r.equip(none, [0, 0, 0])
+		all.append(r)
+	_go(Vector3(8, -0.2, 28.4), Vector3(8, 1.1, 24))
+	var clock := 0.0
+	for f in 150:
+		clock += 0.016
+		for i in 8:
+			var r: Robot = all[i]
+			var from := a if i < 4 else b
+			var to := b if i < 4 else c
+			var took := Robot.leap_time(from, to)
+			var u := clampf((clock - 2.4 + steps[i] * took) / took, 0.0, steps[i])      # am Ende stehen alle an verschiedenen Stellen
+			var q := Robot.leap(from, to, minf(u, 1.0))
+			r.velocity = Vector3(0, (q[0].y - r.position.y) / 0.016, 0)
+			r.position = q[0]
+			r.thrust = q[1] if u > 0.0 and u < 1.0 else 0.0
+			r.grounded = u <= Robot.LEAP_READY or u >= 1.0
+			r.animate(0.016)
+		await get_tree().process_frame
+	await shot("leap", 1)
+	for r: Robot in all:
+		r.queue_free()
+	step.queue_free()
+	_go(Vector3(9.3, -0.3, 26.9), Vector3(9.6, 0.7, 25.6))
+	await shot("table", 40)
+	table.queue_free()
+	game.worker.visible = true
+
+
+## Rückruf in der eigenen Sicht, dann bei einem Mitspieler
+func warp() -> void:
+	var p: Player = game.player
+	_go(Vector3(8, 0, 27), Vector3(8, 1.2, 20))
+	await shot("warp0", 20)
+	p.warp_to(Vector3(4, 0.05, 20))
+	for q: Array in [["warp1", 0.28], ["warp2", 0.72]]:
+		while p.warp > 0.0 and p.warp < q[1]:
+			await get_tree().process_frame
+		await shot(q[0], 0)
+	while p.warp > 0.0:
+		await get_tree().process_frame
+	print("Rückruf angekommen: ", p.global_position)
+	_go(Vector3(8, 0, 27.6), Vector3(8, 1.2, 23))
+	p.set_physics_process(false)
+	var all := []
+	for i in 4:
+		var r := Robot.new(Robot.COLORS[i])
+		game.add_child(r)
+		r.position = Vector3(5.8 + i * 1.5, 0, 24)
+		all.append(r)
+		Warp.show_at(game, r.position, i < 2)
+	for w in game.find_children("*", "MeshInstance3D", false, false):
+		if w is Warp:
+			w.set_process(false)
+	var at := [0.18, 0.38, 0.62, 0.82]
+	var n := 0
+	for w in game.get_children():
+		if w is Warp:
+			w._t = at[n] * 2.0 if n < 2 else at[n] * 2.0 - 1.0
+			w._process(0.0)
+			n += 1
+	for f in 30:
+		for i in 4:
+			all[i].warp = at[i]
+			all[i].animate(0.016)
+		await get_tree().process_frame
+	await shot("warp3", 1)
+	for r: Robot in all:
+		r.queue_free()
+	for w in game.get_children():
+		if w is Warp:
+			w.queue_free()
+	p.set_physics_process(true)
+
+
+## Nichts Bewegliches darf Materialien tragen, deren Muster am Ort hängt, und Ladung muss an ihrem Träger kleben:
+## godot --headless --fixed-fps 97 --path . -- run=hands only=move
+func move() -> void:
+	var bad := 0
+	var s: Site = game.site
+	var p: Player = game.player
+	var f: Field = s.field
+	f.things[901] = {"kind": Field.BARROW, "by": 0, "at": Transform3D(Basis(), Vector3(8, 0, 26)), "bag": [20, 20, 20]}
+	f.things[902] = {"kind": Field.CRATE, "by": 0, "at": Transform3D(Basis(), Vector3(6, 0, 26)), "bag": [10, 10, 10]}
+	f.drones[901] = {"to": p.pid, "thing": -1, "material": 0, "count": 5, "t": 1.0}
+	f.changed.emit()
+	for u in Robot.VISIBLE + ["r1", "rs", "rd"]:
+		s.players[p.pid].up[u] = true
+	for i in 8:
+		await get_tree().process_frame
+	_go(Vector3(8, 0, 26.6), Vector3(8, 1.6, 0))
+	f.things[901].by = p.pid
+	p.auto_move = Vector2(0, -1)
+	var gear: Gear = game.gear
+	var last := Transform3D()
+	var worst := 0.0
+	var seen_barrow := 0
+	for i in 200:
+		p.yaw += 0.02 * sin(i * 0.05)
+		await get_tree().process_frame
+		var tub: Node3D = p.shade.robot._props.get("Schubkarre")
+		if tub == null or i < 30:
+			continue
+		var off := tub.global_transform.affine_inverse() * (gear._views[901].node as Node3D).global_transform
+		seen_barrow += 1
+		if seen_barrow > 1:
+			worst = maxf(worst, off.origin.distance_to(last.origin) + (off.basis.x - last.basis.x).length())
+		last = off
+	print("Ladung gegen Schubkarre: höchstens %.2f mm je Bild, zuletzt %s" % [worst * 1000.0, last.origin])
+	bad += int(worst > 0.0005 or last.origin.length() > 0.001 or seen_barrow < 100)
+	var moving: Array[Node] = [p.shade, gear._views[901].node, gear._views[902].node, gear]
+	for d in gear._drones.values():
+		moving.append(d)
+	print("%d Drohnen, %d Robos" % [gear._drones.size(), gear._bots.size()])
+	var seen := {}
+	for root in moving:
+		for i: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+			for k in i.mesh.get_surface_count():
+				var m := i.get_active_material(k)
+				if m is ShaderMaterial and m.shader.resource_path.contains("/pbr"):
+					var ok: bool = m.get_shader_parameter("carried") == true and not m.get_shader_parameter("age")
+					if not ok and not seen.has(m):
+						bad += 1
+						print("rutscht: ", i.get_path())
+					seen[m] = true
+				elif m is BaseMaterial3D and (m.uv1_world_triplanar or m.uv2_world_triplanar):
+					bad += 1
+					print("Welttextur: ", i.get_path())
+	for q: Array in Flow._look:
+		bad += int(q[1] is ShaderMaterial and q[1].get_shader_parameter("carried") != true)
+	print("move: ", "FEHLER" if bad else "OK", " (%d Materialien)" % seen.size())
+	p.auto_move = Vector2.ZERO

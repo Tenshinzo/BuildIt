@@ -50,7 +50,7 @@ static func _material(from: Material) -> Material:
 		"Spiel_Orange", "Spiel_Schublade": return Mats.safety()
 		"Spiel_Weiss": return Mats.shell()
 		"Spiel_Gummi": return Mats.rubber()
-		"Spiel_Holz": return Mats.build(&"oak")
+		"Spiel_Holz": return Mats.build(&"offcut")       # auch an Drohnen, darf nicht rutschen
 		"Spiel_Stein": return Mats.build(&"stone")
 		"Spiel_Bildschirm":
 			if _screen == null:

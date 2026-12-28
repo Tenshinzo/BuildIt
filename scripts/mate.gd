@@ -31,6 +31,7 @@ var _swap := 0.0
 var _drink := 0.0
 var _throw := 0.0
 var _more := 0
+var _warp := 0.0
 
 
 static func _now() -> float:
@@ -103,7 +104,7 @@ static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
 			b.encode_half(30 + i * 2, s[0][i] - p.global_position[i])
 			b.encode_s8(36 + i, roundi(s[1][i] * 127.0))
 			b.encode_s8(39 + i, roundi(s[2][i] * 127.0))
-	b[42] = int(p.jet > 0.0) | int(p.hovering) << 1 | int(p.pushing) << 2 | int(p.hanging()) << 3 | int(p.sip > 0.0) << 4 | int(p.toss > 0.0) << 5 | int(p.hook != Vector3.INF) << 6
+	b[42] = int(p.jet > 0.0) | int(p.hovering) << 1 | int(p.pushing) << 2 | int(p.hanging()) << 3 | int(p.sip > 0.0) << 4 | int(p.toss > 0.0) << 5 | int(p.hook != Vector3.INF) << 6 | int(p.warp > 0.0) << 7
 	if p.hook != Vector3.INF:
 		for i in 3:
 			b.encode_half(43 + i * 2, p.hook[i] - p.global_position[i])
@@ -217,7 +218,18 @@ func _moves(s: Dictionary, delta: float) -> void:
 		_drink = 0.001
 	if s.more & 32 and not _more & 32:
 		_throw = 1.0
+	if s.more & 128 and not _more & 128 and _warp <= 0.0:
+		_warp = 0.001
+		Warp.show_at(get_parent(), global_position, true)
 	_more = s.more
+	if _warp > 0.0:
+		var half := _warp < 0.5
+		_warp += delta / Warp.TIME
+		if half and _warp >= 0.5:
+			Warp.show_at(get_parent(), global_position, false)
+		if _warp >= 1.0:
+			_warp = 0.0
+	robot.warp = _warp
 	if _drink > 0.0:
 		_drink += delta / Player.SIP
 		if _drink >= 1.0:

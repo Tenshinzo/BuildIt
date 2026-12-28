@@ -29,7 +29,7 @@ static var _m := {}
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	process_priority = 4         # nach Kamera und Mitspielern
+	process_priority = 11        # nach allen Figuren, sonst hängt die Ladung der Schubkarre ein Bild hinterher
 	site = game.site
 	site.field.changed.connect(func() -> void: _dirty = true)
 	site.bought.connect(func(_pid: int, _id: String) -> void: _dirty = true)

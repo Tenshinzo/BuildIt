@@ -122,6 +122,12 @@ t.lathe('Griffstange',[(0,-.175),(.013,-.175),(.016,-.170),(.016,.170),(.013,.17
 part('Kletterfuss',an)
 t.lathe('Saugteller',[(0,-.012),(.030,-.012),(.052,-.026),(.066,-.040),(.062,-.042),(.044,-.030),(0,-.024)],'Gummi',(0,0,-.030),'d',56,.001)
 t.lathe('Saugring',[(.036,-.012),(.044,-.016),(.050,-.010),(.042,-.004),(.034,-.004)],'Gehaeuse_orange',(0,0,-.030),'d',56,.001)
+part('Fussduese',an)      # Helfer-Robos: zwei Duesen neben dem Knoechel, Flammen bei (+-0,052, -0,045, 0,030)
+for x in (-1,1):
+    c=(x*.052,0,.030)
+    t.lathe('Duesenmantel',[(.012,-.046),(.019,-.046),(.022,-.036),(.021,.004),(.015,.018),(0,.020)],'Spiel_Stahl_dunkel',c,'d',40,.002)
+    t.lathe('Duesenlicht',[(0,-.040),(.0135,-.040),(.0135,-.036),(0,-.036)],'Glut_blau',c,'d',32,.0004)
+t.box('Duesenbuegel',(0,.002,.046),(.110,.014,.012),'Gehaeuse_orange',.004)
 part('Schwebemodul',hip)
 for x in (-1,1):
     c=(x*.205,-.010,.020)
