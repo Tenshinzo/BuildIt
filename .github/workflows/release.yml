@@ -1,0 +1,115 @@
+name: Bauen und veröffentlichen
+
+# Baut und prüft die Windows-Version. Veröffentlicht wird nur auf main, und nur wenn es zur Version
+# in project.godot einen Text in releases/ und noch kein Release gibt. Das Spiel sucht dort nach Updates.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-4.8-stable-windows-1
+      - name: Godot laden
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o godot.zip "${GODOT}_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "${GODOT}_export_templates.tpz"
+          sha512sum -c - <<'SUMS'
+          3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b  godot.zip
+          1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307  templates.tpz
+          SUMS
+          unzip -q godot.zip -d ~/godot
+          dir="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$dir"
+          unzip -qj templates.tpz "templates/windows_release_x86_64.exe" templates/version.txt -d "$dir"
+          rm godot.zip templates.tpz
+      - name: Bauen
+        run: |
+          godot="$HOME/godot/Godot_v4.8-stable_linux.x86_64"
+          mkdir -p build/windows/Licenses
+          "$godot" --headless --path . --import
+          "$godot" --headless --path . --export-release Windows
+          test -s build/windows/BuildIt.exe
+          for f in LICENSE COPYRIGHT; do
+            curl -fsSL -o "build/windows/Licenses/Godot-$f.txt" "https://raw.githubusercontent.com/godotengine/godot/4.8-stable/$f.txt"
+          done
+          cp sounds/QUELLEN.md build/windows/Licenses/Sounds.md
+          (cd build/windows && zip -qr ../BuildIt-Windows.zip .)
+      - name: Prüfen
+        run: |
+          godot="$HOME/godot/Godot_v4.8-stable_linux.x86_64"
+          run() {
+            local log
+            log=$(timeout 300 "$godot" --headless "${@:2}" 2>&1) || { echo "$log"; echo "FEHLER in $1"; return 1; }
+            echo "$log"
+            ! grep -q "SCRIPT ERROR" <<< "$log"
+          }
+          pids=()
+          run Regeln --path . -s tests/site.gd & pids+=($!)
+          run Update --path . -s tests/update.gd & pids+=($!)
+          for t in reach play sound hold; do
+            run "$t" --main-pack build/windows/BuildIt.exe -- "run=$t" & pids+=($!)
+          done
+          for p in "${pids[@]}"; do wait "$p"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/BuildIt-Windows.zip
+          compression-level: 0
+          retention-days: 7
+
+  windows:
+    needs: bauen
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - name: Selbst-Update der fertigen exe
+        shell: bash
+        run: |
+          unzip -q BuildIt-Windows.zip -d fertig
+          python tests/selfupdate.py fertig/BuildIt.exe
+
+  veroeffentlichen:
+    needs: [bauen, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - name: Release anlegen
+        run: |
+          version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)
+          notes="releases/$version.md"
+          if [ ! -f "$notes" ]; then echo "Kein Text $notes, es wird nichts veröffentlicht."; exit 0; fi
+          if gh release view "v$version" > /dev/null 2>&1; then echo "v$version gibt es schon."; exit 0; fi
+          gh release create "v$version" BuildIt-Windows.zip --target "$GITHUB_SHA" --title "BuildIt $version" --notes-file "$notes" --latest
