@@ -427,4 +427,8 @@ func _draw() -> void:
 				var hot := worker.gauge >= worker.zone.x and worker.gauge <= worker.zone.y
 				draw_arc(c, r, from, from + TAU * worker.gauge, 48, Color(1, 1, 1) if hot else tone, 4.0, true)
 		Plan.SAW:
+			if worker.cut and not player.cam.is_position_behind(worker.cut.pos):      # dunkler Rand, damit der Punkt auch vor hellem Metall auffällt
+				var at := player.cam.unproject_position(worker.cut.pos) * size / get_viewport().get_visible_rect().size
+				draw_arc(at, 11.0, 0, TAU, 32, Color(0, 0, 0, 0.55), 5.0, true)
+				draw_arc(at, 11.0, 0, TAU, 32, Color(1.0, 0.88, 0.55), 2.5, true)
 			draw_arc(c, 16.0, 0, TAU, 40, Color(tone.lerp(UiKit.BRASS, worker.accuracy), 0.45 + 0.5 * worker.accuracy), 2.0 + 2.0 * worker.accuracy, true)
