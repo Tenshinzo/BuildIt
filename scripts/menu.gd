@@ -1,0 +1,97 @@
+class_name Menu
+extends PanelContainer
+## Pausenmenü mit Grafikstufe, Lautstärke, Mausempfindlichkeit und Tipps
+
+signal closed
+signal changed
+signal tips_again
+
+const SAVE := "user://settings.cfg"
+
+var quality := 2
+var volume := 0.8
+var sensitivity := 1.0
+var tips := true
+var fps := true
+var save_path := SAVE
+
+var _quality: Button
+var _tips: Button
+var _fps: Button
+
+
+func setup() -> void:
+	visible = false
+	var f := ConfigFile.new()
+	if save_path and f.load(save_path) == OK:
+		quality = clampi(int(f.get_value("game", "quality", quality)), 0, 2)
+		volume = clampf(float(f.get_value("game", "volume", volume)), 0.0, 1.0)
+		sensitivity = clampf(float(f.get_value("game", "sensitivity", sensitivity)), 0.2, 3.0)
+		tips = bool(f.get_value("game", "tips", tips))
+		fps = bool(f.get_value("game", "fps", fps))
+	add_theme_stylebox_override("panel", UiKit.box(0.94, 28.0, 14))
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 10)
+	rows.custom_minimum_size.x = 440
+	add_child(rows)
+	rows.add_child(UiKit.label("BuildIt", 32, UiKit.BRASS))
+	rows.add_child(UiKit.label("Test build 0.1. Progress is not saved yet.", 17, UiKit.MUTED))
+	var go := UiKit.button("Continue")
+	go.pressed.connect(func() -> void: closed.emit())
+	rows.add_child(go)
+	_quality = UiKit.button("")
+	_quality.pressed.connect(func() -> void: quality = (quality + 1) % 3; _apply())
+	rows.add_child(_quality)
+	rows.add_child(_slider("Volume", 0.0, 1.0, volume, func(v: float) -> void: volume = v; _apply()))
+	rows.add_child(_slider("Mouse speed", 0.2, 3.0, sensitivity, func(v: float) -> void: sensitivity = v; _apply()))
+	_tips = UiKit.button("")
+	_tips.pressed.connect(func() -> void: tips = not tips; _apply())
+	rows.add_child(_tips)
+	var again := UiKit.button("Show tips again")
+	again.pressed.connect(func() -> void: tips = true; tips_again.emit(); _apply())
+	rows.add_child(again)
+	_fps = UiKit.button("")
+	_fps.pressed.connect(func() -> void: fps = not fps; _apply())
+	rows.add_child(_fps)
+	rows.add_child(UiKit.wrap("1 2 3 or mouse wheel: tools     E: use, take     Q: put back\nSpace: jump     F11: fullscreen     T: skip two hours", 16, UiKit.MUTED, 440))
+	var quit := UiKit.button("Quit")
+	quit.pressed.connect(func() -> void: get_tree().quit())
+	rows.add_child(quit)
+	_texts()
+
+
+func _slider(text: String, low: float, high: float, value: float, on_change: Callable) -> Control:
+	var h := HBoxContainer.new()
+	var l := UiKit.label(text, 19)
+	l.custom_minimum_size.x = 150
+	h.add_child(l)
+	var s := HSlider.new()
+	s.min_value = low
+	s.max_value = high
+	s.step = 0.05
+	s.value = value
+	s.focus_mode = Control.FOCUS_NONE
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.value_changed.connect(on_change)
+	h.add_child(s)
+	return h
+
+
+func _texts() -> void:
+	_quality.text = "Graphics: %s" % ["Low", "Medium", "High"][quality]
+	_tips.text = "Tips: %s" % ("On" if tips else "Off")
+	_fps.text = "Frame rate: %s" % ("Shown" if fps else "Hidden")
+
+
+func _apply() -> void:
+	_texts()
+	changed.emit()
+	if save_path:
+		var f := ConfigFile.new()
+		for k: String in ["quality", "volume", "sensitivity", "tips", "fps"]:
+			f.set_value("game", k, get(k))
+		f.save(save_path)

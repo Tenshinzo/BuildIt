@@ -7,6 +7,35 @@ Ein Progress-Game, in dem man allein oder online mit Freunden ein einziges riesi
 - **Fortschritt:** Die Gruppe teilt sich das Geld, Upgrades kauft jeder Spieler für sich an der Werkbank.
 - **Mehrspieler:** Online-Sitzungen werden gespeichert, mehrere Spielstände sind nebeneinander möglich.
 
+## Testbuild spielen
+
+`Spielen.bat` doppelklicken. Beim ersten Mal lädt sie Godot 4.8 (etwa 70 MB) und bereitet das Projekt vor, danach startet das Spiel direkt. Liegt der Ordner `TrueSpeed` daneben, wird dessen Godot mitbenutzt.
+
+Gebaut wird ein kleines Testhaus mit einem Raum. Fortschritt wird noch nicht gespeichert.
+
+| Taste | Wirkung |
+| --- | --- |
+| W A S D, Leertaste, Maus | laufen, springen, umsehen |
+| 1, 2, 3 oder Mausrad | Hammer, Säge, Schraubendreher |
+| Linke Maustaste | arbeiten (Hammer: im Takt klicken, Säge und Schrauben: halten) |
+| E / Q halten | Material nehmen / zurücklegen, E öffnet die Werkbank |
+| Umschalt, C, F | Sprint, Scanner, Stirnlampe, wenn gekauft |
+| T | Zeit zwei Stunden vorstellen (nur zum Testen) |
+| Esc, F11 | Menü mit Grafikstufe und Tutorial, Vollbild |
+
 ## Technik
 
-Godot 4.8, GDScript. Das Spielprojekt entsteht mit dem ersten Testbuild.
+Godot 4.8, GDScript.
+
+- `scripts/plan.gd` ist der Bauplan als Liste von Bauteilen, `scripts/site.gd` der Bauzustand mit allen Regeln. Beide kennen weder Szene noch Eingabe. Für Online-Spiel und Speichern ruft später der Host dieselben Funktionen auf, `to_dict()` liefert den Spielstand.
+- `scripts/part_view.gd` zeigt ein Bauteil nur an, `scripts/worker.gd` übersetzt Eingaben in Arbeit.
+- Fertige Teile verlieren ihr Hologramm ganz, fertige Seitenwände verdecken beim Zeichnen, was dahinter liegt. Es gibt drei Grafikstufen.
+
+Prüfungen (mit der Konsolenversion von Godot):
+
+```
+godot --headless --path . -s tests/site.gd       Regeln, Spieldauer, Spielstand
+godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß erreichbar
+godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
+godot --path . -- run=shots names=yard,room      Bilder und Bildrate, landen in shots/
+```

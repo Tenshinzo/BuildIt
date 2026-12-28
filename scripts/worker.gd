@@ -1,0 +1,434 @@
+class_name Worker
+extends Node3D
+## Zielen, Werkzeug führen und das Timing der drei Tätigkeiten.
+## Meldet Arbeit nur an Site.work() und Site.snap_screw(), ändert den Bau nie selbst.
+
+const REACH := 4.5
+const BEAT := 0.72                          ## Takt der Hammerschläge in Sekunden
+const SWEET_BEFORE := 0.10
+const SWEET_AFTER := 0.17
+const SCREW_WINDOW := Vector2(0.80, 0.97)   ## hier loslassen
+const NAMES: Array[String] = ["Hammer", "Saw", "Screwdriver"]
+
+signal struck(perfect: bool)
+signal fetched(material: int)
+signal bench_used
+signal empty(material: int)
+
+var site: Site
+var player: Player
+var sounds: Sounds
+var views: Array[PartView] = []
+var tool := Plan.HAMMER
+var target := -1                 ## Bauteil unter dem Fadenkreuz, zum Werkzeug passend
+var other := -1                  ## Bauteil, das ein anderes Werkzeug braucht
+var use := {}                    ## {"bench"} oder {"supply": 0..2}
+var held := false                ## linke Maustaste
+var take_held := false
+var back_held := false
+
+var beat := 9.0                  ## Zeit seit dem letzten Schlag
+var gauge := 0.0                 ## Fortschritt der aktuellen Schraube
+var accuracy := 0.0              ## wie genau die Säge geführt wird, 0 bis 1
+var working := false
+var cut := {}
+
+# Zahlen für die Auswertung am Ende
+var stats := {"work": 0.0, "time": 0.0, "trips": 0, "perfect": 0, "supply": 0.0}
+
+var _models: Array[Node3D] = []
+var _tiers := [-1, -1, -1]
+var _hit := Vector3.ZERO
+var _normal := Vector3.UP
+var _swing := 9.0                ## Zeit seit dem Schlag, für die Bewegung
+var _buffer := false
+var _press := 0.0
+var _slack := 0.0                ## Arbeitszeit, die noch nicht gemeldet ist
+var _stroke := 0.0
+var _spin := 0.0
+var _swap := 0.0
+var _fetch := 0.0
+var _at_depot := false
+var _dot := MeshInstance3D.new()
+var _dust: Array[GPUParticles3D] = []
+var _pose := Transform3D()
+var _posed := false
+var _wait_release := false
+var _spark := OmniLight3D.new()
+
+
+func _ready() -> void:
+	top_level = true
+	for i in 3:
+		_models.append(null)
+		_refresh_model(i)
+	var s := SphereMesh.new()
+	s.radius = 0.016
+	s.height = 0.032
+	_dot.mesh = s
+	_dot.material_override = Mats.glowing(Color(1.0, 0.85, 0.45), 5.0)
+	_dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_dot.visible = false
+	add_child(_dot)
+	_spark.omni_range = 1.8
+	_spark.light_energy = 0.0
+	add_child(_spark)
+	_dust = [_particles(Color(0.72, 0.68, 0.60), 0.028, 26, 1.5), _particles(Color(0.80, 0.56, 0.30), 0.009, 60, 1.1), _particles(Color(1.0, 0.75, 0.35), 0.006, 14, 1.3)]
+	_dust[1].one_shot = false
+	_dust[1].explosiveness = 0.0
+	site.player_changed.connect(func(pid: int) -> void:
+		if pid == player.pid:
+			for i in 3:
+				_refresh_model(i))
+
+
+func _particles(color: Color, size: float, count: int, push: float) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3.UP
+	m.spread = 62.0
+	m.initial_velocity_min = push * 0.4
+	m.initial_velocity_max = push * 1.4
+	m.gravity = Vector3(0, -5.5, 0)
+	m.scale_min = 0.4
+	m.scale_max = 1.3
+	m.angle_max = 360.0
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 0.03
+	var fade := Curve.new()
+	fade.add_point(Vector2(0, 1))
+	fade.add_point(Vector2(0.6, 0.8))
+	fade.add_point(Vector2(1, 0))
+	var ct := CurveTexture.new()
+	ct.curve = fade
+	m.scale_curve = ct
+	p.process_material = m
+	var b := BoxMesh.new()
+	b.size = Vector3(size, size * 0.6, size)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 1.0
+	b.material = mat
+	p.draw_pass_1 = b
+	p.amount = count
+	p.lifetime = 0.8
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.emitting = false
+	p.local_coords = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	return p
+
+
+func _refresh_model(i: int) -> void:
+	var tier := 1 if site.has(player.pid, Site.TOOL_UPGRADE[i]) else 0
+	if _tiers[i] == tier:
+		return
+	_tiers[i] = tier
+	if _models[i]:
+		_models[i].queue_free()
+	_models[i] = ToolModels.make(i, tier)
+	_models[i].visible = i == tool
+	add_child(_models[i])
+
+
+func select(i: int) -> void:
+	i = posmod(i, 3)
+	if i == tool:
+		return
+	_models[tool].visible = false
+	tool = i
+	_models[tool].visible = true
+	_swap = 1.0
+	_posed = false
+	beat = 9.0
+	_buffer = false
+	_wait_release = held
+	sounds.play("swap")
+
+
+func press() -> void:
+	held = true
+	_press = 0.0
+	_wait_release = false
+	if tool == Plan.HAMMER and target >= 0:
+		if beat >= BEAT - SWEET_BEFORE:
+			_strike(beat <= BEAT + SWEET_AFTER)
+		else:
+			_buffer = true
+			sounds.play("early")
+	if target >= 0 and not site.supplied(player.pid, tool):
+		_complain()
+
+
+func release() -> void:
+	held = false
+	if tool == Plan.SCREW and working and target >= 0 and gauge >= SCREW_WINDOW.x and gauge <= SCREW_WINDOW.y:
+		site.snap_screw(player.pid, target)
+		_celebrate()
+	working = false
+	_slack = 0.0
+
+
+func _complain() -> void:
+	sounds.play("deny")
+	empty.emit(tool)
+
+
+func _celebrate() -> void:
+	stats.perfect += 1
+	sounds.play("perfect", 1.0 + 0.03 * (stats.perfect % 5))
+	struck.emit(true)
+
+
+func _strike(perfect: bool) -> void:
+	if target < 0 or tool != Plan.HAMMER:
+		return
+	if not site.supplied(player.pid, tool):
+		_complain()
+		beat = 9.0
+		return
+	var secs := clampf(beat, 0.5, BEAT * 1.15) if beat < 5.0 else BEAT
+	beat = 0.0
+	_swing = 0.0
+	_buffer = false
+	views[target].strike_from(_hit)
+	var at := _hit
+	site.work(player.pid, target, tool, secs, 1.0 if perfect else 0.0)
+	stats.work += secs
+	sounds.play("stone", 1.06 if perfect else 0.95)
+	_dust[0].global_transform = Transform3D(_up_basis(_normal), at)
+	_dust[0].amount_ratio = 1.0 if perfect else 0.6
+	_dust[0].restart()
+	player.shake(0.022 if perfect else 0.012)
+	if perfect:
+		_spark.light_color = Mats.TONES[0]
+		_spark.global_position = at + _normal * 0.2
+		_spark.light_energy = 3.0
+		_celebrate()
+	else:
+		struck.emit(false)
+
+
+static func _up_basis(n: Vector3) -> Basis:
+	var side := n.cross(Vector3.RIGHT if absf(n.x) < 0.9 else Vector3.BACK).normalized()
+	return Basis(side, n, side.cross(n))
+
+
+# --- Zielen ---
+
+func _ray(mask: int, length := REACH) -> Dictionary:
+	var from := player.cam.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from - player.cam.global_basis.z * length, mask)
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+func _physics_process(_delta: float) -> void:
+	use = {}
+	other = -1
+	if not player.active:
+		_set_target(-1)
+		return
+	var u := _ray(1 | Yard.USE_LAYER, 3.2)
+	if u and u.collider.has_meta("bench"):
+		use = {"bench": true}
+	elif u and u.collider.has_meta("supply"):
+		use = {"supply": u.collider.get_meta("supply")}
+	# Angefangene Schnitte und Schrauben festhalten, solange gedrückt ist
+	if held and working and tool != Plan.HAMMER and target >= 0 and site.is_open(target) and site.act(target) == tool:
+		var spot: Vector3 = views[target].cut_spot(player.cam.global_position).pos if tool == Plan.SAW else views[target].screw_spot().origin
+		var to := spot - player.cam.global_position
+		if to.length() < REACH + 0.8 and to.normalized().dot(-player.cam.global_basis.z) > 0.80:
+			return
+	var h := _ray(1 | (2 << tool))
+	if h and h.collider.has_meta("part") and h.collider.collision_layer == (2 << tool):
+		_hit = h.position
+		_normal = h.normal
+		_set_target(h.collider.get_meta("part"))
+		return
+	_set_target(-1)
+	h = _ray(1 | 2 | 4 | 8)
+	if h and h.collider.has_meta("part") and h.collider.collision_layer > 1:
+		other = h.collider.get_meta("part")
+
+
+func _set_target(id: int) -> void:
+	if id == target:
+		return
+	if target >= 0:
+		views[target].set_highlight(false)
+	target = id
+	if target >= 0:
+		views[target].set_highlight(true)
+
+
+# --- Arbeiten ---
+
+func _process(delta: float) -> void:
+	stats.time += delta
+	beat += delta
+	_swing += delta
+	_press += delta
+	_swap = move_toward(_swap, 0.0, delta * 4.5)
+	_spark.light_energy = move_toward(_spark.light_energy, 0.0, delta * 14.0)
+	var near := player.global_position.distance_to(World.DEPOT) < 6.0
+	if near:
+		stats.supply += delta
+	if near != _at_depot:
+		_at_depot = near
+		if near:
+			stats.trips += 1
+	if target >= 0 and (not site.is_open(target) or site.act(target) != tool):
+		_set_target(-1)
+	var sawing := false
+	var driving := false
+	_dot.visible = false
+	if not player.active:
+		held = false
+	if target >= 0:
+		match tool:
+			Plan.HAMMER:
+				if _buffer and beat >= BEAT:
+					_strike(false)
+				elif held and _press > 0.3 and beat >= BEAT * 1.15:
+					_strike(false)
+			Plan.SAW:
+				sawing = _do_saw(delta)
+			Plan.SCREW:
+				driving = _do_screw(delta)
+	working = sawing or driving
+	if not working:
+		accuracy = 0.0
+	sounds.saw_goal = 1.0 if sawing else 0.0
+	sounds.drive_goal = 1.0 if driving else 0.0
+	sounds.drive_pitch = 0.8 + gauge * 0.5
+	_dust[1].emitting = sawing
+	_carry(delta)
+	_move_tool(delta, sawing, driving)
+
+
+func _do_saw(delta: float) -> bool:
+	cut = views[target].cut_spot(player.cam.global_position)
+	_dot.visible = true
+	_dot.global_position = cut.pos + cut.normal * 0.012
+	if not held:
+		return false
+	if not site.supplied(player.pid, tool):
+		_complain()
+		held = false
+		return false
+	var to: Vector3 = cut.pos - player.cam.global_position
+	var off := (-player.cam.global_basis.z).angle_to(to)
+	var miss := off * to.length()
+	accuracy = lerpf(accuracy, clampf(1.0 - (miss - 0.05) / 0.16, 0.0, 1.0), 1.0 - exp(-delta * 12.0))
+	_report(delta, accuracy)
+	_stroke += delta * 9.5
+	_dust[1].global_transform = Transform3D(_up_basis(cut.normal), cut.pos)
+	return true
+
+
+func _do_screw(delta: float) -> bool:
+	gauge = site.screw_fraction(target)
+	if not held or _wait_release:
+		return false
+	if not site.supplied(player.pid, tool):
+		_complain()
+		held = false
+		return false
+	_report(delta, 0.0)
+	if target >= 0 and site.act(target) == tool:
+		gauge = site.screw_fraction(target)
+	_spin += delta * 13.0 * site.rate(player.pid, tool)
+	return true
+
+
+## Arbeit in Häppchen melden, damit später im Netz nicht jedes Bild ein Paket wird
+func _report(delta: float, quality: float) -> void:
+	_slack += delta
+	stats.work += delta
+	var slice := 1.0 / 30.0
+	if _slack >= slice:
+		site.work(player.pid, target, tool, _slack, quality)
+		_slack = 0.0
+
+
+func _carry(delta: float) -> void:
+	_fetch -= delta
+	if not use.has("supply") or not (take_held or back_held):
+		return
+	if _fetch > 0.0:
+		return
+	_fetch = 0.055
+	var m: int = use.supply
+	var n := site.take(player.pid, m) if take_held else site.put_back(player.pid, m)
+	if n > 0:
+		sounds.play("pick%d" % m, 0.9 + 0.3 * site.carried(player.pid) / site.capacity(player.pid))
+		fetched.emit(m)
+
+
+func use_pressed() -> void:
+	if use.has("bench"):
+		bench_used.emit()
+	elif use.has("supply") and site.carried(player.pid) >= site.capacity(player.pid):
+		sounds.play("deny")
+
+
+# --- Bewegung der Werkzeuge ---
+
+func _rest_pose() -> Transform3D:
+	var c := player.cam.global_transform
+	var drop := Vector3(0, -0.30 * _swap * _swap, 0)
+	var sway := Vector3(cos(player._bob) * 0.006, sin(player._bob * 2.0) * 0.006, 0)
+	match tool:
+		Plan.HAMMER:
+			return c * Transform3D(Basis(Vector3.RIGHT, -0.42) * Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, 0.62), Vector3(0.29, -0.13, -0.56) + drop + sway)
+		Plan.SAW:
+			return c * Transform3D(Basis(Vector3.UP, PI * 0.5 + 0.35) * Basis(Vector3.BACK, 0.35) * Basis(Vector3.RIGHT, 0.25), Vector3(0.17, -0.22, -0.52) + drop + sway)
+	return c * Transform3D(Basis(Vector3.UP, -0.3) * Basis(Vector3.RIGHT, -2.05) * Basis(Vector3.BACK, 0.25), Vector3(0.21, -0.13, -0.62) + drop + sway)
+
+
+## Die Werkzeuge arbeiten direkt an der Stelle, damit man auch in der Höhe sieht, was passiert.
+func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
+	var goal := _rest_pose()
+	var size := 1.0
+	var quick := 16.0
+	var eye := player.cam.global_position
+	if tool == Plan.HAMMER and target >= 0 and site.supplied(player.pid, tool) and (_swing < BEAT * 1.6 or held):
+		size = 1.5
+		quick = 40.0
+		var to_eye := (eye - _hit)
+		var down := (to_eye - _normal * to_eye.dot(_normal))
+		down = down.normalized() if down.length() > 0.05 else player.cam.global_basis.x
+		var b := Basis(_normal, -down, _normal.cross(-down))
+		var lift := 1.0 - exp(-maxf(_swing - 0.05, 0.0) * 9.0)       # nach dem Schlag ausholen
+		var fall := smoothstep(BEAT - 0.10, BEAT, _swing) * 0.25
+		lift = maxf(lift - fall, 0.0)
+		b = Basis(b.z.normalized(), -lift * 0.95) * b
+		goal = Transform3D(b, _hit + _normal * (ToolModels.FACE * size + lift * 0.20) + (-down) * lift * 0.10)
+	elif sawing:
+		size = 1.35
+		quick = 26.0
+		var n: Vector3 = cut.normal
+		var along: Vector3 = cut.along
+		if along.dot(eye - cut.pos) > 0.0:
+			along = -along
+		var b := Basis(along, n, along.cross(n))
+		goal = Transform3D(Basis(b.z, 0.22) * b, cut.pos - along * (0.17 + sin(_stroke) * 0.09) * size - n * 0.012)
+	elif driving:
+		size = 1.35
+		quick = 34.0
+		var s := views[target].screw_spot()
+		goal = Transform3D(s.basis * Basis(Vector3.UP, -_spin), s.origin + s.basis.y * 0.004)
+	if not _posed:
+		_pose = goal
+		_posed = true
+	var k := 1.0 - exp(-delta * quick)
+	if size == 1.0 and _pose.origin.distance_to(goal.origin) < 0.12:
+		k = 1.0 if delta > 0.0 else k      # in der Hand ohne Nachziehen
+	_pose.origin = _pose.origin.lerp(goal.origin, k)
+	if driving:
+		_pose.basis = goal.basis
+	else:
+		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.orthonormalized().get_rotation_quaternion(), k))
+	_models[tool].global_transform = Transform3D(_pose.basis.scaled(Vector3.ONE * lerpf(_models[tool].scale.x, size, k)), _pose.origin)

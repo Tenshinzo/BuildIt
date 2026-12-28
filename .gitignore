@@ -12,3 +12,7 @@ export_credentials.cfg
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Heruntergeladenes Godot und Testbilder
+/_godot/
+/shots/

@@ -1,0 +1,95 @@
+class_name Mats
+extends RefCounted
+## Alle Materialien, je einmal angelegt und von allen Teilen gemeinsam benutzt.
+
+const TONES: Array[Color] = [Color(0.16, 0.62, 1.0), Color(1.0, 0.50, 0.10), Color(0.74, 0.30, 1.0)]
+
+## Bauteil-Material -> [Textur, Einstellungen]
+const BUILD := {
+	&"stone": ["plain", {"scale": 0.8, "normal_strength": 1.5, "tint": Color(0.98, 0.95, 0.90), "age": 0.7, "vary": 0.16}],
+	&"plaster": ["plain", {"scale": 0.45, "tint": Color(1.18, 1.12, 1.02), "rough_mul": 1.1, "normal_strength": 1.3, "vary": 0.05, "age": 0.4}],
+	&"oak": ["oak", {"triplanar": false, "scale": 0.8, "tint": Color(1.12, 1.05, 0.98), "vary": 0.18}],
+	&"slate": ["slate", {"triplanar": false, "scale": 1.0, "tint": Color(1.7, 1.7, 1.75), "vary": 0.0}],
+	&"slate_plain": ["plain", {"scale": 1.0, "tint": Color(0.30, 0.33, 0.38), "normal_strength": 1.4}],
+}
+
+static var _cache := {}
+
+
+static func tex(name: String) -> Texture2D:
+	return load("res://textures/%s.webp" % name)
+
+
+static func pbr(name: String, opts := {}, reveal := false) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/%s.gdshader" % ("pbr_reveal" if reveal else "pbr"))
+	m.set_shader_parameter("tex_albedo", tex(name + "_a"))
+	m.set_shader_parameter("tex_normal", tex(name + "_n"))
+	m.set_shader_parameter("tex_orm", tex(name + "_o"))
+	if name == "iron":
+		m.set_shader_parameter("tex_metal", tex("iron_m"))
+	for k: String in opts:
+		m.set_shader_parameter(k, opts[k])
+	return m
+
+
+static func build(name: StringName, reveal := false, tone := 0) -> ShaderMaterial:
+	var key := "%s%s%d" % [name, reveal, tone if reveal else 0]
+	if not _cache.has(key):
+		var m := pbr(BUILD[name][0], BUILD[name][1], reveal)
+		if reveal:
+			m.set_shader_parameter("edge_color", TONES[tone])
+		_cache[key] = m
+	return _cache[key]
+
+
+static func holo() -> ShaderMaterial:
+	if not _cache.has("holo"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/holo.gdshader")
+		_cache["holo"] = m
+	return _cache["holo"]
+
+
+static func glass() -> ShaderMaterial:
+	if not _cache.has("glass"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/glass.gdshader")
+		_cache["glass"] = m
+	return _cache["glass"]
+
+
+static func metal(rough: float, color: Color) -> StandardMaterial3D:
+	var key := "metal%s%s" % [rough, color]
+	if not _cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.metallic = 0.85
+		m.roughness = rough
+		m.albedo_color = color
+		m.normal_enabled = true
+		m.normal_texture = tex("plain_n")
+		m.normal_scale = 0.25
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * 4.0
+		_cache[key] = m
+	return _cache[key]
+
+
+static func brass() -> StandardMaterial3D: return metal(0.26, Color(0.86, 0.60, 0.27))
+static func dark() -> StandardMaterial3D: return metal(0.36, Color(0.30, 0.31, 0.335))
+static func bright() -> StandardMaterial3D: return metal(0.20, Color(0.74, 0.75, 0.77))
+static func iron() -> StandardMaterial3D: return metal(0.48, Color(0.23, 0.22, 0.22))
+
+
+static func paint(c: Color, rough := 0.5) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	return m
+
+
+static func glowing(c: Color, energy := 3.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(c.r * energy, c.g * energy, c.b * energy)
+	return m
