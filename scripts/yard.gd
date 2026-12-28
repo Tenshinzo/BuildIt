@@ -6,6 +6,7 @@ const NAMES: Array[String] = ["Stone", "Wood", "Screws"]
 const USE_LAYER := 16
 
 var bench: StaticBody3D
+var glass := true               ## Gestell mit Scheiben, nur beim Haus
 var lantern: OmniLight3D
 var _scaffold: Node3D
 
@@ -16,6 +17,8 @@ func _ready() -> void:
 	_stones(Vector3(2.5, 0, -2.2))
 	_wood(Vector3(2.8, 0, 0.6))
 	_screw_crate(Vector3(2.6, 0, 3.0))
+	if glass:
+		_glass_rack(Vector3(-2.7, 0, 3.0))
 
 
 func _put(m: Mesh, mat: Material, at := Transform3D(), parent: Node3D = self) -> MeshInstance3D:
@@ -164,6 +167,22 @@ func _screw_crate(at: Vector3) -> void:
 	_put(fill.mesh(), Mats.dark())
 	_usable(Transform3D(Basis(), at + Vector3(0, 0.42, 0)), Vector3(0.9, 0.85, 0.7), "supply", 2)
 	_sign(at + Vector3(0.70, 0, 0.0), "Screws", Mats.TONES[2])
+
+
+## Gestell mit Glasscheiben, je Griff nimmt man eine
+func _glass_rack(at: Vector3) -> void:
+	var m := MeshKit.new()
+	for z: float in [-0.42, 0.42]:
+		m.box(at + Vector3(0, 0.06, z), Vector3(0.75, 0.10, 0.08))
+		m.box(at + Vector3(-0.28, 0.95, z), Vector3(0.07, 1.8, 0.07))
+	m.box(at + Vector3(-0.28, 1.80, 0), Vector3(0.07, 0.08, 0.92))
+	m.box(at + Vector3(-0.28, 0.90, 0), Vector3(0.05, 0.08, 0.92))
+	_put(m.mesh(), Mats.build(&"oak"))
+	for i in 4:
+		var x := Transform3D(Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, PI * 0.5), at + Vector3(-0.12 + i * 0.09, 0.12, 0))
+		_put(Panes.mesh(), Panes.material(), x).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_usable(Transform3D(Basis(), at + Vector3(0, 0.95, 0)), Vector3(0.75, 1.9, 0.95), "rack", 1)
+	_sign(at + Vector3(-0.2, 0, 0.95), "Glass", Mats.TONES[3], PI * 0.5)
 
 
 ## Zwei Gerüste mit Treppe an den Traufseiten, damit das Dach ohne Jetpack erreichbar ist

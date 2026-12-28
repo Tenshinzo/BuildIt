@@ -64,6 +64,7 @@ func strike_from(world: Vector3) -> void:
 func refresh() -> void:
 	var step := site.step(part.id)
 	var open := site.is_open(part.id)
+	visible = not part.late or part.stage <= site.stage
 	if step != _shown_step or open != _was_open:
 		_was_open = open
 		_shown_step = step
@@ -92,7 +93,7 @@ func _rebuild(step: int, open: bool) -> void:
 	_solid.material_overlay = null
 	var finished := step >= part.steps.size()
 	var act: int = -1 if finished else part.steps[step].act
-	_body.collision_layer = (1 if part.solid and part.shape != &"frame" and part.shape != &"glass" else 0) if finished else ((2 << act) if open else 0)
+	_body.collision_layer = (1 if part.solid and part.shape != &"frame" and part.shape != &"glass" else 0) if finished else ((2 << act) if open else 0)      # beim Einsetzen von Glas ist das Yard.USE_LAYER
 	_aim_box(act)
 	if part.shape == &"glass":
 		_solid.material_override = Mats.glass()

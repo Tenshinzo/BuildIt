@@ -10,6 +10,21 @@ func _ready() -> void:
 	Engine.max_physics_steps_per_frame = 32
 	var s: Site = game.site
 	var p: Player = game.player
+	await _put(Vector3(0.0, 0, 4.6))
+	await tap(KEY_2)
+	await _wait(2.0)
+	await aim(Vector3(0, 0.15, 2.975))
+	await _wait(0.3)
+	check(game.worker.tool == Plan.SAW, "Ohne Upgrade bleibt die Säge in der Hand")
+	s.players[1].up["ta"] = true
+	await _wait(0.3)
+	check(game.worker.tool == Plan.HAMMER and game.worker.target >= 0, "Auto grip nimmt den Hammer")
+	await tap(KEY_3)
+	await _wait(0.3)
+	check(game.worker.tool == Plan.SCREW, "Selbst gewähltes Werkzeug bleibt kurz")
+	await _put(Vector3(0.0, 0, 7.0))
+	await aim(Vector3(0, 0.15, 2.975))
+	check(game.worker.target < 0 and game.worker.other < 0, "Aus 4 m ist nichts anzuvisieren")
 	for q in s.plan.parts:
 		if q.stage == 0 or q.label == "Foundation stone":
 			_finish(q.id)
@@ -54,7 +69,8 @@ func _ready() -> void:
 	var hurt := [0.0]
 	p.crashed.connect(func(h: float) -> void: hurt[0] = h)
 	await walk(Vector3(0.5, 0, 6.0), 0.5, 5.0)
-	check(p.global_position.y < 0.4 and hurt[0] > 2.1, "Vom Dach gefallen, %.1f m, das tut weh" % hurt[0])
+	await _wait(1.5)
+	check(p.global_position.y < 0.4 and hurt[0] > 2.1, "Vom Dach gefallen, %.1f m, das tut weh: %s" % [hurt[0], p.global_position])
 	print("OK" if fails == 0 else "FEHLER: %d" % fails)
 	get_tree().quit(int(fails > 0))
 

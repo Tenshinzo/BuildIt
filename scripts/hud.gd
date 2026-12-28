@@ -221,7 +221,7 @@ func _process(delta: float) -> void:
 		_stage.text = "%d/%d  %s" % [site.stage + 1, site.plan.stages.size(), site.plan.stages[site.stage]]
 		_bar.max_value = n.y
 		_bar.value = n.x
-		_count.text = "%d of %d parts" % [n.x, n.y]
+		_count.text = "%d of %d parts" % [n.x, n.y] if n.y - n.x > 4 else _missing()
 	var pid := player.pid
 	for i in 3:
 		var on := i == worker.tool
@@ -260,9 +260,20 @@ func _voices() -> void:
 
 
 func tool_name(i: int) -> String:
-	if site.has(player.pid, Site.TOOL_UPGRADE[i]):
-		return Upgrades.find(Site.TOOL_UPGRADE[i]).name
-	return ACTION[i]
+	if i == Plan.PLACE:
+		return "glass pane"
+	var t := site.tier(player.pid, i)
+	return Upgrades.find(Site.TOOL_UPGRADE[i][t - 1]).name if t > 0 else ACTION[i]
+
+
+## Die letzten Teile eines Abschnitts beim Namen nennen, damit niemand lange sucht
+func _missing() -> String:
+	var lines := PackedStringArray()
+	for p in site.plan.parts:
+		if p.stage == site.stage and not site.is_done(p.id):
+			var a := site.act(p.id)
+			lines.append("%s: %s" % [p.label, tool_name(a).to_lower() if site.is_open(p.id) else "waits for the others"])
+	return "Still missing\n" + "\n".join(lines)
 
 
 func _measure(delta: float) -> void:
@@ -285,6 +296,16 @@ func _hint() -> String:
 		return ""
 	if player.stun > 0.0:
 		return "Ouch! That was a long way down"
+	if site.carrying(player.pid) >= 0:
+		if worker.use.has("slot"):
+			return "[E]  Fit the pane"
+		return "[E]  Put it back" if worker.use.has("rack") else "[E]  Set the pane down"
+	if worker.use.has("rack"):
+		return "[E]  Take a glass pane" if site.panes.size() < Site.MAX_PANES else "%d loose panes are enough. Use those first" % Site.MAX_PANES
+	if worker.use.has("pane"):
+		return "[E]  Pick up the pane"
+	if worker.use.has("slot"):
+		return "%s     needs a pane from the glass rack" % site.plan.parts[worker.use.slot].label
 	if worker.use.has("bench"):
 		return "[E]  Open workbench"
 	if worker.use.has("supply"):
@@ -304,6 +325,10 @@ func _hint() -> String:
 	if worker.target >= 0:
 		if not site.supplied(player.pid, worker.tool):
 			return "Out of %s. Get more at the supply yard" % Yard.NAMES[worker.tool].to_lower()
+		if worker.too_far:
+			return "Step closer"
+		if worker.held and not worker.engaged():
+			return "Let go and press again"
 		if worker.working or worker.beat < 1.2:
 			return ""
 		return site.plan.parts[worker.target].label
@@ -355,9 +380,9 @@ func _draw() -> void:
 			var r := 26.0
 			var from := -PI * 0.5
 			draw_arc(c, r, 0, TAU, 56, Color(0, 0, 0, 0.35), 7.0, true)
-			draw_arc(c, r, from + TAU * Worker.SCREW_WINDOW.x, from + TAU * Worker.SCREW_WINDOW.y, 16, Color(UiKit.BRASS, 0.9), 7.0, true)
+			draw_arc(c, r, from + TAU * worker.zone.x, from + TAU * worker.zone.y, 16, Color(UiKit.BRASS, 0.9), 7.0, true)
 			if worker.gauge > 0.01:
-				var hot := worker.gauge >= Worker.SCREW_WINDOW.x and worker.gauge <= Worker.SCREW_WINDOW.y
+				var hot := worker.gauge >= worker.zone.x and worker.gauge <= worker.zone.y
 				draw_arc(c, r, from, from + TAU * worker.gauge, 48, Color(1, 1, 1) if hot else tone, 4.0, true)
 		Plan.SAW:
 			draw_arc(c, 16.0, 0, TAU, 40, Color(tone.lerp(UiKit.BRASS, worker.accuracy), 0.45 + 0.5 * worker.accuracy), 2.0 + 2.0 * worker.accuracy, true)

@@ -86,12 +86,11 @@ func finish(stage: int) -> void:
 		for p in s.plan.parts:
 			if s.stage < stage and s.is_open(p.id):
 				while not s.is_done(p.id):
-					s.players[game.player.pid].bag[s.act(p.id)] = 5
-					s.work(game.player.pid, p.id, s.act(p.id), 2.0)
+					s.push(game.player.pid, p.id)
 
 
 func _host() -> void:
-	for f in ["open", "tom_in", "gave", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
+	for f in ["open", "tom_in", "gave", "arm", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
 		DirAccess.remove_absolute("user://flag_" + f)
 	for d in ["host", "mia", "tom"]:
 		if DirAccess.dir_exists_absolute("user://test_worlds_" + d):
@@ -115,10 +114,17 @@ func _host() -> void:
 	check(colors[0] != colors[1] and colors[1] != colors[2] and colors[0] != colors[2], "drei verschiedene Helmfarben %s" % [colors])
 	game.player.global_position = Vector3(0, 0, 26)
 	await until(func() -> bool: return s.is_done(0), "Stein von Mia ist auch hier fertig")
-	await until(func() -> bool: return s.money > 379.0 and s.money < 387.0, "gemeinsame Kasse nach Mias Kauf")
+	await until(func() -> bool: return s.money > 440.0 and s.money < 448.0, "gemeinsame Kasse nach Mias Kauf")
 	check(not s.has(pid, "h2"), "Mias Hammer gehört nur Mia")
+	check(s.panes.size() == 1 and s.panes.values()[0].at.origin.distance_to(Vector3(4, 0, 26)) < 0.01, "Mias Scheibe steht auch hier")
 	await until(func() -> bool: return s.players[pid].bag[0] == 3, "drei Steine von Mia bekommen")
+	await until(func() -> bool: return game.flow._made > 0, "Material fliegt sichtbar", 2.0)
 	flag("gave")
+	await until(func() -> bool: return mate("Mia").robot.spot.size() == 3 and mate("Mia").robot.action == Plan.HAMMER, "Mias Hammer liegt an der Arbeitsstelle")
+	var m := mate("Mia")
+	check(m.robot.spot[0].distance_to(m.global_position + Vector3(0, 1.5, 0)) < Worker.REACH + 0.5, "in Reichweite: %.2f m" % m.robot.spot[0].distance_to(m.global_position))
+	check(m.robot.tier == 1 and m.robot._gear_key.begins_with("[1, 0, 0]"), "Mia trägt den gekauften Hammer")
+	flag("arm")
 	await until(func() -> bool: return seen("mia_far"), "Mia ist weit weg")
 	await wait(1.0)
 	check(s.players[pid].bag[0] == 3, "Weitergeben geht nur aus der Nähe")
@@ -177,12 +183,27 @@ func _mia() -> void:
 		s.work(pid, 0, Plan.HAMMER, 0.5, 1.0)
 		await wait(0.08)
 	check(true, "Stein ist fertig")
+	s.pane_take(pid)
+	await until(func() -> bool: return s.carrying(pid) >= 0, "Glas in Mias Händen")
+	s.pane_drop(pid, Transform3D(Basis(), Vector3(4, 0, 26)))
+	await until(func() -> bool: return s.carrying(pid) < 0 and s.panes.size() == 1, "Glas abgestellt")
 	s.buy(pid, "h2")
 	await until(func() -> bool: return s.has(pid, "h2"), "Hammer gekauft")
 	var tris := mate("Tristan")
 	await until(func() -> bool: return tris.visible and tris.global_position.distance_to(Vector3(0, 0, 26)) < 0.3, "Tristan steht am Lager")
 	s.give(pid, tris.pid, 0, 3)
 	await until(func() -> bool: return seen("gave"), "Übergabe hat geklappt")
+	await until(func() -> bool: return game.flow._made > 0, "Material fliegt sichtbar", 2.0)
+	for p in s.plan.parts:           # wirklich hinstellen und hämmern, die anderen sehen Arm und Stelle
+		if s.is_open(p.id) and s.act(p.id) == Plan.HAMMER:
+			game.player.global_position = p.xform.origin * Vector3(1, 0, 1) + Vector3(signf(p.xform.origin.x) * 1.3, 0, 0)
+			game.player.face(p.xform.origin)
+			break
+	game.worker.select(Plan.HAMMER)
+	await wait(0.3)
+	game.worker.press()
+	await until(func() -> bool: return seen("arm"), "Tristan sieht Mia hämmern")
+	game.worker.release()
 	game.player.global_position = Vector3(20, 0, 26)
 	await wait(0.7)
 	s.give(pid, tris.pid, 0, 2)
@@ -195,7 +216,7 @@ func _mia() -> void:
 	check(db < -6.0 and db > -14.0, "leiser als daneben: %.1f dB" % db)
 	game.net.ended.connect(func(why: String) -> void:
 		var w := Saves.read(id)
-		check(not w.is_empty() and w.name == "Testhaus" and w.people.size() == 3, "Baustelle bleibt auch bei Mia gespeichert: %s" % why)
+		check(not w.is_empty() and w.name == "Testhaus" and w.people.size() == 3, "Baustelle bleibt auch bei Mia gespeichert: %s, %s" % [why, w.get("people", {}).size()])
 		var copy := Site.new(s.plan)
 		check(copy.from_dict(w.site) and copy.stage == 2 and copy.has(pid, "h2"), "Spielstand ist vollständig")
 		print("mia: %s" % ("OK" if fails == 0 else "FEHLER"))

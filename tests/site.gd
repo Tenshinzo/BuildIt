@@ -15,7 +15,7 @@ func _init() -> void:
 	var plan := Plan.new()
 	var site := Site.new(plan)
 	site.join(1)
-	var by := [0.0, 0.0, 0.0]
+	var by := [0.0, 0.0, 0.0, 0.0]
 	for p in plan.parts:
 		for s in p.steps:
 			by[s.act] += s.pts
@@ -33,7 +33,7 @@ func _init() -> void:
 	check(site.work(1, 0, Plan.SAW, 1.0) == 0.0, "falsches Werkzeug")
 	check(is_equal_approx(site.work(1, 0, Plan.HAMMER, 1.0), 1.0), "1 Punkt pro Sekunde")
 	check(site.players[1].bag[0] == 29, "ein Stück verbraucht")
-	check(is_equal_approx(site.money, 1.0), "1 Euro pro Punkt")
+	check(is_equal_approx(site.money, Site.PAY[0]), "Lohn im ersten Abschnitt")
 	check(not site.buy(1, "h2"), "ohne Geld kein Kauf")
 	var wall := -1
 	for p in plan.parts:
@@ -47,6 +47,7 @@ func _init() -> void:
 	check(copy.from_dict(JSON.parse_string(JSON.stringify(site.to_dict()))), "Spielstand lädt")
 	check(JSON.stringify(copy.to_dict()) == JSON.stringify(site.to_dict()), "Spielstand bleibt gleich")
 
+	_glass(plan)
 	# Ein grober Durchlauf: schätzt die Spielzeit und beweist, dass das Haus fertig wird
 	for perfect: float in [0.0, 0.6]:
 		_playthrough(plan, perfect)
@@ -54,16 +55,62 @@ func _init() -> void:
 	quit(1 if failed else 0)
 
 
+func _glass(plan: Plan) -> void:
+	var s := Site.new(plan)
+	s.join(1)
+	s.join(2)
+	var broken := []
+	s.pane_broken.connect(func(id: int, _at: Transform3D) -> void: broken.append(id))
+	check(s.pane_take(1) and not s.pane_take(1), "nur eine Scheibe auf einmal")
+	check(s.take(1, 0) == 0, "mit Glas in den Händen kein Material")
+	check(s.pane_drop(1, Transform3D(Basis(), Vector3(1, 0, 2))) and s.carrying(1) < 0, "abstellen")
+	check(s.pane_lift(2, 1) and not s.pane_lift(1, 1), "ein anderer hebt sie auf")
+	check(s.pane_break(2, Transform3D()) and broken == [1] and s.panes.is_empty(), "zerbrechen")
+	for i in 25:
+		s.pane_take(1)
+		s.pane_drop(1, Transform3D(Basis(Vector3.UP, 0.5), Vector3(i, 0, 0)))
+	check(s.panes.size() == Site.MAX_PANES and s.carrying(1) < 0, "höchstens 20 Scheiben")
+	s.pane_lift(2, 5)
+	var copy := Site.new(plan)
+	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.panes.size() == 20 and copy.carrying(2) == 5, "Scheiben im Spielstand")
+	copy.forget_carried()
+	check(copy.panes.size() == 19, "getragene Scheibe wird beim Laden neu geholt")
+	var glass := plan.parts.filter(func(p: Plan.Part) -> bool: return p.shape == &"glass")[0] as Plan.Part
+	check(not s.pane_set(2, glass.id), "ohne Rahmen kein Einsetzen")
+	while not s.is_open(glass.id):
+		for p in plan.parts:
+			if s.is_open(p.id) and p.shape != &"glass":
+				s.push(1, p.id)
+	check(s.pane_set(2, glass.id) and s.act(glass.id) == Plan.SCREW, "eingesetzt, jetzt schrauben")
+	# Spielstand aus der ersten Fassung: fertiges Glas bleibt fertig
+	var old: Dictionary = s.to_dict()
+	old.plan = 1
+	old.erase("panes")
+	old.done[glass.id] = 8.0
+	check(copy.from_dict(old) and copy.is_done(glass.id), "alter Spielstand lädt, Glas bleibt fertig")
+
+
+## Kauft wie ein vernünftiger Spieler der Reihe nach. So sieht man, ob das Geld zu knapp oder zu reichlich ist.
 func _playthrough(plan: Plan, quality: float) -> void:
 	var s := Site.new(plan)
 	s.join(1)
 	var t := 0.0
 	var working := 0.0
 	var trips := 0
-	var wish := ["m0", "h2", "s2", "d2", "v0", "t0", "e1", "m1"]
+	var wish := ["m0", "h2", "t0", "s2", "d2", "e1", "v0", "h3", "e2", "t1", "s3", "d3", "ta", "m1", "v1", "h4", "e3", "t2", "s4", "d4", "v2", "dg", "sl", "vz", "is", "il"]
+	var shopped := PackedStringArray()
+	var earned := 0.0
+	var ends := PackedStringArray()
+	var stage := 0
 	while not s.finished() and t < 20000.0:
+		if s.stage != stage:
+			stage = s.stage
+			ends.append("%.0f min mit %d Käufen" % [t / 60.0, shopped.size()])
 		var target := -1
 		for p in plan.parts:
+			if s.is_open(p.id) and s.act(p.id) == Plan.PLACE:
+				t += 25.0        # Scheibe holen und einsetzen
+				s.push(1, p.id)
 			if s.is_open(p.id) and s.supplied(1, s.act(p.id)):
 				target = p.id
 				break
@@ -75,14 +122,17 @@ func _playthrough(plan: Plan, quality: float) -> void:
 			for i in s.capacity(1):
 				s.take(1, i % 3)
 			while not wish.is_empty() and s.buy(1, wish[0]):
-				wish.pop_front()
+				shopped.append("%s %.0f" % [wish.pop_front(), t / 60.0])
 				t += 2.0
 			continue
 		t += 1.2       # zum nächsten Teil gehen und zielen
 		while s.is_open(target) and s.supplied(1, s.act(target)):
-			if s.work(1, target, s.act(target), 0.25, quality) <= 0.0:
+			if s.work(1, target, s.act(target), 0.1, quality) <= 0.0:
 				break
-			t += 0.25
-			working += 0.25
+			t += 0.1
+			working += 0.1
 	check(s.finished(), "Haus wird fertig")
+	check(shopped.size() >= 14 and shopped.size() < Upgrades.LIST.size(), "Geld reicht für vieles, aber nicht für alles: %d Käufe" % shopped.size())
 	print("Timing %.0f %%: %.1f min gesamt, %.1f min Arbeit, %d Wege zum Lager, %.0f Euro übrig" % [quality * 100, t / 60, working / 60, trips, s.money])
+	print("   Abschnitte: ", ", ".join(ends))
+	print("   Käufe mit Minute: ", ", ".join(shopped))

@@ -14,15 +14,18 @@ var site: Site
 var pid := 1
 var cam := Camera3D.new()
 var lamp := SpotLight3D.new()
+var shade := BodyShadow.new()
 var active := true            ## false, solange ein Fenster offen ist
 var sensitivity := 1.0
 var yaw := 0.0
 var pitch := 0.0
 var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
+var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
 var hand := Vector3.INF        ## wo die rechte Hand das Werkzeug hält, für den Schatten
 signal stepped
 signal landed
+signal dropped(height: float)  ## jede Landung aus einer Höhe
 signal crashed(height: float)
 
 var stun := 0.0                ## Sekunden, die man noch benommen am Boden sitzt
@@ -67,7 +70,6 @@ func _ready() -> void:
 	lamp.visible = false
 	lamp.shadow_caster_mask &= ~BodyShadow.LAYER
 	cam.add_child(lamp)
-	var shade := BodyShadow.new()
 	shade.player = self
 	add_child(shade)
 
@@ -124,6 +126,8 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if air and is_on_floor() and fall > 2.5:
 		landed.emit()
+	if air and is_on_floor() and _top > global_position.y + 0.1:
+		dropped.emit(_top - global_position.y)
 	if air and is_on_floor() and _top - global_position.y > FALL:
 		stun = clampf(1.6 + (_top - global_position.y) * 0.35, 2.4, 4.0)
 		crashed.emit(_top - global_position.y)
@@ -146,6 +150,8 @@ func _physics_process(delta: float) -> void:
 
 ## Im Sprung nach einer Kante greifen: Mauer, Balken, Dach oder Geländer
 func _grab(dir: Vector3) -> bool:
+	if site.carrying(pid) >= 0:      # mit Glas in den Händen klettert niemand
+		return false
 	var space := get_world_3d().direct_space_state
 	for i in 13:
 		var over := global_position + dir * (0.25 + i * 0.05)
@@ -219,6 +225,7 @@ func _process(delta: float) -> void:
 	var body := get_global_transform_interpolated().origin
 	cam.global_position = body + Vector3(0, EYE - 0.98 * lying - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)
 	cam.rotation = Vector3(pitch + sin(daze) * 0.06 * lying + randf_range(-1, 1) * _shake * 0.4, yaw + randf_range(-1, 1) * _shake * 0.4, cos(_bob) * 0.0016 * amp + cos(daze) * 0.11 * lying)
+	cam.global_position -= cam.global_basis.z * lean
 
 
 ## Für Aufnahmen und Testläufe: direkt hinschauen
