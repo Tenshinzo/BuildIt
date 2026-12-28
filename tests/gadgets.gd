@@ -73,7 +73,7 @@ func _ready() -> void:
 	get_tree().quit(int(fails > 0))
 
 
-const LIST := ["kiste", "karre", "lampen", "jetpack", "haken", "aufzug", "seil", "rueckruf", "kaffee", "drohne", "robos", "einsicht", "karte"]
+const LIST := ["kiste", "karre", "lampen", "jetpack", "haken", "aufzug", "seil", "rueckruf", "kaffee", "rad", "drohne", "robos", "einsicht", "karte"]
 const HIGH := 6.0
 
 var _top := Vector3.INF
@@ -135,6 +135,27 @@ func _kiste() -> void:
 	await _wait(0.4)
 	key(KEY_E, false)
 	check(s.players[1].bag[0] > 2, "E nimmt Steine heraus: %s" % [s.players[1].bag])
+
+
+	# Mit Inhalt tragen und woanders abstellen
+	var inside := f.load_of(crate)
+	key(KEY_G, true)
+	key(KEY_G, false)
+	await _wait(0.5)
+	check(p.hauling and f.load_of(crate) == inside, "G hebt die volle Kiste auf")
+	await look("kiste_tragen", p.global_position + Vector3(1.9, 1.5, -1.6), p.global_position + Vector3(0, 0.9, -0.2))
+	p.pitch = -0.5
+	await shot("kiste_tragen_selbst")
+	await _put(Vector3(6.0, 0, 9.0))
+	await aim(Vector3(6.0, 0.0, 7.0))
+	await tap(KEY_G)
+	check(not p.hauling and f.things[crate].at.origin.distance_to(Vector3(6.0, 0, 7.0)) < 0.5, "Und stellt sie wieder ab: %s" % f.things[crate].at.origin)
+	await own("vx")
+	await aim(f.things[crate].at.origin + Vector3(0, 0.3, 0))
+	await _wait(0.3)
+	await shot("kiste_drohne")
+	await tap(KEY_R)
+	check(not f.things[crate].auto, "R bestellt die Drohnen ab")
 
 
 func _karre() -> void:
@@ -324,11 +345,49 @@ func _kaffee() -> void:
 	var p: Player = game.player
 	var f := s.field
 	await own("tk")
-	game.shop.coffee.emit()
+	var table: Vector3 = game.yard.station.global_transform * Vector3(1.65, 0.85, 0.05)
+	await _put(game.yard.station.global_transform * Vector3(1.5, 0, -1.3))
+	await aim(table)
+	check(game.worker.use.has("coffee"), "Kaffeetisch ist anvisiert: %s" % game.worker.use)
+	await look("kaffeetisch", game.yard.station.global_transform * Vector3(1.4, 1.7, -3.4), game.yard.station.global_transform * Vector3(0.7, 0.8, 0))
+	await tap(KEY_E)
 	check(s.players[1].coffee > 0.0 and p.sip > 0.0, "Kaffee wirkt")
 	await _wait(0.8)
 	await shot("kaffee")
 	await _wait(1.0)
+
+
+## Auswahlrad: Mausradtaste halten, ziehen, loslassen
+func _rad() -> void:
+	var g: Gadgets = game.gadgets
+	await own("vk vs vd ms mz mr ro ia im iv if")
+	await _put(Vector3(0.5, 0, 12.0))
+	await aim(Vector3(0, 1.5, 3.0))
+	var yaw: float = game.player.yaw
+	_middle(true)
+	await _wait(0.3)
+	check(game.wheel.open, "Mausradtaste öffnet das Rad")
+	var all := g.owned()
+	var want := all.size() / 3
+	var pull := InputEventMouseMotion.new()
+	pull.relative = Vector2.from_angle(TAU * want / all.size() - PI * 0.5) * 80.0
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.parse_input_event(pull)
+	else:                        # ohne Fenster gibt es keine gefangene Maus
+		game.wheel.move(pull.relative)
+	await _wait(0.3)
+	await shot("rad")
+	check(game.player.yaw == yaw, "Der Blick bleibt dabei stehen")
+	_middle(false)
+	await _wait(0.1)
+	check(not game.wheel.open and g.current == all[want], "Loslassen wählt %s: %s" % [all[want], g.current])
+
+
+func _middle(down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_MIDDLE
+	e.pressed = down
+	Input.parse_input_event(e)
 
 
 func _drohne() -> void:
@@ -358,7 +417,7 @@ func _robos() -> void:
 	var done := [0]
 	s.part_done.connect(func(_id: int) -> void: done[0] += 1)
 	var shown := false
-	for i in 60:
+	for i in 180:                    # schwere Balken dauern auch bei Robos länger
 		await _wait(2.0)
 		var busy: Array = f.bots.values().filter(func(b: Dictionary) -> bool: return b.state == Field.WORK)
 		if busy.size() and not shown:

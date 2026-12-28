@@ -49,11 +49,112 @@ func _init() -> void:
 
 	_glass(plan)
 	_later(plan)
+	_heavy(plan)
+	_crates(plan)
+	_day()
 	# Ein grober Durchlauf: schätzt die Spielzeit und beweist, dass das Haus fertig wird
 	for perfect: float in [0.0, 0.6]:
 		_playthrough(plan, perfect)
 	print("OK" if failed == 0 else "%d Fehler" % failed)
 	quit(1 if failed else 0)
+
+
+## Schwere Teile in zwei Gängen, alte Spielstände und die Stufen der Werkbank
+func _heavy(plan: Plan) -> void:
+	var stone := -1
+	var beam := -1
+	for p in plan.parts:
+		if stone < 0 and p.material == &"stone" and p.cuts.size() == 1:
+			stone = p.id
+		if beam < 0 and p.cuts.size() == 2:
+			beam = p.id
+	check(plan.parts[stone].steps[0].act == Plan.HAMMER and plan.parts[stone].steps[1].act == Plan.SAW, "Eckstein: erst hämmern, dann sägen")
+	var q := plan.parts[beam]
+	check(q.cut_of(0).dir == -q.cut_of(1).dir and q.cut_of(2).is_empty(), "Balken: ein Schnitt an jedem Ende")
+	var s := Site.new(plan)
+	s.join(1)
+	var d := s.to_dict()
+	d.plan = 2
+	d.done[stone] = plan.parts[stone].was
+	d.done[beam] = q.was * 0.5
+	check(s.from_dict(JSON.parse_string(JSON.stringify(d))), "Spielstand mit altem Bauplan lädt")
+	check(s.is_done(stone) and is_equal_approx(s.done[beam], q.total() * 0.5), "Fertiges bleibt fertig, Angefangenes behält seinen Anteil")
+	s.join(2)
+	for id: String in ["h2", "h3", "s2", "s3", "d2", "d3", "t0"]:
+		s._own(1, id)
+	check(Bench.level_for(s, [1]) == 0, "Mit 7 Upgrades noch die erste Werkbank")
+	s._own(1, "tk")
+	check(Bench.level_for(s, [1]) == 1 and Bench.level_for(s, [1, 2]) == 0, "Eine Stufe je 8 Upgrades im Schnitt")
+	check(s.coffee(2), "Kaffee gehört allen")
+
+
+## Kisten tragen, Drohnen abbestellen, Robos holen aus der näheren Kiste und springen höchstens einmal je Höhenwechsel
+func _crates(plan: Plan) -> void:
+	var s := Site.new(plan)
+	s.join(1)
+	s.crew = [1]
+	for id: String in ["vk", "vx", "vb", "r1", "rk", "rh"]:
+		s._own(1, id)
+	var f := s.field
+	f.place(1, Field.CRATE, Transform3D(Basis(), Vector3(5.5, 0, 0)))
+	var id: int = f.things.keys()[0]
+	f.things[id].bag = [40, 0, 0]
+	f.set_auto(1, id, false)
+	f._refill = 0.0
+	f.tick(0.1)
+	check(f.drones.is_empty(), "Drohnen lassen die abbestellte Kiste aus")
+	f.set_auto(1, id, true)
+	f._refill = 0.0
+	f.tick(0.1)
+	check(f.drones.size() == 1, "Und füllen sie sonst nach")
+	check(f.grab(1, id) and f.hauling(1) == id and s.busy(1), "Volle Kiste lässt sich tragen")
+	for i in 60:
+		f.tick(0.1)
+	check(f.load_of(id) == 50, "Die Drohne liefert auch in die getragene Kiste: %d" % f.load_of(id))
+	check(f.let_go(1, Transform3D(Basis(), Vector3(5.5, 0, 1.0))) and f.load_of(id) == 50, "Abgestellt mit Inhalt")
+	var again := Site.new(plan)
+	f.set_auto(1, id, false)
+	check(again.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and not again.field.things[id].auto, "Einstellung wird gespeichert")
+	var part := -1
+	for p in plan.parts:
+		if p.label == "Foundation stone" and p.xform.origin.x > 2.0:
+			part = p.id
+	var b: Dictionary = f.bots.values()[0]
+	b.state = Field.WORK
+	b.path = PackedVector3Array([f.spot(plan.parts[part])])
+	f._fetch(b, plan.parts[part])
+	check(b.from == id, "Robo geht zur näheren Kiste")
+	var had: int = f.things[id].bag[0]
+	check(f._collect(b) == Field.BOT_LOAD and f.things[id].bag[0] == had - Field.BOT_LOAD, "Und nimmt dort Material heraus")
+	f.things[id].bag[0] = 0
+	f._fetch(b, plan.parts[part])
+	check(b.from == -1, "Leere Kisten lässt er aus")
+	for p in plan.parts:
+		var path := f.route(World.DEPOT, f.spot(p))
+		var air := 0
+		for i in range(1, path.size()):
+			air += int(Field.leaps(path[i - 1], path[i]))
+			var mid := Field.along(PackedVector3Array([path[i - 1], path[i]]), 0.001)[0]
+			check(mid.distance_to(path[i - 1]) < 0.1, "Weg ohne Sprungstelle")
+		check(air <= (2 if f._inside(p) or p.stage >= 3 else 1), "%s: %d Sprünge auf dem Weg vom Lager" % [p.label, air])
+
+
+## Licht und Uhr laufen ohne Sprung
+func _day() -> void:
+	var worst := 0.0
+	for i in 2000:
+		worst = maxf(worst, absf(World.daylight(i / 2000.0) - World.daylight((i + 1) / 2000.0)))
+	check(worst < 0.03 and World.daylight(0.5) == 1.0 and World.daylight(0.0) == 0.0, "Tageslicht ändert sich fließend: %.3f" % worst)
+	var s := Site.new(Plan.new())
+	s.clock = 0.70
+	s.skip = Site.SKIP
+	for i in 60:
+		var was := s.clock
+		s.pass_time(0.1)
+		check(s.clock - was < 0.003, "Vorspulen läuft als Zeitraffer")
+	check(absf(s.clock - 0.70 - Site.SKIP) < 0.02, "Zwei Stunden später: %.3f" % s.clock)
+	s.set_time(s.clock + 0.004, 0.0)
+	check(absf(s.skip - 0.004) < 0.0001, "Uhr des Hosts wird sanft übernommen")
 
 
 ## Die späteren Upgrades

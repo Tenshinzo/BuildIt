@@ -219,7 +219,7 @@ func apply_time(clock: float, all := true) -> void:
 	var warm := 1.0 - smoothstep(0.10, 0.75, high)
 	var light := daylight(clock)
 	if night:
-		var deep := smoothstep(0.0, 0.05, minf(absf(clock - RISE), absf(clock - SET)))
+		var deep := smoothstep(0.0, 0.03, minf(absf(clock - RISE), absf(clock - SET)))
 		sun.light_color = Color(0.55, 0.68, 1.0)
 		sun.light_energy = 0.75 * deep
 		sun.light_volumetric_fog_energy = 2.0
@@ -229,13 +229,15 @@ func apply_time(clock: float, all := true) -> void:
 		sun.light_volumetric_fog_energy = 1.3
 	if not all:
 		return
-	_sky.sky_top_color = Color(0.030, 0.050, 0.115).lerp(Color(0.20, 0.38, 0.66).lerp(Color(0.16, 0.24, 0.50), warm), light)
-	_sky.sky_horizon_color = Color(0.085, 0.120, 0.215).lerp(Color(0.74, 0.82, 0.90).lerp(Color(1.0, 0.62, 0.42), warm), light)
+	# Dämmerung: Wenn die Sonne weg und der Mond noch nicht da ist, leuchtet der Himmel nach.
+	var dusk := 1.0 - smoothstep(0.0, 0.03, minf(absf(clock - RISE), absf(clock - SET)))
+	_sky.sky_top_color = Color(0.030, 0.050, 0.115).lerp(Color(0.10, 0.13, 0.30), dusk).lerp(Color(0.20, 0.38, 0.66).lerp(Color(0.16, 0.24, 0.50), warm), light)
+	_sky.sky_horizon_color = Color(0.085, 0.120, 0.215).lerp(Color(0.42, 0.33, 0.42), dusk).lerp(Color(0.74, 0.82, 0.90).lerp(Color(1.0, 0.62, 0.42), warm), light)
 	_sky.ground_horizon_color = _sky.sky_horizon_color
 	_sky.ground_bottom_color = Color(0.05, 0.06, 0.08).lerp(Color(0.16, 0.15, 0.11), light)
 	_sky.sky_curve = 0.22
 	_sky.sun_angle_max = 9.0
-	env.ambient_light_energy = 1.0
+	env.ambient_light_energy = 1.0 + 0.8 * dusk * (1.0 - light)
 	_bounce.light_energy = 0.65 * light
 	_bounce.visible = quality == 2 and _dust.visible and light > 0.01
 	env.fog_light_color = _sky.sky_horizon_color

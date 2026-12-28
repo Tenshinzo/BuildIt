@@ -115,7 +115,7 @@ func _host() -> void:
 	var colors := game.net.people.values().map(func(p: Dictionary) -> int: return p.color) as Array
 	check(colors[0] != colors[1] and colors[1] != colors[2] and colors[0] != colors[2], "drei verschiedene Helmfarben %s" % [colors])
 	game.player.global_position = Vector3(0, 0, 26)
-	await until(func() -> bool: return s.is_done(0), "Stein von Mia ist auch hier fertig")
+	await until(func() -> bool: return s.is_done(1), "Stein von Mia ist auch hier fertig")
 	await until(func() -> bool: return s.money > 440.0 and s.money < 448.0, "gemeinsame Kasse nach Mias Kauf")
 	check(not s.has(pid, "h2"), "Mias Hammer gehört nur Mia")
 	check(s.panes.size() == 1 and s.panes.values()[0].at.origin.distance_to(Vector3(4, 0, 26)) < 0.01, "Mias Scheibe steht auch hier")
@@ -193,8 +193,8 @@ func _mia() -> void:
 	game.player.global_position = Vector3(1.5, 0, 26)
 	check(s.take(pid, 0, 10) == 10, "Steine erbeten")
 	await until(func() -> bool: return s.players[pid].bag[0] == 10, "Steine sind da")
-	while not s.is_done(0):
-		s.work(pid, 0, Plan.HAMMER, 0.5, 1.0)
+	while not s.is_done(1):
+		s.work(pid, 1, Plan.HAMMER, 0.5, 1.0)
 		await wait(0.08)
 	check(true, "Stein ist fertig")
 	s.pane_take(pid)
@@ -278,7 +278,7 @@ func _tom() -> void:
 		await until(func() -> bool: return mate("Tristan").voice.received > 10, "Tom hört den Host")
 		return
 	check(game.player.pid != Net.pid_of(game.start.key), "zweites Fenster bekommt eine eigene Nummer")
-	await until(func() -> bool: return game.site.is_done(0), "sieht Mias fertigen Stein", 30.0)
+	await until(func() -> bool: return game.site.is_done(1), "sieht Mias fertigen Stein", 30.0)
 	await until(func() -> bool: return seen("mia_far"), "Mia ist weit weg", 20.0)
 	game.player.global_position = Vector3(6, 5.0, 26)
 	await until(func() -> bool: return game.player.stun > 0.0, "Sturz aus 5 m macht benommen")

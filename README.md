@@ -29,7 +29,10 @@ Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspiele
 | 1, 2, 3 oder Mausrad | Hammer, Säge, Schraubendreher |
 | Linke Maustaste | arbeiten (Hammer: im Takt klicken, Säge und Schrauben: halten) |
 | E mit Glas | Scheibe nehmen, abstellen, aufheben, einsetzen |
-| E / Q halten | Material nehmen / zurücklegen, E öffnet die Werkbank und gibt Mitspielern Material |
+| E / Q halten | Material nehmen / zurücklegen, E öffnet die Werkbank, gibt Mitspielern Material und nimmt einen Kaffee vom Tisch daneben |
+| Mausradtaste halten, G | Gerät im Auswahlrad wählen, benutzen (B wechselt der Reihe nach) |
+| G an einer Kiste | Kiste samt Inhalt tragen und wieder abstellen |
+| R an einer Kiste | Lieferungen der Drohnen für diese Kiste an oder aus |
 | Umschalt, C, F | Sprint, Scanner, Stirnlampe, wenn gekauft |
 | V | Mikrofon an oder aus, nach jedem Start aus |
 | T | Zeit zwei Stunden vorstellen (nur zum Testen) |
@@ -42,6 +45,7 @@ Godot 4.8, GDScript.
 
 - `scripts/plan.gd` ist der Bauplan als Liste von Bauteilen, `scripts/site.gd` der Bauzustand mit allen Regeln. Beide kennen weder Szene noch Eingabe. Im Netz rechnet nur der Host: Bei Gästen schicken dieselben Funktionen eine Bitte an ihn. `to_dict()` liefert den Spielstand.
 - `scripts/part_view.gd` zeigt ein Bauteil nur an, `scripts/worker.gd` übersetzt Eingaben in Arbeit.
+- `scripts/field.gd` ist wie `site.gd` ohne Bild und enthält alles, was herumsteht oder sich selbst bewegt: Kisten, Schubkarre, Lampen, Robos, Drohnen. `scripts/gear.gd` zeigt es, `scripts/gadgets.gd` löst die Geräte aus, `scripts/wheel.gd` ist ihr Auswahlrad.
 - `scripts/net.gd` überträgt Bau, Kasse und Bewegung, `scripts/online.gd` verbindet über Einladungscode und WebRTC, `scripts/lan.gd` findet Baustellen im selben Netz. `scripts/mate.gd` zeigt einen Mitspieler, `scripts/robot.gd` ist die Figur.
 - `scripts/mic.gd` nimmt auf und blendet Stille aus, `scripts/voice_codec.gd` packt die Sprache (8 kB pro Sekunde), `scripts/voice_out.gd` spielt sie ab. Alle drei stammen aus Speed Game. Gesprochenes geht über den Host und nur an Spieler, die in Hörweite stehen. Aufgezeichnet wird nichts.
 - `scripts/saves.gd` legt Spielstände unter `user://worlds` ab. Auch Gäste behalten eine Kopie, so kann jeder aus der Gruppe die Baustelle wieder öffnen.
