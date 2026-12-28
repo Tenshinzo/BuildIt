@@ -12,6 +12,7 @@ var station: Bench               ## das Modell der Werkbank, wird mit den Invest
 var glass := true               ## Gestell mit Scheiben, nur beim Haus
 var lantern: OmniLight3D
 var _scaffold: Node3D
+var _coffee: Node3D              ## Kaffeetisch neben der Werkbank, sobald ihn jemand gekauft hat
 var _ends: Node3D                ## Geländer am hinteren Ende, weicht den Aufzügen
 
 
@@ -83,6 +84,20 @@ func _bench(x: Transform3D) -> void:
 	add_child(lantern)
 	bench = _usable(x.translated_local(Vector3(0, 0.95, 0.05)), Vector3(2.2, 1.9, 0.85), "bench", 1)
 	_sign(x * Vector3(-1.75, 0, 0.1), "Workbench", Color(1.0, 0.75, 0.30), -PI * 0.5 + 0.35 + PI)
+
+
+func set_coffee(on: bool) -> void:
+	if on == (_coffee != null):
+		return
+	if not on:
+		_coffee.queue_free()
+		_coffee = null
+		return
+	var x := station.transform * Transform3D(Basis(), Vector3(1.65, 0, 0.05))
+	_coffee = Node3D.new()
+	add_child(_coffee)
+	Blend.put(Blend.SITE, "Kaffeetisch", _coffee, x)
+	_usable(x.translated_local(Vector3(0, 0.50, 0)), Vector3(0.75, 1.0, 0.45), "coffee", 1).reparent(_coffee)
 
 
 func _store(name: String, at: Vector3) -> void:

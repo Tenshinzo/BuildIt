@@ -22,6 +22,7 @@ var _trail: Array[MeshInstance3D] = []
 var _trail_left := 0.0
 var _dirty := true
 var _night := false
+var _shine := 0.0                ## Lampen gehen in einer Sekunde an und aus
 var _time := 0.0
 
 static var _m := {}
@@ -143,6 +144,7 @@ func _spot(to: Node3D, at: Vector3, tilt: float, energy: float, angle: float, re
 	l.distance_fade_begin = 45.0
 	l.distance_fade_shadow = 28.0
 	l.visible = false
+	l.set_meta("full", energy)
 	to.add_child(l)
 	return l
 
@@ -239,7 +241,8 @@ func _fill(v: Dictionary, bag: Array, room: int) -> void:
 
 
 func _switch(v: Dictionary) -> void:
-	v.light.visible = _night
+	v.light.visible = _shine > 0.0
+	v.light.light_energy = v.light.get_meta("full") * _shine
 	(v.node.get_node("Glass") as MeshInstance3D).material_override = _glass(_night)
 
 
@@ -351,11 +354,11 @@ func lead(act: int, seconds: float) -> bool:
 	var part := site.plan.parts[best]
 	var path := site.field.route(here, site.field.spot(part))
 	path.append(part.xform.origin)
-	var far := Field.length(path)
+	var far := Field.length(path, false)
 	var mat := Mats.glowing(Mats.TONES[act], 2.4)
 	var n := clampi(int(far / 0.7), 2, 60)
 	for i in range(1, n + 1):
-		var at := Field.along(path, far * i / n)[0]
+		var at := Field.along(path, far * i / n, false)[0]
 		_trail.append(_show(self, _mesh("dot", func(k: MeshKit) -> void: k.lathe(Vector3(), [Vector2(0.0, -0.045), Vector2(0.032, -0.032), Vector2(0.045, 0.0), Vector2(0.032, 0.032), Vector2(0.0, 0.045)], 12)), mat, Transform3D(Basis(), at + Vector3(0, 0.25 if i < n else 0.0, 0))))
 		_trail[-1].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_trail_left = seconds
@@ -371,8 +374,9 @@ func _process(delta: float) -> void:
 	if not game.playing:
 		return
 	var night := World.is_night(site.clock)
-	if night != _night:
+	if night != _night or _shine != float(night):
 		_night = night
+		_shine = move_toward(_shine, float(night), delta)
 		for v: Dictionary in _views.values():
 			if v.has("light"):
 				_switch(v)
@@ -405,7 +409,7 @@ func _move_things(delta: float) -> void:
 			var holder := _holder(q.by)
 			if holder == Transform3D():
 				continue
-			goal = holder * Transform3D(Basis(), Robot.BARROW)
+			goal = holder * Transform3D(Basis(), Robot.BARROW if q.kind == Field.BARROW else Robot.HAUL)
 		var far := n.global_position.distance_to(goal.origin)
 		if q.by == 0 and n.global_transform.is_equal_approx(goal) and (q.kind != Field.BARROW or (n.get_node("Tub") as Node3D).visible):
 			continue
@@ -414,7 +418,7 @@ func _move_things(delta: float) -> void:
 			for name: String in ["Tub", "Wheel"]:
 				(n.get_node(name) as Node3D).visible = q.by == 0
 			n.global_transform = goal
-		elif q.kind == Field.CRATE and far > 0.02 and far < 6.0:       # der Kistenaufzug fährt erst hoch, dann hinein
+		elif q.kind == Field.CRATE and q.by == 0 and far > 0.02 and far < 6.0:       # der Kistenaufzug fährt erst hoch, dann hinein
 			var at := n.global_position
 			if at.y < goal.origin.y - 0.02:
 				at.y = move_toward(at.y, goal.origin.y, delta * 1.2)
@@ -436,6 +440,7 @@ func _holder(pid: int) -> Transform3D:
 func _own() -> void:
 	var p: Player = game.player
 	p.pushing = site.field.pushing(p.pid) >= 0
+	p.hauling = site.field.hauling(p.pid) >= 0
 
 # --- Robos ---
 
@@ -455,7 +460,11 @@ func _move_bots(delta: float) -> void:
 			robot.scale = Vector3.ONE * BOT_SIZE
 			add_child(robot)
 			robot.global_position = b.path[0]
-			_bots[key] = {"robot": robot, "worn": "", "yaw": 0.0, "beat": 0.0}
+			robot.boots = true
+			var jet := JetSound.new()
+			jet.spatial = true
+			robot.add_child(jet)
+			_bots[key] = {"robot": robot, "jet": jet, "worn": "", "yaw": 0.0, "beat": 0.0}
 		_move_bot(b, _bots[key], delta)
 
 
@@ -476,11 +485,9 @@ func _move_bot(b: Dictionary, v: Dictionary, delta: float) -> void:
 				r._belt[i].queue_free()
 				r._belt[i] = null
 	var walking: bool = b.state in [Field.FETCH, Field.GO]
-	var now: Array[Vector3] = Field.along(b.path, b.t * Field.BOT_SPEED) if walking else ([b.path[-1], Vector3.ZERO] as Array[Vector3])
+	var now: Array[Vector3] = Field.along(b.path, b.t * Field.BOT_SPEED) if walking else ([b.path[-1], Vector3.ZERO, Vector3.ZERO] as Array[Vector3])
 	var at := now[0]
 	var dir := now[1]
-	if walking and dir != Vector3.ZERO:
-		at.y += _hop(b.path, b.t * Field.BOT_SPEED)
 	var before := r.global_position
 	r.global_position = at if before.distance_to(at) > 3.0 else before.lerp(at, 1.0 - exp(-delta * 14.0))
 	var moved := (r.global_position - before) / maxf(delta, 0.001)
@@ -525,22 +532,15 @@ func _move_bot(b: Dictionary, v: Dictionary, delta: float) -> void:
 	r.tool = b.act
 	r.tier = site.tier(b.own, b.act)
 	r.pitch = clampf(atan2(look.y - 0.9, Vector2(look.x, look.z).length()), -1.1, 0.8) if working else 0.0
-	r.velocity = Basis(Vector3.UP, -v.yaw) * Vector3(moved.x, 0, moved.z) / BOT_SIZE
-	var high: bool = working and Field.height(site.plan.parts[b.part]) > 0
-	r.grounded = not high and absf(moved.y) < 1.2
-	r.hover = (working and Field.height(site.plan.parts[b.part]) == 2)
-	r.climbing = high and Field.height(site.plan.parts[b.part]) == 1
+	r.velocity = Basis(Vector3.UP, -v.yaw) * Vector3(moved.x, 0, moved.z) / BOT_SIZE + Vector3(0, moved.y, 0)
+	var part: Plan.Part = site.plan.parts[b.part] if working else null
+	var floats := working and not Field.stands(part)
+	r.climbing = working and Field.hangs(part, site.plan.kind)
+	r.grounded = not (floats or r.climbing or now[2].x > 0.0)
+	r.hover = floats
+	r.thrust = 0.35 if floats else now[2].y
+	v.jet.fly(floats or now[2].x > 0.0 and r.thrust > 0.05, r.thrust)
 	r.animate(delta)
-
-
-## Höhenunterschiede überspringt ein Robo in einem Bogen
-func _hop(path: PackedVector3Array, far: float) -> float:
-	for i in range(1, path.size()):
-		var d := path[i - 1].distance_to(path[i])
-		if far <= d:
-			return sin(far / d * PI) * 0.35 if absf(path[i].y - path[i - 1].y) > 0.15 else 0.0
-		far -= d
-	return 0.0
 
 
 # --- Drohnen ---
@@ -559,7 +559,7 @@ func _move_drones(delta: float) -> void:
 		var n: Node3D = _drones[id]
 		var goal := World.DEPOT
 		if d.thing >= 0:
-			goal = f.things[d.thing].at.origin + Vector3(0, 1.1, 0) if f.things.has(d.thing) else goal
+			goal = _views[d.thing].node.global_position + Vector3(0, 1.1, 0) if _views.has(d.thing) else goal      # auch wenn sie gerade getragen wird
 		else:
 			var h := _holder(d.to)
 			goal = h * Vector3(0, 2.15, -0.9) if h != Transform3D() else goal
@@ -608,7 +608,7 @@ func _move_guests(delta: float) -> void:
 				g.far = 0.0
 		else:
 			g.far += delta * 1.25
-			var now := Field.along(g.path, g.far)
+			var now := Field.along(g.path, g.far, false)
 			r.global_position = now[0]
 			look = now[1]
 			if now[1] == Vector3.ZERO:

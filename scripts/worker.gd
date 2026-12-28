@@ -17,6 +17,7 @@ const NAMES: Array[String] = ["Hammer", "Saw", "Screwdriver"]
 signal struck(perfect: bool)
 signal fetched(material: int)
 signal bench_used
+signal coffee_used
 signal gave
 signal empty(material: int)
 
@@ -27,7 +28,7 @@ var views: Array[PartView] = []
 var tool := Plan.HAMMER
 var target := -1                 ## Bauteil unter dem Fadenkreuz, zum Werkzeug passend
 var other := -1                  ## Bauteil, das ein anderes Werkzeug braucht
-var use := {}                    ## {"bench"}, {"supply": 0..2}, {"mate": Spieler}, {"rack"}, {"pane": Nummer} oder {"slot": Bauteil}
+var use := {}                    ## {"bench"}, {"coffee"}, {"supply": 0..2}, {"mate": Spieler}, {"rack"}, {"pane": Nummer} oder {"slot": Bauteil}
 var held := false                ## linke Maustaste
 var take_held := false
 var back_held := false
@@ -68,6 +69,7 @@ var _pose := Transform3D()
 var _posed := false
 var _last_cam := Transform3D()
 var _grab := -1                  ## Bauteil, auf dem die Maustaste gedrückt wurde. Nur dort läuft die Arbeit.
+var _grab_step := -1             ## und der Arbeitsgang dort
 var _chain := false              ## perfekt losgelassen: die nächste Schraube dreht von allein
 var _chain_left := 0.0           ## so lange darf die Reihe bis zum nächsten Bauteil unterbrochen sein
 var _screw := Vector2i(-1, -1)   ## Bauteil und Nummer der laufenden Schraube
@@ -199,6 +201,7 @@ func press() -> void:
 	held = true
 	_press = 0.0
 	_grab = target
+	_grab_step = site.step(target) if target >= 0 else -1
 	if _chain and tool == Plan.SCREW and target >= 0:      # auch ein Klick im richtigen Moment zählt
 		_chain = _golden()
 		if _chain:
@@ -247,9 +250,9 @@ func _snap() -> void:
 
 
 ## Darf an diesem Bauteil gearbeitet werden? Die Taste muss hier gedrückt worden sein, sonst könnte
-## man sie einfach festhalten und nur noch umherschauen.
+## man sie einfach festhalten und nur noch umherschauen. Auch der zweite Schnitt braucht einen neuen Druck.
 func engaged() -> bool:
-	return target >= 0 and _grab == target
+	return target >= 0 and _grab == target and _grab_step == site.step(target)
 
 
 func _complain() -> void:
@@ -326,6 +329,8 @@ func _physics_process(_delta: float) -> void:
 		use = {"zip": u.collider.get_meta("zip")}
 	elif u and u.collider.has_meta("bench"):
 		use = {"bench": true}
+	elif u and u.collider.has_meta("coffee"):
+		use = {"coffee": true}
 	elif u and u.collider.has_meta("supply"):
 		use = {"supply": u.collider.get_meta("supply")}
 	elif u and u.collider.has_meta("mate"):
@@ -577,6 +582,11 @@ func use_pressed() -> void:
 		return
 	if use.has("bench"):
 		bench_used.emit()
+	elif use.has("coffee"):
+		if site.busy(player.pid) or player.sip > 0.0:
+			sounds.play("deny")
+		else:
+			coffee_used.emit()
 	elif use.has("lift"):
 		site.field.call_lift(player.pid, use.lift)
 		sounds.play("bench")
@@ -680,7 +690,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
 	_size = lerpf(_size, size, k)
-	var full := player.loaded or player.pushing or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
+	var full := player.loaded or player.pushing or player.hauling or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
 	if full:
 		_swap = 1.0
 	for i in 3:

@@ -7,6 +7,7 @@ const BYTES := 49
 const DELAY := 0.11
 const FORGET := 4.0             ## Sekunden ohne Nachricht, bis die Figur verschwindet
 
+var _jet := JetSound.new()
 var pid := 0
 var title := ""
 var color := 0
@@ -42,6 +43,8 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	robot = Robot.new(Robot.COLORS[color])
 	add_child(robot)
+	_jet.spatial = true
+	add_child(_jet)
 	_label.text = title
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.shaded = false
@@ -239,6 +242,8 @@ func _moves(s: Dictionary, delta: float) -> void:
 	robot.jet = 1.0 if s.more & 1 else 0.0
 	robot.hover = bool(s.more & 2)
 	robot.push = bool(s.more & 4)
+	robot.haul = site != null and site.field.hauling(pid) >= 0
+	_jet.fly(robot.jet > 0.0 or robot.hover, maxf(robot.jet, 0.25 if Vector2(robot.velocity.x, robot.velocity.z).length() > 1.0 else 0.0))
 	robot.hang = bool(s.more & 8)
 	robot.drink = _drink
 	robot.throwing = _throw

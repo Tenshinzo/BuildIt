@@ -1,6 +1,6 @@
 class_name Gadgets
 extends Node
-## Alles, was man mit einer Taste auslöst: B wechselt durch die gekauften Geräte, G benutzt das gewählte.
+## Alles, was man mit einer Taste auslöst: Das Auswahlrad auf der Mausradtaste oder B wählt eines der gekauften Geräte, G benutzt es.
 
 ## Kennung des Upgrades -> Hinweis
 const LIST := {
@@ -46,13 +46,19 @@ func owned() -> Array[String]:
 	return out
 
 
+func choose(id: String) -> void:
+	if id != current:
+		current = id
+		_first = Vector3.INF
+		game.sounds.play("swap")
+
+
 func next() -> void:
 	var all := owned()
 	if all.is_empty():
 		return
-	current = all[(all.find(current) + 1) % all.size()]
-	_first = Vector3.INF
-	game.sounds.play("swap")
+	if all.size() > 1:
+		choose(all[(all.find(current) + 1) % all.size()])
 
 
 ## Text für die Anzeige, leer ohne Geräte
@@ -65,6 +71,8 @@ func hint() -> String:
 	var site: Site = game.site
 	var p: Player = game.player
 	var text: String = LIST[current]
+	if site.field.hauling(p.pid) >= 0:
+		return "[G]  Set the crate down"
 	match current:
 		"vk":
 			if site.field.count(Field.CRATE) >= site.field.most(Field.CRATE):
@@ -87,7 +95,7 @@ func hint() -> String:
 				text = "Recall to the workbench"
 		"if":
 			text = "Colour filter: %s" % ("on" if filter else "off")
-	return "[G]  %s%s" % [text, "      [B]  Next" if all.size() > 1 else ""]
+	return "[G]  %s%s" % [text, "      [Hold middle mouse]  Choose" if all.size() > 1 else ""]
 
 
 func _process(delta: float) -> void:
@@ -133,6 +141,17 @@ func _floor() -> Transform3D:
 
 
 func use() -> void:
+	var f: Field = game.site.field
+	var pid: int = game.player.pid
+	if f.hauling(pid) >= 0:                   # die getragene Kiste abstellen, egal welches Gerät gewählt ist
+		var at := _floor()
+		var ok := at.origin.is_finite() and f.let_go(pid, at)
+		game.sounds.play("take_wood" if ok else "deny")
+		return
+	var aimed: int = game.worker.use.get("thing", -1)
+	if f.things.has(aimed) and f.things[aimed].kind == Field.CRATE:
+		game.sounds.play("take_wood" if f.grab(pid, aimed) else "deny")
+		return
 	var all := owned()
 	if all.is_empty():
 		return
@@ -157,7 +176,7 @@ func _do(id: String) -> bool:
 			if ok:
 				game.sounds.play("take_wood")
 			elif id == "vk":
-				game.hud.toast("Empty a crate first, then you can move it")
+				game.hud.toast("All crates are in use. Look at one and press G to carry it")
 			return ok
 		"vs":
 			if f.pushing(p.pid) >= 0:

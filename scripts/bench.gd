@@ -1,12 +1,11 @@
 class_name Bench
 extends Node3D
-## Die Werkbank in fünf Ausbaustufen. Je mehr die Mitspieler im Schnitt investiert haben, desto schöner.
+## Die Werkbank in fünf Ausbaustufen. Je mehr Upgrades die Mitspieler im Schnitt gekauft haben, desto schöner.
 ## Maße: 2,2 m breit entlang x, Arbeitsfläche bei TOP, Rückseite bei z = +0,4. Vorn ist -z.
 
 const TOP := 0.925
 const NAMES: Array[String] = ["Trestle table", "Steel bench", "Workstation", "Pro station", "Future lab"]
-## Ab so vielen investierten Euro ist die Stufe erreicht
-const GOALS: Array[float] = [0.0, 160.0, 810.0, 1820.0, 3240.0]
+const EACH := 8                  ## Upgrades je Mitspieler bis zur nächsten Stufe
 
 var level := -1
 var _model: Node3D
@@ -15,34 +14,28 @@ var _spin: Node3D                ## Hologramm des Bauwerks, dreht sich
 
 # --- Stufe ---
 
-## Durchschnitt aller Ausgaben der Mitspieler
-static func invested(site: Site, crew: Array) -> float:
-	var sum := 0.0
-	for pid: int in crew:
-		for u in Upgrades.LIST:
-			if site.players.has(pid) and site.has(pid, u.id):
-				sum += u.price
+## Upgrades der Mitspieler im Schnitt. Was allen gehört, zählt nur einmal.
+static func average(site: Site, crew: Array) -> float:
+	var sum := 0
+	for u in Upgrades.LIST:
+		if u.get("shared", false):
+			sum += int(site.shared.has(u.id))
+		else:
+			for pid: int in crew:
+				sum += int(site.players.has(pid) and site.has(pid, u.id))
 	return sum / maxf(1.0, crew.size())
 
 
-static func goal(for_level: int) -> float:
-	return GOALS[for_level]
-
-
 static func level_for(site: Site, crew: Array) -> int:
-	var spent := invested(site, crew)
-	var l := 0
-	while l < GOALS.size() - 1 and spent >= goal(l + 1) - 0.5:
-		l += 1
-	return l
+	return mini(int(average(site, crew) / EACH + 0.001), NAMES.size() - 1)
 
 
 ## Eine Zeile für das Fenster der Werkbank
 static func status(site: Site, crew: Array) -> String:
 	var l := level_for(site, crew)
-	if l == GOALS.size() - 1:
+	if l == NAMES.size() - 1:
 		return "Level %d  %s" % [l + 1, NAMES[l]]
-	return "Level %d  %s\n%s %s of %s for the next" % [l + 1, NAMES[l], "Team average" if crew.size() > 1 else "Invested", UiKit.euro(invested(site, crew)), UiKit.euro(ceilf(goal(l + 1)))]
+	return "Level %d  %s\n%d of %d upgrades for the next%s" % [l + 1, NAMES[l], int(average(site, crew)), (l + 1) * EACH, ", team average" if crew.size() > 1 else ""]
 
 
 # --- Aufbau ---
@@ -50,7 +43,7 @@ static func status(site: Site, crew: Array) -> String:
 ## Die Modelle stehen in blender/Baustelle/Werkbank.blend. Jede Stufe legt ihren Teil auf die vorigen dazu,
 ## nur die Klappböcke der ersten Stufe verschwinden wieder. Lampen und Werkzeuge kommen von hier.
 func show_level(l: int) -> void:
-	l = clampi(l, 0, GOALS.size() - 1)
+	l = clampi(l, 0, NAMES.size() - 1)
 	if l == level:
 		return
 	var grew := level >= 0 and l > level

@@ -379,7 +379,7 @@ static func length(path: PackedVector3Array, jump := true) -> float:
 	return sum
 
 
-## [Ort, Richtung, (1 im Sprung, Schub der Düsen, 0)] nach so vielen Metern. jump: false folgt der Linie ohne Sprünge
+## [Ort, Richtung, (1 in der Luft, Schub der Düsen, 0)] nach so vielen Metern. jump: false folgt der Linie ohne Sprünge
 static func along(path: PackedVector3Array, far: float, jump := true) -> Array[Vector3]:
 	for i in range(1, path.size()):
 		var a := path[i - 1]
@@ -388,7 +388,7 @@ static func along(path: PackedVector3Array, far: float, jump := true) -> Array[V
 		if far <= d and d > 0.001:
 			if jump and leaps(a, b):
 				var now := Robot.leap(a, b, far / d)
-				return [now[0], a.direction_to(b), Vector3(1, now[1], 0)]
+				return [now[0], a.direction_to(b), Vector3(float(far / d > Robot.LEAP_READY), now[1], 0)]
 			return [a.lerp(b, far / d), a.direction_to(b), Vector3.ZERO]
 		far -= d
 	return [path[-1], Vector3.ZERO, Vector3.ZERO]
@@ -588,6 +588,11 @@ static func _roof_spot(p: Plan.Part) -> Vector3:
 ## Nur am Firstbalken gibt es noch nichts, worauf er stehen könnte.
 static func stands(p: Plan.Part) -> bool:
 	return p.label != "Ridge beam"
+
+
+## An der Wand hält er sich mit den Kletterfüßen fest. In der Testwelt steht er auf den Plattformen.
+static func hangs(p: Plan.Part, kind: StringName) -> bool:
+	return kind == Plan.HOUSE and height(p) == 1
 
 
 static func _outward(o: Vector3) -> Vector3:

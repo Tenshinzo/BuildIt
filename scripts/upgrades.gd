@@ -1,7 +1,7 @@
 class_name Upgrades
 extends RefCounted
 ## Der Upgrade-Baum. Kennungen sind dieselben wie in der Planung, Preise und Wirkungen auf die Größe des Hauses abgestimmt.
-## sb (Kurvenblatt) und sd (Diamantblatt) wirken erst am großen Gebäude und in der Testwelt: Am Haus gibt es weder Bögen noch Stein zum Sägen.
+## sb (Kurvenblatt) und sd (Diamantblatt) lohnen sich erst am großen Gebäude und in der Testwelt: Am Haus gibt es keine Bögen und nur acht Ecksteine zum Sägen.
 ## "shared" gilt für alle auf der Baustelle, der Rest nur für den, der es kauft.
 
 ## Bereiche der Werkbank in dieser Reihenfolge. "sub" ist die Überschrift innerhalb des Bereichs.
@@ -31,7 +31,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "sl", "sub": "Saw", "name": "Guide rail", "group": "Tools", "price": 80, "need": ["s2"], "text": "The saw forgives twice as much when your aim is off the line."},
 	{"id": "sp", "sub": "Saw", "name": "Stacked cut", "group": "Tools", "price": 240, "need": ["sl"], "text": "One cut also saws a second, equal board nearby."},
 	{"id": "sb", "sub": "Saw", "name": "Curve blade", "group": "Tools", "price": 270, "need": ["s3"], "text": "Curved cuts go 40 % faster. This house has none, the big building will."},
-	{"id": "sd", "sub": "Saw", "name": "Diamond blade", "group": "Tools", "price": 560, "need": ["s4"], "text": "Sawing stone goes 50 % faster. This house has no stone to saw, the big building will."},
+	{"id": "sd", "sub": "Saw", "name": "Diamond blade", "group": "Tools", "price": 560, "need": ["s4"], "text": "Sawing stone goes 50 % faster. This house has only a few corner stones to saw, the big building will have many."},
 	{"id": "s5", "sub": "Saw", "name": "Laser saw", "group": "Tools", "price": 900, "need": ["s4"], "text": "Sawing 5.2x as fast as the first saw."},
 	{"id": "ss", "sub": "Saw", "name": "Beam splitter", "group": "Tools", "price": 1370, "need": ["s5"], "text": "Two more equal boards within 5 m are sawn along."},
 	{"id": "d2", "sub": "Screwdriver", "name": "Ratchet", "group": "Tools", "price": 60, "need": [], "text": "Screwing 1.5x as fast as the first screwdriver."},
@@ -52,7 +52,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "tg", "sub": "Switching tools", "name": "Tool belt", "group": "Technique", "price": 60, "need": [], "text": "Changing tools takes no time at all, instead of half a second."},
 	{"id": "tw", "sub": "Rhythm of work", "name": "Momentum", "group": "Technique", "price": 160, "need": ["t0"], "text": "Work without a break and you get up to 25 % faster within a minute."},
 	{"id": "tt", "sub": "Rhythm of work", "name": "Team beat", "group": "Technique", "price": 170, "need": ["tw"], "text": "15 % faster while somebody else works on the same part. Robots count too."},
-	{"id": "tk", "sub": "Rhythm of work", "name": "Coffee pot", "group": "Technique", "price": 100, "need": [], "text": "Have a coffee here at the workbench: 20 % faster for 3 minutes."},
+	{"id": "tk", "sub": "Rhythm of work", "name": "Coffee pot", "group": "Technique", "price": 100, "need": [], "shared": true, "text": "A small table with coffee next to the workbench. Everybody can take a cup: 20 % faster for 3 minutes."},
 	{"id": "e1", "sub": "Wage", "name": "Hourly wage I", "group": "Pay", "price": 50, "need": [], "text": "10 % more money for your work."},
 	{"id": "e2", "sub": "Wage", "name": "Hourly wage II", "group": "Pay", "price": 110, "need": ["e1"], "text": "Another 15 % more money."},
 	{"id": "e3", "sub": "Wage", "name": "Hourly wage III", "group": "Pay", "price": 280, "need": ["e2"], "text": "Another 25 % more money."},
@@ -76,12 +76,12 @@ const LIST: Array[Dictionary] = [
 	{"id": "vm", "sub": "Sharing", "name": "Material radio", "group": "Material", "price": 160, "need": ["vg"], "text": "See what your teammates carry and what they are running out of."},
 	{"id": "va", "sub": "Sharing", "name": "Delivery pay I", "group": "Material", "price": 170, "need": ["vg"], "text": "Material you hand to a teammate earns 20 % more when it is used, instead of 10 %."},
 	{"id": "vl", "sub": "Sharing", "name": "Delivery pay II", "group": "Material", "price": 460, "need": ["va"], "text": "Material you hand over earns 30 % more."},
-	{"id": "vk", "sub": "Crates", "name": "Material crate", "group": "Material", "price": 120, "need": [], "shared": true, "text": "A crate for 60 pieces to set down where you work. Everybody can take from it."},
+	{"id": "vk", "sub": "Crates", "name": "Material crate", "group": "Material", "price": 120, "need": [], "shared": true, "text": "A crate for 60 pieces to set down where you work. Everybody can take from it. Look at it and press G to carry it."},
 	{"id": "vb", "sub": "Crates", "name": "Large crates", "group": "Material", "price": 310, "need": ["vk"], "shared": true, "text": "Three crates instead of one, each for 100 pieces."},
 	{"id": "vs", "sub": "Crates", "name": "Wheelbarrow", "group": "Material", "price": 200, "need": ["vk"], "shared": true, "text": "Moves 100 pieces at once. You walk slower while you push it."},
 	{"id": "vh", "sub": "Crates", "name": "Crate hoist", "group": "Material", "price": 510, "need": ["vb", "ma"], "shared": true, "text": "Crates set down at the foot of the scaffold ride up on their own."},
 	{"id": "vd", "sub": "Drones", "name": "Delivery drone", "group": "Material", "price": 720, "need": ["vk", "r1"], "text": "Call it and it brings a load for the tool in your hand, to you or to the teammate you look at."},
-	{"id": "vx", "sub": "Drones", "name": "Drone swarm", "group": "Material", "price": 1440, "need": ["vd", "vb"], "shared": true, "text": "Drones add 10 pieces to every crate each minute."},
+	{"id": "vx", "sub": "Drones", "name": "Drone swarm", "group": "Material", "price": 1440, "need": ["vd", "vb"], "shared": true, "text": "Drones add 10 pieces to every crate each minute. Look at a crate and press R to leave it out."},
 	{"id": "m0", "sub": "Walking", "name": "Work shoes", "group": "Moving", "price": 30, "need": [], "text": "Walk 10 % faster."},
 	{"id": "m1", "sub": "Walking", "name": "Sprint", "group": "Moving", "price": 100, "need": ["m0"], "text": "Hold Shift to run, 50 % faster."},
 	{"id": "mk", "sub": "Climbing", "name": "Climbing gloves", "group": "Moving", "price": 100, "need": [], "text": "You pull yourself up twice as fast and reach edges half a metre higher."},

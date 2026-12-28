@@ -431,6 +431,8 @@ func _hint() -> String:
 			var full := site.space(player.pid) <= 0
 			return "The wheelbarrow is full" if full else "[E]  Hold to load %s     (%d of %d)" % [Yard.NAMES[worker.use.supply].to_lower(), Field.BARROW_SIZE - site.space(player.pid), Field.BARROW_SIZE]
 		return "Take the wheelbarrow to a supply pile or to a crate"
+	if player.hauling:
+		return ""
 	if worker.use.has("lift"):
 		return "[E]  Move the lift"
 	if worker.use.has("zip"):
@@ -443,6 +445,8 @@ func _hint() -> String:
 		return "%s     needs a pane from the glass rack" % site.plan.parts[worker.use.slot].label
 	if worker.use.has("bench"):
 		return "[E]  Open workbench"
+	if worker.use.has("coffee"):
+		return "[E]  Have a coffee"
 	if worker.use.has("supply"):
 		var m: String = Yard.NAMES[worker.use.supply].to_lower()
 		if site.carried(player.pid) >= site.capacity(player.pid):
@@ -481,7 +485,14 @@ func _thing_hint(id: int) -> String:
 	var m: String = Yard.NAMES[worker.tool].to_lower()
 	if player.pushing:
 		return inside + "\n[Q]  Hold to unload     [E]  Hold to load"
-	return inside + "\n[E]  Take %s     [Q]  Put %s in" % [m, m]
+	if player.hauling:
+		return inside
+	inside += "\n[E]  Take %s     [Q]  Put %s in" % [m, m]
+	if not barrow:
+		inside += "     [G]  Carry"
+		if site.shared.has("vx"):
+			inside += "\n[R]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")
+	return inside
 
 
 ## Kreisende Sterne, solange man benommen am Boden sitzt

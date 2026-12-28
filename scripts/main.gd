@@ -25,6 +25,8 @@ var flow := Flow.new()
 var gear := Gear.new()
 var gadgets := Gadgets.new()
 var chart := Chart.new()
+var wheel := Wheel.new()
+var jet := JetSound.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
 var views: Array[PartView] = []
 var glass := [-1, -1]
@@ -137,6 +139,9 @@ func _ready() -> void:
 	gadgets.game = self
 	add_child(gadgets)
 	hud.gadgets = gadgets
+	wheel.gadgets = gadgets
+	ui.add_child(wheel)
+	player.add_child(jet)
 	chart.game = self
 	add_child(chart)
 	hud.mic = mic
@@ -157,17 +162,13 @@ func _ready() -> void:
 			guide.bought()
 		_light()
 		_grow_bench())
-	shop.coffee.connect(func() -> void:
+	worker.coffee_used.connect(func() -> void:
 		if site.coffee(player.pid):
 			player.sip = Player.SIP
-			sounds.play("take_screws")
-			shop.closed.emit())
+			sounds.play("take_screws"))
 	site.paid.connect(func(kind: String, amount: float) -> void:
 		hud.earn({"donation": "Visitors donated", "section": "Section bonus"}.get(kind, "Extra"), amount)
 		sounds.play("buy", 1.25))
-	player.jetted.connect(func(on: bool) -> void:
-		if on:
-			sounds.play("swap", 0.6))
 	player.hooked.connect(func() -> void: sounds.play("swap", 1.5))
 	menu.closed.connect(func() -> void:
 		menu.visible = false
@@ -295,10 +296,11 @@ func _graduate() -> void:
 	start.show_page("graduate")
 
 
-## Die Werkbank zeigt, wie viel die Mitspieler im Schnitt schon investiert haben
+## Die Werkbank zeigt, wie viele Upgrades die Mitspieler im Schnitt schon haben. Der Kaffeetisch steht daneben.
 func _grow_bench() -> void:
 	shop.crew = net.people.keys() if net.people else [player.pid]
 	yard.station.show_level(Bench.level_for(site, shop.crew))
+	yard.set_coffee(site.shared.has("tk"))
 
 
 ## Die Stirnlampe mit "Breiter Strahl"
@@ -496,6 +498,7 @@ func _capture(on: bool) -> void:
 	worker.release()
 	worker.take_held = false
 	worker.back_held = false
+	wheel.cancel()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
 
 
@@ -657,16 +660,18 @@ func _process(delta: float) -> void:
 			save()
 	if playing:
 		site.tick(delta)
-	# Die Nacht vergeht doppelt so schnell.
-	site.clock = fmod(site.clock + delta / World.DAY_SECONDS * (2.0 if World.is_night(site.clock) else 1.0), 1.0)
+	site.pass_time(delta)
+	var flying := playing and player.active and player.stun <= 0.0 and (player.jet > 0.0 or player.hovering or player._dash > 0.0)
+	var aside := 0.25 if Vector2(player.velocity.x, player.velocity.z).length() > 1.0 else 0.0
+	jet.fly(flying, 1.0 if player._dash > 0.0 else maxf(aside, player.velocity.y / 4.3))
 	world.grass.walk(player.global_position)
 	_tick -= delta
+	world.apply_time(site.clock, _tick <= 0.0)
 	if _tick <= 0.0:
 		_tick = 0.1
-		world.apply_time(site.clock)
 		sounds.night = 1.0 if World.is_night(site.clock) else 0.0
 		sounds.room = _enclosed()
-		yard.lantern.light_energy = 2.6 if World.is_night(site.clock) else 0.7
+		yard.lantern.light_energy = lerpf(2.6, 0.7, World.daylight(site.clock))
 	if _scan > 0.0:
 		_scan -= delta
 		if _scan <= 0.0:
@@ -684,7 +689,17 @@ func _scanner(on: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		if player.active and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			player.look(event.relative)
+			if wheel.open:
+				wheel.move(event.relative)
+			else:
+				player.look(event.relative)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
+		if not event.pressed:
+			wheel.finish()
+		elif player.can_act():
+			worker.release()
+			if not wheel.start():
+				hud.toast("Buy a device at the workbench first, such as the material crate")
 	elif event is InputEventMouseButton:
 		if not player.can_act():
 			if not event.pressed:
@@ -757,6 +772,10 @@ func _key(key: Key, pressed: bool) -> void:
 			KEY_G:
 				if player.can_act():
 					gadgets.use()
+			KEY_R:
+				var id: int = worker.use.get("thing", -1)
+				if site.shared.has("vx") and site.field.things.has(id) and site.field.set_auto(player.pid, id, not site.field.things[id].auto):
+					sounds.play("bench")
 			KEY_V:
 				if net.active():
 					mic.set_enabled(not mic.enabled)

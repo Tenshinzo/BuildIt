@@ -4,7 +4,6 @@ extends PanelContainer
 
 signal closed
 signal bought(id: String)
-signal coffee
 
 const HANDBOOK := [
 	["Hammer", 0, "For blocks, wall panels and slate. Uses stone. Click in rhythm: a blow in the right moment counts 50 % more. Holding the button hits steadily, but without the bonus."],
@@ -221,13 +220,6 @@ func _fill() -> void:
 		for n: String in u.need:
 			if not site.has(pid, n):
 				missing = Upgrades.find(n).name
-		if owned and u.id == "tk":
-			buy.text = "Drink a coffee"
-			UiKit.primary(buy)
-			buy.pressed.connect(func() -> void: coffee.emit())
-			line.add_child(buy)
-			_list.add_child(pc)
-			continue
 		if owned and not again:
 			buy.text = "Owned"
 			buy.disabled = true

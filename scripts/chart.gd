@@ -51,7 +51,7 @@ func toggle() -> void:
 func _process(delta: float) -> void:
 	var f: Field = game.site.field
 	var p: Player = game.player
-	if f.maps.has(p.pid) and (f.maps[p.pid].origin.distance_to(p.global_position) > LEAVE or p.pushing):
+	if f.maps.has(p.pid) and (f.maps[p.pid].origin.distance_to(p.global_position) > LEAVE or game.site.busy(p.pid)):
 		f.roll_up(p.pid)
 	for pid: int in f.maps:
 		if not _open.has(pid):

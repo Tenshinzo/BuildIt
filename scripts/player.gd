@@ -25,6 +25,7 @@ var pitch := 0.0
 var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
 var pushing := false             ## schiebt die Schubkarre, setzt gear.gd
+var hauling := false             ## trägt eine Materialkiste, setzt gear.gd
 var loaded := false              ## trägt gerade sichtbar Glas, setzt panes.gd
 var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
 var hand := Vector3.INF        ## wo die rechte Hand das Werkzeug hält, für den Schatten
@@ -124,6 +125,8 @@ func speed() -> float:
 		v *= 1.5
 	if pushing:
 		v = minf(v, WALK) * 0.65
+	elif hauling:
+		v = minf(v, WALK) * 0.75
 	return v
 
 

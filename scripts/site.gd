@@ -37,6 +37,7 @@ const MAX_PANES := 20                          ## so viele lose Scheiben gibt es
 var plan: Plan
 var done := PackedFloat32Array()               ## geleistete Punkte je Bauteil
 var money := 0.0
+var skip := 0.0                               ## so viel Tageszeit vergeht gerade zusätzlich im Zeitraffer
 var clock := 0.42                              ## Tageszeit, 0 bis 1
 var players := {}                              ## pid -> {up: {id: true}, bag: [3], left: [3]}
 var stage := 0
@@ -401,7 +402,26 @@ func start_over() -> void:
 		part_changed.emit(i)
 
 
-## Kaffee an der Werkbank
+## Der Tag läuft weiter, die Nacht doppelt so schnell. Vorspulen geschieht in einem kurzen Zeitraffer.
+func pass_time(delta: float) -> void:
+	var jump := clampf(skip, -delta * SKIP / 4.0, delta * SKIP / 4.0)
+	skip -= jump
+	clock = fposmod(clock + jump + delta / World.DAY_SECONDS * (2.0 if World.is_night(clock) else 1.0), 1.0)
+
+
+## Uhrzeit vom Host: kleine Unterschiede gleicht pass_time() unmerklich aus
+func set_time(now: float, more: float) -> void:
+	var off := wrapf(now - clock, -0.5, 0.5)
+	if absf(off) > 0.2:
+		clock = now
+		off = 0.0
+	skip = clampf(more, 0.0, 1.0) + off
+
+
+const SKIP := 2.0 / 24.0                      ## die Taste T spult zwei Stunden vor
+
+
+## Kaffee vom Tisch neben der Werkbank
 func coffee(pid: int) -> bool:
 	if not has(pid, "tk"):
 		return false
