@@ -220,7 +220,7 @@ func equip(on: Dictionary, tiers: Array) -> void:
 		put.call("chest", "Tragegestell")
 	if on.mj:
 		add.call("chest", "Jetpack")
-		for q: Array in [["mt", "Zusatztanks"], ["mh", "Schwebeduesen"], ["mn", "Leitflossen"]]:
+		for q: Array in [["mt", "Zusatztanks"], ["mh", "Schwebeduesen"], ["mn", "Leitflossen"], ["mu", "Energiezelle"]]:
 			if on[q[0]]:
 				add.call("chest", q[1])
 		for i in 2:

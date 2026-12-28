@@ -54,6 +54,7 @@ func _ready() -> void:
 	await walk(Vector3(6.0, 0, 0.0), 0.3, 1.5)
 	check(p.global_position.y > 1.8, "Geländer hält beim Gehen: %s" % p.global_position)
 	await _leap(Vector3(7.0, 0, 0.0), 1.6)
+	await _wait(0.8)      # die Taste war noch gedrückt, ein zweiter Sprung darf erst landen
 	check(p.global_position.y < 0.1 and p.global_position.x > 4.3, "Über das Geländer gesprungen: %s" % p.global_position)
 	check(p.stun <= 0.0, "Vom Gerüst springen tut nicht weh")
 	while s.stage < 3:

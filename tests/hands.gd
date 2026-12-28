@@ -1,6 +1,6 @@
 extends Node
 ## Bilder von Arm, Werkzeugstufen, Ausrüstung und wanderndem Material:
-## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long,moves,own nur einzelne Reihen
+## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long,moves,own,things nur einzelne Reihen
 
 var game: Node
 var only := []
@@ -24,7 +24,7 @@ func _ready() -> void:
 	game._settings()
 	game.hud.visible = false
 	await get_tree().process_frame
-	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own"]:
+	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own", "things"]:
 		if only.is_empty() or what in only:
 			await call(what)
 	get_tree().quit()
@@ -394,7 +394,7 @@ func moves() -> void:
 		await shot(name, 1)
 		for r: Robot in all:
 			r.queue_free()
-	var pack: Array = ["v0", "v1", "v2", "v3", "mj", "mt", "mh", "mn", "mk", "v4"]
+	var pack: Array = ["v0", "v1", "v2", "v3", "mj", "mt", "mh", "mn", "mu", "mk", "v4"]
 	await line.call("gear_back", [{"on": ["v0", "v2"]}, {"on": ["v2", "v3", "mk"]}, {"on": ["mj"]}, {"on": pack}, {"on": ["rk", "rh"]}], 0.45)
 	await line.call("gear_front", [{"on": ["v0", "v2"]}, {"on": ["v2", "v3", "mk"]}, {"on": ["mj"]}, {"on": pack}, {"on": ["rk", "rh"]}], PI - 0.4)
 	await line.call("moves", [{"on": pack, "jet": 1.0, "up": 0.6, "velocity": Vector3(0, 2, -4)}, {"on": ["mj", "mh"], "hover": true, "up": 0.5},
@@ -426,3 +426,29 @@ func own() -> void:
 		r.jet = 0.0
 	game.worker.visible = true
 	game.player.set_physics_process(true)
+
+
+## Geräte der Baustelle nebeneinander
+func things() -> void:
+	game.worker.visible = false
+	var n := Node3D.new()
+	game.add_child(n)
+	var put := func(name: String, at: Vector3, turn := PI) -> void: Blend.put(Blend.SITE, name, n, Transform3D(Basis(Vector3.UP, turn), at))
+	put.call("Materialkiste", Vector3(5.2, 0, 24.6), PI - 0.4)
+	for q in ["", "_Glas"]:
+		put.call("Baustrahler" + q, Vector3(6.2, 0, 24.0), PI - 0.4)
+		put.call("Flutlichtmast" + q, Vector3(3.5, 0, 17.0), PI - 0.2)
+	put.call("Seilpfosten", Vector3(7.2, 0, 24.0))
+	put.call("Drohne", Vector3(8.2, 1.7, 24.6), PI - 0.3)
+	put.call("Drohnenladung", Vector3(8.2, 1.7, 24.6), PI - 0.3)
+	for x in [-1, 1]:
+		for z in [-1, 1]:
+			put.call("Drohnenrotor", Vector3(8.2, 1.792, 24.6) + Basis(Vector3.UP, PI - 0.3) * Vector3(0.27 * x, 0, 0.27 * z), x * 0.7 + z)
+	put.call("Auftragsmarke", Vector3(9.2, 0.15, 24.4))
+	put.call("Spendenbox", Vector3(10.1, 0, 24.6), -0.3)
+	put.call("Aufzug_Rahmen", Vector3(11.4, 0, 23.0), -0.4)
+	put.call("Aufzug_Plattform", Vector3(11.4, 0.6, 23.0), -0.4)
+	_go(Vector3(8, 0, 28.2), Vector3(7.8, 1.5, 23))
+	await shot("things", 30)
+	n.queue_free()
+	game.worker.visible = true
