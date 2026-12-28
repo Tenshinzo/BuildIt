@@ -7,6 +7,8 @@ render_mode cull_disabled;
 uniform float reach = 60.0;         // bis hier wächst diese Schicht
 uniform float height = 1.0;
 uniform vec3 walker = vec3(0.0, -99.0, 0.0);
+uniform vec4 flat_spots[8];           // Ort und Radius, dort liegt etwas auf dem Gras
+uniform int flat_count = 0;
 varying vec3 tint;
 
 void vertex() {
@@ -29,6 +31,8 @@ void vertex() {
 	float step_on = smoothstep(0.55, 0.1, length(d)) * smoothstep(0.7, 0.0, abs(walker.y - o.y));
 	w.xz += normalize(d + 1e-4) * step_on * 0.13 * up;
 	w.y -= step_on * 0.6 * max(w.y - o.y, 0.0);
+	for (int i = 0; i < flat_count; i++)
+		w.y = mix(w.y, o.y + 0.006 * up, smoothstep(0.0, 0.12, flat_spots[i].w - distance(o.xz, flat_spots[i].xz)) * step(abs(flat_spots[i].y - o.y), 0.3));
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(w, 1.0);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.72));

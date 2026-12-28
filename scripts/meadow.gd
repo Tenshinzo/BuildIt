@@ -15,6 +15,7 @@ var _mid: Array[MultiMesh] = []
 var _near: Array[MultiMesh] = []
 var _near_cells: Array[MultiMeshInstance3D] = []
 var _mats: Array[ShaderMaterial] = []
+var _flat := {}               ## wo etwas auf dem Gras liegt
 
 
 func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4) -> void:
@@ -30,6 +31,7 @@ func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4) -> void:
 		_mid.append(_pattern(wide, MID_COUNT, r))
 		_near.append(_pattern(fine, NEAR_COUNT, r))
 		blooms.append(_pattern(bloom, FLOWERS, r))
+	add_to_group("meadow")
 	for reach: float in [70.0, 17.0, 32.0, 34.0]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/grass.gdshader")
@@ -138,6 +140,25 @@ func set_quality(q: int) -> void:
 func walk(at: Vector3) -> void:
 	for m in _mats:
 		m.set_shader_parameter("walker", at)
+
+
+## Etwas Flaches liegt auf der Wiese, zum Beispiel eine Karte. radius 0 richtet das Gras wieder auf.
+func flatten(id: int, at: Vector3, radius: float) -> void:
+	var spot := Vector4(at.x, at.y, at.z, radius)
+	if (radius <= 0.0 and not _flat.has(id)) or _flat.get(id) == spot:
+		return
+	if radius > 0.0:
+		_flat[id] = spot
+	else:
+		_flat.erase(id)
+	var all: Array = _flat.values().slice(0, 8)
+	var n := all.size()
+	all.resize(8)
+	for i in range(n, 8):
+		all[i] = Vector4()
+	for m in _mats:
+		m.set_shader_parameter("flat_spots", all)
+		m.set_shader_parameter("flat_count", n)
 
 
 ## Für Messungen

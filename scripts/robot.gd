@@ -1,13 +1,16 @@
 class_name Robot
 extends Node3D
 ## Die Spielfigur: ein freundliches Robo-Skelett mit Bauhelm. Blickt nach -Z, steht mit den Füßen auf 0.
-## Alles ist berechnet: Füße und Hände bekommen Ziele, Knie und Ellbogen ergeben sich daraus.
+## Die Bewegung ist berechnet: Füße und Hände bekommen Ziele, Knie und Ellbogen ergeben sich daraus.
 ## Wer die Figur steuert, setzt die Werte unten und ruft animate() auf.
 
 const COLORS: Array[Color] = [Color(1.0, 0.68, 0.04), Color(0.90, 0.12, 0.07), Color(0.06, 0.36, 0.95), Color(0.12, 0.66, 0.20),
 	Color(0.95, 0.94, 0.90), Color(0.98, 0.28, 0.62), Color(0.45, 0.17, 0.85), Color(0.04, 0.72, 0.74)]
 const COLOR_NAMES: Array[String] = ["Yellow", "Red", "Blue", "Green", "White", "Pink", "Purple", "Turquoise"]
 
+## Knochen -> Teil in Figur.blend. Arme und Beine gibt es dort einmal, sie werden auf beiden Seiten benutzt.
+const BONES := {"pelvis": "Becken", "chest": "Brust", "head": "Kopf", "upper0": "Oberarm_links", "lower0": "Unterarm_links",
+	"thigh0": "Oberschenkel", "thigh1": "Oberschenkel", "shin0": "Schienbein", "shin1": "Schienbein", "foot0": "Fuss", "foot1": "Fuss"}
 const HIP := 0.86
 const HIP_X := 0.095
 const THIGH := 0.42
@@ -17,6 +20,11 @@ const SHOULDER := Vector3(0.215, 0.44, 0.0)     ## vom Becken aus
 const UPPER := 0.27
 const LOWER := 0.27
 const TOOL_SIZE := 1.2
+const LEAP_READY := 0.14         ## Anteil eines Sprungs, in dem die Figur noch am Boden in die Hocke geht
+const KNEEL := 0.52              ## um so viel sinken die Augen beim Knien
+const HANG_ROPE := 1.985         ## Höhe des Seils über den Füßen beim Hängen
+const HAUL := Vector3(0, 0.74, -0.52)    ## Ursprung einer getragenen Materialkiste im Raum der Figur
+const BARROW := Vector3(0, 0, -0.40)     ## Ursprung der Schubkarre im Raum der Figur
 
 var velocity := Vector3.ZERO     ## im Raum der Figur
 var grounded := true
@@ -28,9 +36,31 @@ var tier := 0
 var action := -1                 ## -1 nichts, sonst das arbeitende Werkzeug
 var talking := false
 var swing := 9.0                 ## Zeit seit dem letzten Hammerschlag
+var carry := false               ## hält eine Glasscheibe, setzt panes.gd
+var pane := Transform3D()        ## wo sie gerade ist, im Raum der Figur
+var hold := Transform3D(Basis(), Vector3(0, 0.22, -0.42))       ## wo sie beim Tragen hingehört
 var grip_at := Vector3.INF       ## fester Platz der rechten Hand (im Raum der Figur), für den eigenen Schatten
 
 var spot: Array[Vector3] = []    ## Arbeitsstelle, Normale und Richtung (Welt), dort liegt das Werkzeug auf
+var through := false             ## Längsschnitt, das Sägeblatt steckt im Brett
+var swap := 0.0                  ## Werkzeugwechsel, läuft von 1 auf 0
+var jet := 0.0                   ## Schub des Jetpacks, 0 bis 1
+var hover := false               ## schwebt auf der Stelle
+var push := false                ## schiebt die Schubkarre, die Figur zeigt sie dann selbst
+var haul := false                ## trägt eine Materialkiste vor dem Bauch, zeichnet gear.gd bei HAUL
+var hang := false                ## hängt an der Seilrutsche, das Seil läuft HANG_ROPE über den Füßen
+var drink := 0.0                 ## Verlauf von 0 bis 1, dazwischen ist der Becher am Mund
+var unroll := -1.0               ## Verlauf der Blaupause (MapRoll.progress), solange sie daran kniet, sonst -1
+var map_out := false             ## die Karte liegt am Boden, am Gürtel fehlt sie dann
+var hook := Vector3.INF          ## Seilhaken in der Welt, INF ist keiner
+var throwing := 0.0              ## Weitwurf, läuft von 1 auf 0
+var warp := 0.0                  ## Verlauf des Rückrufs, 0 bis 1
+var boots := false:              ## Helfer-Robo: Düsen in den Füßen, eigene Haltung in der Luft und beim Landen
+	set(v):
+		if v and not boots:
+			_put_boots()
+		boots = v
+var thrust := 0.0                ## Schub der Fußdüsen, 0 bis 1. Am Boden heißt er: gleich geht es los
 var eye := Vector3(0, 1.66, 0)   ## Augen im Raum der Figur
 
 var _arm := Arm.new()
@@ -60,42 +90,63 @@ var _was_grounded := true
 var _work := 0.0
 var _hand := [Vector3.ZERO, Vector3.ZERO]
 var _started := false
-static var _meshes := {}
+var _carried := false
+var _tiers: Array = [0, 0, 0]
+var _in_hand := 0                ## Werkzeug in der Hand, beim Wechsel erst noch das alte
+var _last_tool := 0
+var _old_tool := 0
+var _fly := 0.0
+var _push := 0.0
+var _hang := 0.0
+var _kneel := 0.0
+var _pinched := false
+var _jets: Array[Node3D] = []    ## Flammen unter den Füßen
+var _soar := 0.0
+var _rise := 0.0                 ## 1 steigt, 0 fällt
+var _crouch := 0.0
+var _land := 0.0
+var _landing := 0.0
+var _map: Node3D                 ## Blaupause am Gürtel, solange sie nicht ausgerollt ist
+var _flames: Array[Node3D] = []
+var _box: Node3D                 ## Schwebekiste, folgt mit etwas Abstand
+var _box_at := Transform3D()
+var _props := {}                 ## Name -> Node3D: Becher, Haken, Seil, Schubkarre, Seilrolle
+var _arm_shown := false
 
 
 func _init(color := COLORS[0]) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	if _meshes.is_empty():
-		_build()
-	for key: String in ["pelvis", "chest", "head", "upper0", "lower0", "thigh0", "thigh1", "shin0", "shin1", "foot0", "foot1"]:
+	for key: String in BONES:
 		var n := Node3D.new()
 		add_child(n)
 		_p[key] = n
-		for q in _meshes[key.rstrip("01")]:
-			_show(n, q[0], q[1])
-	_left = _show(_p.lower0, _meshes.hand, Mats.dark())
+		_show(n, part(BONES[key]))
+	_left = _show(_p.lower0, part("Hand_links"))
 	add_child(_arm)
-	_show(_p.pelvis, _meshes.belt, _leather())
-	_show(_p.pelvis, _meshes.buckle, Mats.brass())
-	var helmet := Mats.paint(color, 0.28)
-	helmet.clearcoat_enabled = true
-	helmet.clearcoat = 0.6
-	_helmet = _show(_p.head, _meshes.helmet, helmet)
-	_eyes = _show(_p.head, _meshes.eyes, _light())
-	_mouth = _show(_p.head, _meshes.mouth, _light())
-	_dizzy = _show(_p.head, _meshes.dizzy, _light())
+	_show(_p.pelvis, part("Guertel"))
+	_helmet = _show(_p.head, part("Helm"))
+	set_color(color)
+	_eyes = _show(_p.head, part("Augen"))
+	_mouth = _show(_p.head, part("Mund"))
+	_dizzy = _show(_p.head, part("Benommen"))
 	_dizzy.visible = false
 	_stars = Node3D.new()
 	_stars.visible = false
 	add_child(_stars)
 	for i in 4:
-		var s := _show(_stars, _meshes.star, Mats.glowing(Color(1.0, 0.78, 0.25), 2.2))
+		var s := _show(_stars, part("Stern"))
 		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		s.position = Vector3(cos(TAU * i / 4.0), 0.0, sin(TAU * i / 4.0)) * 0.27
 
 
 func set_color(c: Color) -> void:
-	(_helmet.material_override as StandardMaterial3D).albedo_color = c
+	var m := Mats.paint(c, 0.28)
+	m.clearcoat_enabled = true
+	m.clearcoat = 0.6
+	for i in _helmet.mesh.get_surface_count():
+		var now := _helmet.mesh.surface_get_material(i)
+		if now and now.resource_name == "Spiel_Helmfarbe":
+			_helmet.set_surface_override_material(i, m)
 
 
 ## Die eigene Figur: Körper und linken Arm sieht man beim Blick nach unten. Der Kopf und der rechte Arm werfen
@@ -119,7 +170,7 @@ func _dress(n: Node) -> void:
 		_dress(c)
 
 
-static func _show(n: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
+static func _show(n: Node3D, mesh: Mesh, mat: Material = null) -> MeshInstance3D:
 	var i := MeshInstance3D.new()
 	i.mesh = mesh
 	i.material_override = mat
@@ -128,215 +179,32 @@ static func _show(n: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
 	return i
 
 
-static func _leather() -> StandardMaterial3D:
-	if _hide == null:
-		_hide = Mats.paint(Color(0.20, 0.105, 0.05), 0.62)
-	return _hide
-
-
-static var _hide: StandardMaterial3D
-static var _glow: StandardMaterial3D
-
-static func _light() -> StandardMaterial3D:
-	if _glow == null:
-		_glow = Mats.glowing(Color(0.55, 0.95, 1.0), 1.8)
-	return _glow
-
-
 # --- Modell ---
 
-static func _build() -> void:
-	var cream := Mats.paint(Color(0.80, 0.74, 0.62), 0.42)
-	var visor := Mats.paint(Color(0.02, 0.025, 0.035), 0.12)
-
-	# Becken: Bügel mit zwei Hüftgelenken
-	var a := MeshKit.new()
-	a.box(Vector3(0, 0.02, 0), Vector3(0.17, 0.085, 0.11), Basis(), 0.028)
-	var b := MeshKit.new()
-	for s: float in [-1.0, 1.0]:
-		_ball(b, Vector3(s * HIP_X, 0, 0), 0.043)
-	_ball(b, Vector3(0, 0.09, 0), 0.032)
-	_meshes.pelvis = [[a.mesh(), cream], [b.mesh(), Mats.dark()]]
-
-	# Brustkorb: Wirbel, drei Rippenbögen, Schultersteg und ein leuchtendes Herz
-	a = MeshKit.new()
-	for i in 3:
-		var y := 0.20 + i * 0.075
-		var rx: float = [0.105, 0.135, 0.150][i]
-		var rib := PackedVector3Array()
-		for k in 24:
-			var t := TAU * k / 24.0
-			rib.append(Vector3(cos(t) * rx, y - 0.018 * sin(t), sin(t) * 0.088))
-		a.tube(rib, 0.0125, 8, true)
-	a.box(Vector3(0, 0.435, 0), Vector3(0.36, 0.05, 0.075), Basis(), 0.02)
-	a.box(Vector3(0, 0.33, -0.088), Vector3(0.036, 0.20, 0.018), Basis(), 0.007)
-	b = MeshKit.new()
-	for i in 4:
-		b.lathe(Vector3(0, 0.10 + i * 0.085, 0.01), [Vector2(0.016, 0), Vector2(0.030, 0.012), Vector2(0.030, 0.045), Vector2(0.016, 0.060)], 16)
-	b.tube(MeshKit.seg(Vector3(0, 0.06, 0.01), Vector3(0, 0.53, 0)), 0.017, 12)
-	for s: float in [-1.0, 1.0]:
-		_ball(b, Vector3(s * SHOULDER.x, SHOULDER.y, 0), 0.046)
-	var heart := MeshKit.new()
-	_ball(heart, Vector3(0, 0.275, -0.02), 0.040)
-	_meshes.chest = [[a.mesh(), cream], [b.mesh(), Mats.dark()], [heart.mesh(), Mats.glowing(Color(1.0, 0.50, 0.22), 1.6)]]
-
-	# Kopf: weicher Kasten mit Bildschirmgesicht, Ursprung am Hals
-	a = MeshKit.new()
-	a.box(Vector3(0, 0.125, 0), Vector3(0.25, 0.205, 0.215), Basis(), 0.045)
-	a.box(Vector3(0, 0.030, -0.01), Vector3(0.13, 0.05, 0.13), Basis(), 0.018)
-	b = MeshKit.new()
-	b.box(Vector3(0, 0.122, -0.103), Vector3(0.205, 0.145, 0.022), Basis(), 0.010)
-	var c := MeshKit.new()
-	for s: float in [-1.0, 1.0]:
-		c.xf = Transform3D(Basis(Vector3.BACK, -s * PI * 0.5), Vector3(s * 0.12, 0.125, 0))
-		c.lathe(Vector3(), [Vector2(0.040, 0), Vector2(0.040, 0.018), Vector2(0.026, 0.026), Vector2(0, 0.027)], 20)
-	_meshes.head = [[a.mesh(), cream], [b.mesh(), visor], [c.mesh(), Mats.dark()]]
-
-	var z := -0.1155
-	var smile := PackedVector3Array()
-	for i in 9:
-		var t := lerpf(-1.0, 1.0, i / 8.0)
-		smile.append(Vector3(t * 0.036, 0.078 + t * t * 0.016, z))
-	a = MeshKit.new()
-	for s: float in [-1.0, 1.0]:
-		a.xf = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5).scaled(Vector3(1, 1.25, 1)), Vector3(s * 0.048, 0.136, z + 0.004))
-		a.lathe(Vector3(), [Vector2(0.0205, 0), Vector2(0.0190, 0.004), Vector2(0, 0.006)], 20)
-	_meshes.eyes = a.mesh()
-	a = MeshKit.new()
-	a.tube(smile, 0.0048, 8)
-	_meshes.mouth = a.mesh()
-	a = MeshKit.new()
-	for s: float in [-1.0, 1.0]:
-		for d: float in [-1.0, 1.0]:
-			a.box(Vector3(s * 0.048, 0.136, z), Vector3(0.050, 0.010, 0.005), Basis(Vector3.BACK, d * PI * 0.25), 0.002)
-	smile = PackedVector3Array()
-	for i in 17:
-		var t := lerpf(-1.0, 1.0, i / 16.0)
-		smile.append(Vector3(t * 0.040, 0.082 + sin(t * PI * 2.5) * 0.008, z))
-	a.tube(smile, 0.0048, 8)
-	_meshes.dizzy = a.mesh()
-
-	# Bauhelm: Schale mit Rippen und Schirm nach vorn
-	a = MeshKit.new()
-	var shell := []
-	for i in 11:
-		var t := PI * 0.5 * i / 10.0
-		shell.append(Vector2(cos(t) * 0.158, sin(t) * 0.135))
-	a.xf = Transform3D(Basis().scaled(Vector3(0.98, 1.0, 1.06)), Vector3(0, 0.190, 0.004))
-	a.lathe(Vector3(), shell, 32)
-	a.lathe(Vector3(), [Vector2(0.150, -0.010), Vector2(0.176, -0.010), Vector2(0.178, -0.002), Vector2(0.158, 0.006)], 32)
-	a.lathe(Vector3(), [Vector2(0.0, -0.004), Vector2(0.150, -0.010)], 32)
-	a.xf = Transform3D()
-	for x: float in [-0.045, 0.0, 0.045]:
-		var rib := PackedVector3Array()
-		for i in 13:
-			var t := lerpf(0.10, PI - 0.10, i / 12.0)
-			var k := sqrt(1.0 - pow(x / 0.158, 2.0))
-			rib.append(Vector3(x, 0.190 + sin(t) * 0.136 * k, 0.004 - cos(t) * 0.168 * k))
-		a.tube(rib, 0.0125 if x == 0.0 else 0.009, 8)
-	a.box(Vector3(0, 0.186, -0.185), Vector3(0.20, 0.012, 0.085), Basis(Vector3.RIGHT, 0.16), 0.005)
-	_meshes.helmet = a.mesh()
-
-	_meshes.upper = _limb(UPPER, 0.019, 0.034, cream)
-	var low := _limb(LOWER, 0.017, 0.0, cream)
-	a = MeshKit.new()          # Hand: Ballen, drei Finger, Daumen
-	a.box(Vector3(0, -LOWER - 0.012, 0), Vector3(0.052, 0.056, 0.038), Basis(), 0.014)
-	for i in 3:
-		a.tube(PackedVector3Array([Vector3((i - 1) * 0.019, -LOWER - 0.035, 0), Vector3((i - 1) * 0.020, -LOWER - 0.066, -0.008), Vector3((i - 1) * 0.019, -LOWER - 0.082, -0.030)]), 0.0085, 8)
-	_meshes.hand = a.mesh()
-	_meshes.lower = low
-	_meshes.thigh = _limb(THIGH, 0.024, 0.041, cream)
-	_meshes.shin = _limb(SHIN, 0.021, 0.030, cream)
-	a = MeshKit.new()          # Fuß, Ursprung am Knöchel
-	a.box(Vector3(0, -0.040, -0.045), Vector3(0.095, 0.058, 0.215), Basis(), 0.022)
-	_meshes.foot = [[a.mesh(), cream]]
-	a = MeshKit.new()
-	for i in 3:
-		a.box(Vector3(), Vector3(0.062, 0.017, 0.012), Basis(Vector3.BACK, PI * i / 3.0), 0.003)
-	_meshes.star = a.mesh()
+## Alle Teile der Figur stehen in blender/Figur/Figur.blend, jedes mit dem Gelenk als Ursprung.
+static func part(name: String) -> Mesh:
+	return Blend.parts(Blend.FIGURE)[name]
 
 
-	_build_gear()
+## Was Upgrades und Bewegungen dazugeben
+static func gear(name: String) -> Mesh:
+	return Blend.parts(Blend.GEAR)[name]
 
 
-## Was es mit Upgrades zu sehen gibt. Alles klein und eng am Körper, damit die Figur nicht überladen wirkt.
-static func _build_gear() -> void:
-	var a := MeshKit.new()
-	var round := PackedVector3Array()
-	for i in 28:
-		var t := TAU * i / 28.0
-		round.append(Vector3(cos(t) * 0.108, 0.050, sin(t) * 0.078))
-	for y: float in [-0.010, 0.0, 0.010]:
-		a.xf = Transform3D(Basis(), Vector3(0, y, 0))
-		a.tube(round, 0.0085, 8, true)
-	_meshes.belt = a.mesh()
-	a = MeshKit.new()
-	a.box(Vector3(0, 0.050, -0.088), Vector3(0.042, 0.034, 0.008), Basis(), 0.003)
-	_meshes.buckle = a.mesh()
-	# Taschen: kleiner Beutel, große Gürteltasche, Weste, Tragegestell
-	for big in 2:
-		var w: float = [0.085, 0.135][big]
-		var h: float = [0.085, 0.120][big]
-		var d: float = [0.045, 0.070][big]
-		a = MeshKit.new()
-		a.box(Vector3(0, 0.055 - h * 0.5, 0.082 + d * 0.5), Vector3(w, h, d), Basis(), 0.014)
-		a.box(Vector3(0, 0.050 - h * 0.12, 0.084 + d * 0.5), Vector3(w * 1.07, h * 0.36, d * 1.10), Basis(), 0.010)
-		_meshes["pouch%d" % big] = a.mesh()
-		a = MeshKit.new()
-		a.box(Vector3(0, 0.050 - h * 0.28, 0.084 + d * 1.06), Vector3(0.020, 0.016, 0.006), Basis(), 0.002)
-		_meshes["clasp%d" % big] = a.mesh()
-	a = MeshKit.new()
-	for s: float in [-1.0, 1.0]:
-		a.box(Vector3(s * 0.082, 0.315, -0.098), Vector3(0.105, 0.235, 0.018), Basis(Vector3.UP, s * -0.22), 0.008)
-		a.box(Vector3(s * 0.085, 0.265, -0.116), Vector3(0.078, 0.080, 0.026), Basis(Vector3.UP, s * -0.22), 0.009)
-		a.box(Vector3(s * 0.155, 0.300, 0.0), Vector3(0.014, 0.180, 0.170), Basis(), 0.006)
-		a.box(Vector3(s * 0.090, 0.470, 0.0), Vector3(0.060, 0.016, 0.185), Basis(), 0.007)
-	a.box(Vector3(0, 0.315, 0.096), Vector3(0.270, 0.260, 0.016), Basis(), 0.007)
-	_meshes.vest = a.mesh()
-	a = MeshKit.new()
-	for s: float in [-1.0, 1.0]:
-		a.box(Vector3(s * 0.082, 0.360, -0.110), Vector3(0.100, 0.018, 0.006), Basis(Vector3.UP, s * -0.22), 0.002)
-	a.box(Vector3(0, 0.345, 0.106), Vector3(0.272, 0.024, 0.004), Basis(), 0.002)
-	_meshes.stripes = a.mesh()
-	a = MeshKit.new()
-	for s: float in [-1.0, 1.0]:
-		a.tube(PackedVector3Array([Vector3(s * 0.130, 0.560, 0.150), Vector3(s * 0.130, 0.060, 0.150), Vector3(s * 0.130, 0.045, 0.270)]), 0.0105, 10)
-	for y: float in [0.10, 0.30, 0.54]:
-		a.tube(MeshKit.seg(Vector3(-0.130, y, 0.150), Vector3(0.130, y, 0.150)), 0.0085, 8)
-	a.tube(MeshKit.seg(Vector3(-0.130, 0.045, 0.268), Vector3(0.130, 0.045, 0.268)), 0.0085, 8)
-	_meshes.frame = a.mesh()
-	a = MeshKit.new()
-	a.box(Vector3(0, 0.150, 0.215), Vector3(0.235, 0.190, 0.105), Basis(), 0.012)
-	a.box(Vector3(0, 0.250, 0.215), Vector3(0.245, 0.024, 0.115), Basis(), 0.008)
-	_meshes.crate = a.mesh()
-	# Schuhe: Kappe über dem Fuß und Schaft am Schienbein
-	a = MeshKit.new()
-	a.box(Vector3(0, -0.030, -0.048), Vector3(0.112, 0.062, 0.232), Basis(), 0.026)
-	a.box(Vector3(0, 0.012, 0.010), Vector3(0.090, 0.080, 0.100), Basis(), 0.026)
-	_meshes.boot = a.mesh()
-	a = MeshKit.new()
-	a.box(Vector3(0, -0.062, -0.048), Vector3(0.120, 0.016, 0.242), Basis(), 0.006)
-	_meshes.sole = a.mesh()
-	a = MeshKit.new()
-	a.lathe(Vector3(0, -SHIN + 0.020, 0), [Vector2(0.040, 0), Vector2(0.046, 0.030), Vector2(0.050, 0.080), Vector2(0.045, 0.090), Vector2(0.030, 0.088)], 20)
-	_meshes.shaft = a.mesh()
-	a = MeshKit.new()          # Schnellläufer: Streifen an der Seite
-	for s: float in [-1.0, 1.0]:
-		for i in 2:
-			a.box(Vector3(s * 0.0555, -0.024, -0.030 - i * 0.034), Vector3(0.006, 0.040, 0.014), Basis(Vector3.RIGHT, 0.45), 0.002)
-	_meshes.flash = a.mesh()
-	a = MeshKit.new()          # Stirnlampe
-	a.xf = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.238, -0.150))
-	a.lathe(Vector3(), [Vector2(0.030, 0), Vector2(0.034, 0.010), Vector2(0.034, 0.034), Vector2(0.028, 0.038)], 24)
-	_meshes.lamp = a.mesh()
-	a = MeshKit.new()
-	a.xf = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.238, -0.184))
-	a.lathe(Vector3(), [Vector2(0.028, 0), Vector2(0.018, 0.006), Vector2(0, 0.008)], 24)
-	_meshes.lens = a.mesh()
-	a = MeshKit.new()          # Suchgerät: kleine Antenne am Ohr
-	a.tube(MeshKit.seg(Vector3(0.148, 0.130, 0.0), Vector3(0.158, 0.300, 0.020)), 0.0045, 8)
-	_ball(a, Vector3(0.158, 0.305, 0.020), 0.011)
-	_meshes.antenna = a.mesh()
+static var _fire: ShaderMaterial
+
+
+static func _flame() -> ShaderMaterial:
+	if _fire == null:
+		_fire = ShaderMaterial.new()
+		_fire.shader = load("res://shaders/flame.gdshader")
+	return _fire
+
+
+const BOX := Transform3D(Basis(), Vector3(0.10, 0.80, 1.05))      ## Platz der Schwebekiste
+
+## Was man an der Figur sieht
+const VISIBLE: Array[String] = ["v0", "v1", "v2", "v3", "v4", "m0", "m1", "mk", "mj", "mt", "mh", "mu", "mn", "t0", "tg", "il", "is", "ik", "rk", "rh"]
 
 
 ## Upgrades und Werkzeugstufen eines Spielers anziehen
@@ -344,10 +212,14 @@ func wear(site: Site, pid: int) -> void:
 	if _time < _wear_wait:
 		return
 	_wear_wait = _time + 0.25
-	var tiers := [site.tier(pid, 0), site.tier(pid, 1), site.tier(pid, 2)]
 	var on := {}
-	for u: String in ["v0", "v1", "v2", "m0", "m1", "t0", "il", "is"]:
-		on[u] = site.has(pid, u)
+	for u in VISIBLE:
+		on[u] = u[0] != "r" and site.has(pid, u)      # Teile der Arbeits-Robos trägt kein Spieler
+	equip(on, [site.tier(pid, 0), site.tier(pid, 1), site.tier(pid, 2)])
+
+
+## on: Kennung -> bool für alle aus VISIBLE, tiers: Stufe je Werkzeug. Arbeits-Robos rufen das direkt auf.
+func equip(on: Dictionary, tiers: Array) -> void:
 	var key := str(tiers, on.values())
 	if key == _gear_key:
 		return
@@ -356,34 +228,62 @@ func wear(site: Site, pid: int) -> void:
 		if n:
 			n.queue_free()
 	_gear.clear()
-	var put := func(bone: String, mesh: String, mat: Material) -> void: _gear.append(_show(_p[bone], _meshes[mesh], mat))
-	var rack: bool = on.v2
-	var size := "1" if on.v0 else "0"
-	put.call("pelvis", "pouch" + size, _leather())
-	put.call("pelvis", "clasp" + size, Mats.brass())
+	_flames.clear()
+	_tiers = tiers
+	var put := func(bone: String, piece: String) -> void: _gear.append(_show(_p[bone], part(piece)))
+	var add := func(bone: String, piece: String) -> void: _gear.append(_show(_p[bone], gear(piece)))
+	var rack: bool = on.v2 or on.mj
+	put.call("pelvis", "Tasche_gross" if on.v0 else "Tasche_klein")
 	if on.v1:
-		put.call("chest", "vest", Mats.paint(Color(0.90, 0.33, 0.04), 0.7))
-		put.call("chest", "stripes", Mats.paint(Color(0.85, 0.86, 0.80), 0.35))
-	if rack:
-		put.call("chest", "frame", Mats.bright())
-		put.call("chest", "crate", _leather())
+		put.call("chest", "Weste")
+	if on.v3:
+		add.call("chest", "Frachtrucksack")
+	elif on.v2:
+		put.call("chest", "Tragegestell")
+	if on.mj:
+		add.call("chest", "Jetpack")
+		for q: Array in [["mt", "Zusatztanks"], ["mh", "Schwebeduesen"], ["mn", "Leitflossen"], ["mu", "Energiezelle"]]:
+			if on[q[0]]:
+				add.call("chest", q[1])
+		for i in 2:
+			var f := _show(_p.chest, gear("Flamme"), _flame())
+			f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			f.position = Vector3(-0.190 if i == 0 else 0.190, 0.040, 0.160)
+			f.visible = false
+			_flames.append(f)
+			_gear.append(f)
+	_map = null
+	if on.ik:
+		add.call("pelvis", "Kartenrolle")
+		_map = _gear[-1]
+	if on.rh:
+		add.call("pelvis", "Schwebemodul")
+	if on.rk:
+		add.call("foot0", "Kletterfuss")
+		add.call("foot1", "Kletterfuss")
+	_box = null
+	if on.v4:
+		_box = _show(self, gear("Schwebekiste"))
+		_gear.append(_box)
+		_box_at = global_transform * BOX if is_inside_tree() else BOX
 	for i in 2:
 		if on.m0:
-			var boot := Mats.paint(Color(0.30, 0.165, 0.075), 0.6)
-			put.call("foot%d" % i, "boot", boot)
-			put.call("shin%d" % i, "shaft", boot)
-			put.call("foot%d" % i, "sole", Mats.paint(Color(0.95, 0.42, 0.05) if on.m1 else Color(0.05, 0.05, 0.055), 0.7))
+			put.call("foot%d" % i, "Schuh")
+			put.call("shin%d" % i, "Schuhschaft")
+			put.call("foot%d" % i, "Sohle")
 		if on.m1:
-			put.call("foot%d" % i, "flash", Mats.paint(Color(0.95, 0.42, 0.05), 0.5))
+			put.call("foot%d" % i, "Sprintstreifen")
+			_gear[-2].material_override = _gear[-1].mesh.surface_get_material(0)      # Sohle in der Farbe der Streifen
 	if on.il:
-		put.call("head", "lamp", Mats.dark())
-		put.call("head", "lens", Mats.glowing(Color(1.0, 0.90, 0.70), 1.6))
+		put.call("head", "Stirnlampe")
 	if on["is"]:
-		put.call("head", "antenna", Mats.paint(Color(0.95, 0.42, 0.05), 0.5))
-	_left.material_override = Arm.glove() if on.t0 else Mats.dark()
-	_arm.gloves(on.t0)
+		put.call("head", "Suchantenne")
+	if on.mk:
+		add.call("lower0", "Klettermanschette_links")
+	_left.material_override = Mats.rubber() if on.mk else Arm.glove() if on.t0 else null
+	_arm.gloves(on.t0, on.mk)
 	for i in 3:
-		var at := _slot(i, tiers[i], rack)
+		var at := _slot(i, tiers[i], 0.345 if on.v3 else 0.170 if rack else 0.115)
 		var t := ToolModels.make(i, tiers[i])
 		t.transform = at[1]
 		for m: GeometryInstance3D in t.find_children("*", "MeshInstance3D", true, false):
@@ -396,9 +296,8 @@ func wear(site: Site, pid: int) -> void:
 
 
 ## Wo ein unbenutztes Werkzeug hängt: [Knochen, Lage]
-static func _slot(i: int, t: int, rack: bool) -> Array:
-	var back := 0.170 if rack else 0.115
-	match i * 10 + t:
+static func _slot(i: int, t: int, back: float) -> Array:
+	match i * 10 + mini(t, 3):
 		0, 1: return ["pelvis", Transform3D((Basis(Vector3.BACK, -0.10) * Basis(Vector3.UP, PI * 0.5)).scaled(Vector3.ONE * 0.95), Vector3(-0.145, 0.060, 0.0))]
 		2: return ["pelvis", Transform3D((Basis(Vector3.UP, -PI * 0.5) * Basis(Vector3.BACK, PI * 0.5)).scaled(Vector3.ONE * 0.8), Vector3(-0.165, -0.060, -0.010))]
 		3: return ["chest", Transform3D((Basis(Vector3.BACK, 0.22) * Basis(Vector3.UP, PI * 0.5) * Basis(Vector3.BACK, PI * 0.5)).scaled(Vector3.ONE * 0.85), Vector3(-0.075, 0.180, back + 0.055))]
@@ -406,25 +305,6 @@ static func _slot(i: int, t: int, rack: bool) -> Array:
 		12, 13: return ["chest", Transform3D((Basis(Vector3.BACK, -0.9) * Basis(Vector3.RIGHT, PI * 0.5)).scaled(Vector3.ONE * 0.75), Vector3(0.060, 0.260, back - 0.005))]
 		20, 21: return ["pelvis", Transform3D(Basis(Vector3.BACK, 0.08).scaled(Vector3.ONE * 0.9), Vector3(0.150, -0.150, -0.015))]
 	return ["pelvis", Transform3D(Basis(Vector3.BACK, 0.05).scaled(Vector3.ONE * 0.8), Vector3(0.158, -0.130, -0.030))]
-
-
-static func _ball(m: MeshKit, at: Vector3, r: float) -> void:
-	var p := []
-	for i in 9:
-		var t := lerpf(-PI * 0.5, PI * 0.5, i / 8.0)
-		p.append(Vector2(cos(t) * r, sin(t) * r))
-	m.lathe(at, p, 18)
-
-
-## Knochen von 0 nach -length mit Gelenk am unteren Ende
-static func _limb(length: float, r: float, joint: float, mat: Material) -> Array:
-	var a := MeshKit.new()
-	a.lathe(Vector3(0, -length, 0), [Vector2(r * 0.7, 0.02), Vector2(r * 1.25, 0.05), Vector2(r * 0.9, length * 0.5), Vector2(r * 1.3, length - 0.05), Vector2(r * 0.7, length - 0.02)], 16)
-	var b := MeshKit.new()
-	b.tube(MeshKit.seg(Vector3.ZERO, Vector3(0, -length, 0)), r * 0.6, 10)
-	if joint > 0.0:
-		_ball(b, Vector3(0, -length, 0), joint)
-	return [[a.mesh(), mat], [b.mesh(), Mats.dark()]]
 
 
 # --- Bewegung ---
@@ -449,7 +329,57 @@ static func _reach(a: Vector3, goal: Vector3, l1: float, l2: float, pole: Vector
 	return [a + dir * x + side * h, a + dir * far]
 
 
+func _put_boots() -> void:
+	for i in 2:
+		_show(_p["foot%d" % i], gear("Fussduese"))
+		for x: float in [-0.052, 0.052]:
+			var f := _show(_p["foot%d" % i], gear("Flamme"), _flame())
+			f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			f.position = Vector3(x, -0.045, 0.030)
+			f.visible = false
+			_jets.append(f)
+
+
+## Großer Sprung von a nach b oder Fall hinunter: [Ort, Schub] für u von 0 bis 1. Reine Rechnung ohne Szene.
+## Bis LEAP_READY geht er am Boden in die Hocke, danach läuft es waagerecht gleichmäßig.
+static func leap(a: Vector3, b: Vector3, u: float) -> Array:
+	if u <= LEAP_READY:
+		return [a, 0.8 * maxf(u, 0.0) / LEAP_READY]
+	var v := minf((u - LEAP_READY) / (1.0 - LEAP_READY), 1.0)
+	var top := _apex(a, b)
+	var up := sqrt(top - a.y)
+	var turn := up / (up + sqrt(top - b.y))
+	var at := a.lerp(b, v)
+	if v < turn:
+		var s := v / turn
+		at.y = lerpf(a.y, top, 1.0 - (1.0 - s) * (1.0 - s))
+		return [at, lerpf(1.0, 0.25, s)]
+	var s := (v - turn) / (1.0 - turn)
+	at.y = lerpf(top, b.y, s * s * (1.6 - 0.6 * s * s))       # kurz vor dem Boden bremsen die Düsen
+	return [at, 0.25 * (1.0 - smoothstep(0.0, 0.25, s)) + 0.9 * smoothstep(0.55, 0.75, s)]
+
+
+static func leap_time(a: Vector3, b: Vector3) -> float:
+	var top := _apex(a, b)
+	var air := sqrt((top - a.y) * 0.32) + sqrt((top - b.y) * 0.32)
+	return maxf(air, Vector2(b.x - a.x, b.z - a.z).length() / 5.0) / (1.0 - LEAP_READY)
+
+
+static func _apex(a: Vector3, b: Vector3) -> float:
+	return maxf(a.y, b.y) + 0.35 + 0.2 * absf(b.y - a.y)
+
+
+func _pinch() -> void:
+	if warp <= 0.0 and not _pinched:
+		return
+	_pinched = warp > 0.0
+	var k := Warp.pinch(warp)
+	scale = Vector3(lerpf(1.0, 0.04, k), lerpf(1.0, 1.4, k), lerpf(1.0, 0.04, k))
+	visible = k < 0.98
+
+
 func animate(delta: float) -> void:
+	_pinch()
 	_time += delta
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	var speed := flat.length()
@@ -457,10 +387,20 @@ func animate(delta: float) -> void:
 	_walk = ease_in.call(_walk, clampf(speed / 2.0, 0.0, 1.0) if grounded and not stunned else 0.0, 12.0)
 	_air = ease_in.call(_air, 0.0 if grounded or stunned else 1.0, 10.0)
 	_sit = ease_in.call(_sit, 1.0 if stunned else 0.0, 14.0 if stunned else 5.0)
+	_fly = ease_in.call(_fly, 1.0 if (jet > 0.05 or hover) and not grounded and not stunned else 0.0, 7.0)
+	_push = ease_in.call(_push, 1.0 if push and not stunned else 0.0, 12.0)
+	_hang = ease_in.call(_hang, 1.0 if hang and not stunned else 0.0, 14.0)
+	_kneel = ease_in.call(_kneel, 1.0 if unroll >= 0.0 and not stunned else 0.0, 7.0)
 	_climb = ease_in.call(_climb, 1.0 if climbing and not stunned else 0.0, 16.0)
-	_work = ease_in.call(_work, 1.0 if action >= 0 and not stunned else 0.0, 12.0)
+	_work = ease_in.call(_work, 1.0 if action >= 0 and not (stunned or push or hang or haul or unroll >= 0.0) else 0.0, 12.0)
+	_soar = ease_in.call(_soar, 1.0 if boots and not grounded and not stunned else 0.0, 14.0)
+	_rise = ease_in.call(_rise, clampf(velocity.y * 0.5 + 0.5, 0.0, 1.0), 9.0)
+	_crouch = ease_in.call(_crouch, 1.0 if boots and grounded and thrust > 0.0 else 0.0, 18.0)
+	_landing = move_toward(_landing, 0.0, delta / 0.65)
+	_land = ease_in.call(_land, smoothstep(0.0, 0.5, _landing), 26.0)
 	if grounded and not _was_grounded:
-		_squash = 1.0
+		_squash = 0.0 if boots else 1.0
+		_landing = 1.0 if boots else 0.0
 	_was_grounded = grounded
 	_squash = move_toward(_squash, 0.0, delta * 4.5)
 	var stride := clampf(0.30 + speed * 0.10, 0.35, 0.85)
@@ -484,22 +424,29 @@ func animate(delta: float) -> void:
 			tilt[i] = -sin(u * PI) * 0.5 * _walk
 		var air := Vector3(s * (HIP_X + 0.03), 0.26 if i == 0 else 0.12, -0.18 if i == 0 else 0.16)
 		var sit := Vector3(s * 0.20, ANKLE + 0.01, -0.70 + 0.04 * s)
-		feet[i] = walk.lerp(air, _air).lerp(sit, _sit)
-		tilt[i] = lerpf(lerpf(tilt[i], -0.35, _air), 1.15, _sit)
+		air = air.lerp(Vector3(s * 0.085, 0.15 + 0.03 * s + 0.02 * sin(_time * 3.0 + i), 0.24 - 0.05 * s), _fly)      # Beine hängen nach hinten
+		air = air.lerp(Vector3(s * 0.075, 0.13 + 0.03 * s, 0.10 + 0.10 * sin(_time * 2.6 + i * 0.5)), _hang)
+		var glide := Vector3(s * 0.12, 0.30 if i == 0 else 0.10, -0.16 if i == 0 else 0.12).lerp(Vector3(s * 0.075, 0.03, 0.16 - 0.03 * s), _rise)      # steigen: gestreckt, fallen: ein Knie vorn
+		air = air.lerp(glide, _soar)
+		walk = walk.lerp(Vector3(s * 0.13, ANKLE, -0.20 if i == 0 else 0.26), _land)
+		feet[i] = walk.lerp(air, maxf(_air, _hang)).lerp(Vector3(s * 0.12, ANKLE, 0.10), _kneel).lerp(sit, _sit)
+		tilt[i] = lerpf(lerpf(lerpf(tilt[i], -0.55 * _land * i, _land), lerpf(-0.35, lerpf(-0.10, -0.75, _rise), _soar), _air), 1.15, _sit)
 
 	# Becken, Brust, Kopf
 	var bob := absf(sin(_phase)) * (0.035 + 0.02 * run) * _walk
 	var breath := sin(_time * 1.9) * 0.006 * (1.0 - _walk)
 	var hip := Vector3(sin(_phase) * 0.012 * _walk, HIP - 0.035 * _walk - 0.03 * run + bob + breath - _squash * sin(_squash * PI) * 0.16, 0)
 	hip.y -= maxf(0.0, -pitch - 0.55) * 0.35 * _work        # für Arbeit am Boden in die Knie
-	hip = hip.lerp(Vector3(0, 0.12, 0.05), _sit)
+	hip.y -= 0.24 * _crouch + 0.44 * _land * (1.0 - _soar)
+	hip = hip.lerp(Vector3(0, 0.34, 0.02), _kneel).lerp(Vector3(0, 0.12, 0.05), _sit)
 	var swirl := Vector2(cos(_time * 3.2), sin(_time * 3.2)) * _sit
-	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.10 * _air + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
+	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.30 * _crouch - 0.80 * _land * (1.0 - _soar) - lerpf(0.02, 0.16, _rise) * _soar - 0.10 * _air * (1.0 - _hang) * (1.0 - _soar) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - 0.16 * _push - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
 	var turn := sin(_phase) * 0.10 * _walk
 	var body := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, lean) * Basis(Vector3.BACK, swirl.x * 0.10 - ahead.x * 0.06 * _walk)
 	_p.pelvis.transform = Transform3D(Basis(Vector3.UP, -turn), hip)
 	_p.chest.transform = Transform3D(body, hip)
 	var look := clampf(pitch, -1.1, 0.9) * 0.8 * (1.0 - _sit)
+	look = lerpf(look, -0.75, _kneel)
 	var head := Basis(Vector3.RIGHT, look + swirl.y * 0.28 - 0.1 * _sit) * Basis(Vector3.BACK, swirl.x * 0.30 + sin(_time * 0.7) * 0.03)
 	var neck := hip + body * Vector3(0, 0.525, 0)
 	_p.head.transform = Transform3D(head, neck)
@@ -523,13 +470,14 @@ func animate(delta: float) -> void:
 	for i in 2:
 		var s := -1.0 if i == 0 else 1.0
 		var from := hip + Vector3(s * HIP_X, 0, 0)
-		var pole := Vector3(s * 0.12, 0.0, -1.0).lerp(Vector3(s * 0.25, 1.0, -0.2), _sit)
+		var pole := Vector3(s * 0.12, 0.0, -1.0).lerp(Vector3(s * 0.10, -0.6, -1.0), _kneel).lerp(Vector3(s * 0.25, 1.0, -0.2), _sit)
 		var q := _reach(from, feet[i], THIGH, SHIN, pole)
 		_p["thigh%d" % i].transform = _bone(from, q[0], pole)
 		_p["shin%d" % i].transform = _bone(q[0], q[1], pole)
 		_p["foot%d" % i].transform = Transform3D(Basis(Vector3.UP, -s * 0.10) * Basis(Vector3.RIGHT, tilt[i]), q[1])
 
 	_arms(delta, hip, body)
+	_extras(delta)
 
 
 ## Bei weiter Arbeit beugt sich die Figur vor
@@ -537,62 +485,203 @@ func _far() -> float:
 	return clampf((global_position.distance_to(spot[0]) - 1.6) * 0.12, 0.0, 0.18) if spot.size() == 3 else 0.0
 
 
+## Flammen und Schwebekiste
+func _extras(delta: float) -> void:
+	if _map:
+		_map.visible = unroll < 0.0 and not map_out
+	var fire := maxf(jet, 0.32 if hover else 0.0)
+	for i in _flames.size():
+		_flames[i].visible = fire > 0.02
+		_flames[i].scale = Vector3(0.8 + 0.3 * fire, maxf(fire, 0.05) * (1.45 + 0.18 * sin(_time * 41.0 + i * 2.0)), 0.8 + 0.3 * fire)
+	for i in _jets.size():
+		_jets[i].visible = thrust > 0.02
+		_jets[i].scale = Vector3(0.75 + 0.3 * thrust, thrust * (1.7 + 0.2 * sin(_time * 43.0 + i * 2.0)) + 0.05, 0.75 + 0.3 * thrust)
+	if _box:
+		var goal := global_transform * BOX.translated(Vector3(0, 0.035 * sin(_time * 1.7), 0))
+		if _box_at.origin.distance_to(goal.origin) > 5.0:
+			_box_at = goal
+		_box_at = _box_at.interpolate_with(goal, 1.0 - exp(-delta * 6.0))
+		_box.global_transform = _box_at
+
+
+## Gegenstände, die nur bei einer Bewegung zu sehen sind
+func _prop(name: String, on: bool) -> Node3D:
+	if not _props.has(name):
+		if not on:
+			return null
+		if name == "Seil":
+			_props[name] = _show(self, Arm._m.stage, Mats.dark())
+		else:
+			_props[name] = _show(self, gear(name))
+		_dress(_props[name])
+	_props[name].visible = on
+	return _props[name]
+
+
+## Eigene Figur: den rechten Arm zeichnet sonst worker.gd, beim Schieben und Hängen aber die Figur
+func _show_arm(on: bool) -> void:
+	if _shadow_layer == 0 or on == _arm_shown:
+		return
+	_arm_shown = on
+	for m: MeshInstance3D in _arm.find_children("*", "MeshInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+
+
 func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var aim := Vector3(0, sin(pitch), -cos(pitch))
 	var ease_hand := 1.0 - exp(-delta * 28.0)
 	_spin += delta * 26.0 * _work
+	if tool != _last_tool:
+		_old_tool = _last_tool
+		_last_tool = tool
+	_in_hand = _old_tool if swap > 0.5 else tool
+	var both := push or hang or haul or unroll >= 0.0         # beide Hände belegt, alle Werkzeuge am Gürtel
 	for i in 3:
 		if _belt[i]:
-			_belt[i].visible = i != tool
+			_belt[i].visible = i != _in_hand or carry or both
 	# Linke Hand: schwingt mit, hilft bei der Arbeit, geht beim Sturz an den Helm
 	var from := hip + body * Vector3(-SHOULDER.x, SHOULDER.y, 0)
 	var free := Vector3(-0.05, -0.47 + 0.10 * _walk, -0.05 - sin(_phase) * 0.24 * _walk)
 	free = free.lerp(aim * 0.36 + Vector3(0.12, -0.14, 0), _work * 0.8)
-	free = free.lerp(Vector3(-0.34, 0.10 + 0.08 * sin(_time * 14.0), -0.12), _air).lerp(Vector3(0.09, 0.22, -0.06), _sit).lerp(Vector3(0.02, 0.18, -0.42), _climb)
+	free = free.lerp(Vector3(-0.07, -0.44, 0.22), _crouch).lerp(Vector3(0.10, -0.50, -0.16), _land)
+	free = free.lerp(Vector3(-0.34, 0.10 + 0.08 * sin(_time * 14.0), -0.12).lerp(Vector3(-0.36, -0.10, 0.06).lerp(Vector3(-0.15, -0.46, 0.14), _rise), _soar), _air).lerp(Vector3(0.09, 0.22, -0.06), _sit).lerp(Vector3(0.02, 0.18, -0.42), _climb)
+	hold = Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3(0, hip.y - HIP + 0.24, -0.42 + minf(0.0, body.z.y) * 0.3))
 	var goal := from + free
+	if carry:
+		goal = pane * (Panes.GRIP * Vector3(-1, 1, 1))
+	goal = _left_job(goal, from, body)
 	goal.y = maxf(goal.y, 0.05)
 	_hand[0] = goal if not _started else (_hand[0] as Vector3).lerp(goal, ease_hand)
 	var pole := Vector3(-0.55, -0.6, 0.6)
-	var q := _reach(from, _hand[0], UPPER, LOWER, pole)
+	var lower := maxf(LOWER, from.distance_to(_hand[0]) - UPPER * 0.98) if hang or haul or unroll >= 0.0 else LOWER      # beim Hängen und Ausrollen streckt sich der Arm
+	var q := _reach(from, _hand[0], UPPER, lower, pole)
 	var front := aim.lerp(Vector3.FORWARD, 0.5)
 	_p.upper0.transform = _bone(from, q[0], front)
-	_p.lower0.transform = _bone(q[0], q[1], front)
+	_p.lower0.transform = _bone(q[0], q[1], front) * Transform3D(Basis().scaled(Vector3(1, lower / LOWER, 1)), Vector3.ZERO)
+	if _shadow_layer and _carried != carry:      # eigene Figur: beim Tragen zeichnet panes.gd auch den linken Arm
+		_carried = carry
+		for m: GeometryInstance3D in _p.upper0.find_children("*", "MeshInstance3D", true, false) + _p.lower0.find_children("*", "MeshInstance3D", true, false):
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if carry else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
+	_left_props(q[1])
+	_show_arm(both)
 	# Rechte Hand: trägt das Werkzeug. Bei der Arbeit liegt es an der Arbeitsstelle und der Arm fährt aus.
 	from = hip + body * SHOULDER
 	pole = Vector3(0.55, -0.6, 0.6)
+	if both:
+		if _tool:
+			_tool.visible = false
+		goal = _busy(1.0)
+		_hand[1] = goal if not _started else (_hand[1] as Vector3).lerp(goal, ease_hand)
+		_arm.pose(from, _hand[1], Vector3.RIGHT if hang or unroll >= 0.0 else Vector3.FORWARD, pole)
+		_started = true
+		return
 	if grip_at != Vector3.INF:
 		_arm.pose(from, grip_at, Vector3.UP, pole)
 		_started = true
 		return
-	var grip := ToolPose.grip(tool, tier)
+	var t := tier if swap <= 0.0 else int(_tiers[_in_hand])
+	var grip := ToolModels.grip(_in_hand, t)
 	free = Vector3(0.05, -0.34, -0.24 - sin(_phase + PI) * 0.08 * _walk)
-	free = free.lerp(Vector3(0.34, 0.10 + 0.08 * sin(_time * 14.0 + 2.0), -0.12), _air * 0.35).lerp(Vector3(0.16, -0.40, 0.24), _sit).lerp(Vector3(-0.02, 0.18, -0.42), _climb)
-	var hold := _hold()
+	free = free.lerp(Vector3(0.34, 0.10 + 0.08 * sin(_time * 14.0 + 2.0), -0.12).lerp(Vector3(0.18, -0.42, 0.10), _soar), _air * lerpf(0.35, 1.0, _soar)).lerp(Vector3(0.16, -0.40, 0.24), _sit).lerp(Vector3(-0.02, 0.18, -0.42), _climb)
+	var turn := _hold(_in_hand, t)
 	goal = from + free
 	goal.y = maxf(goal.y, 0.05)
 	_hand[1] = goal if not _started else (_hand[1] as Vector3).lerp(goal, ease_hand)
-	var x := Transform3D(hold.scaled(Vector3.ONE * TOOL_SIZE), _hand[1] - hold * grip[0] * TOOL_SIZE)
+	var x := Transform3D(turn.scaled(Vector3.ONE * TOOL_SIZE), _hand[1] - turn * grip[0] * TOOL_SIZE)
 	if _work > 0.01:
 		x = _mix(x, _at_work(aim, from), _work)
-	if _tool_key != tool * 10 + tier:
-		_tool_key = tool * 10 + tier
+	if swap > 0.0 and _belt[_in_hand]:       # in der Mitte des Wechsels ist die Hand am Gürtel
+		var there := global_transform.affine_inverse() * _belt[_in_hand].global_transform
+		var k := smoothstep(0.0, 1.0, 1.0 - absf(swap * 2.0 - 1.0))
+		x = x.interpolate_with(there, k)
+	if _tool_key != _in_hand * 10 + t:
+		_tool_key = _in_hand * 10 + t
 		if _tool:
 			_tool.queue_free()
-		_tool = ToolModels.make(tool, tier)
+		_tool = ToolModels.make(_in_hand, t)
 		add_child(_tool)
+	_tool.visible = not carry
+	if carry:
+		_hand[1] = pane * Panes.GRIP
+		_arm.pose(from, _hand[1], pane.basis.y, pole)
+		_started = true
+		return
 	_tool.transform = x
-	ToolPose.run(_tool, tool, tier, _time * 9.5 * _work, _spin)
+	ToolPose.run(_tool, _in_hand, t, _time * 9.5 * _work, _spin)
 	_arm.pose(from, x * grip[0], x.basis * grip[1], pole)
 	_started = true
 
 
+## Wo die Hände beim Schieben und Hängen zufassen, side ist -1 für links
+func _busy(side: float) -> Vector3:
+	if unroll >= 0.0:
+		return MapRoll.grip(unroll, side) - Vector3(0, 0, position.z if _shadow_layer else 0.0)      # die eigene Figur steht etwas hinter den Augen
+	if haul:
+		return HAUL + Vector3(side * 0.40, 0.20, 0.10)
+	if hang:
+		return Vector3(side * 0.13, HANG_ROPE - 0.185, _ahead())
+	return BARROW + Vector3(side * 0.260, 0.795 + 0.012 * sin(_phase * 2.0) * _walk, 0.03)
+
+
+## In der eigenen Sicht hängt man etwas hinter der Seilrolle, sonst sieht man die Hände nicht
+func _ahead() -> float:
+	return -0.42 if _shadow_layer else 0.0
+
+
+## Was die linke Hand außer der Reihe tut
+func _left_job(goal: Vector3, from: Vector3, body: Basis) -> Vector3:
+	if push or hang or haul or unroll >= 0.0:
+		return _busy(-1.0)
+	if hook != Vector3.INF:
+		return from + (to_local(hook) - from).normalized() * 0.50
+	if throwing > 0.0:
+		var t := 1.0 - throwing
+		var back := from + body * Vector3(0.02, 0.26, 0.22)
+		return back.lerp(from + Vector3(0.10, 0.16, -0.50), smoothstep(0.35, 0.60, t)) if t > 0.35 else goal.lerp(back, smoothstep(0.0, 0.30, t))
+	if drink > 0.0 and drink < 1.0:
+		var up := smoothstep(0.0, 0.25, drink) - smoothstep(0.78, 1.0, drink)
+		var mouth: Vector3 = _p.head.position + Vector3(-0.06, 0.02, -0.27)
+		if _shadow_layer:       # in der eigenen Sicht weiter vorn, sonst sieht man den Becher nicht
+			mouth += Vector3(0.02, -0.02, -0.17)
+		return goal.lerp(mouth, up)
+	return goal
+
+
+func _left_props(hand: Vector3) -> void:
+	var out: Vector3 = -_p.lower0.basis.y      # vom Ellbogen zur Hand
+	var palm := hand + out * 0.03
+	var cup := _prop("Kaffeebecher", drink > 0.0 and drink < 1.0)
+	if cup and cup.visible:
+		var tip := smoothstep(0.25, 0.40, drink) - smoothstep(0.65, 0.80, drink)
+		cup.transform = Transform3D(Basis(Vector3.RIGHT, 0.75 * tip), palm + Vector3(0.035, 0.03, -0.02))
+	var on := hook != Vector3.INF
+	var claw := _prop("Haken", on)
+	var rope := _prop("Seil", on)
+	if on:
+		var to := to_local(hook)
+		var line := palm - to
+		var front := Vector3.UP if absf(line.normalized().y) < 0.9 else Vector3.RIGHT
+		claw.transform = _bone(palm, to, front)
+		claw.position = to
+		rope.transform = _bone(palm, to, front) * Transform3D(Basis().scaled(Vector3(0.0045, maxf(line.length(), 0.01), 0.0045)), Vector3.ZERO)
+	var barrow := _prop("Schubkarre", push)
+	var wheel := _prop("Schubkarrenrad", push)
+	if push:
+		barrow.position = BARROW
+		wheel.position = BARROW + Vector3(0, 0.20, -1.14)
+		wheel.rotation.x = wrapf(wheel.rotation.x + velocity.z * get_process_delta_time() / 0.198, -PI, PI)
+	var trolley := _prop("Seilrolle", hang)
+	if hang:
+		trolley.position = Vector3(0, HANG_ROPE, _ahead())
+
+
 ## Werkzeug locker in der Hand
-func _hold() -> Basis:
-	if tier > 1:
-		return Basis(Vector3.RIGHT, -0.35) * ToolPose.carried(tool, tier)
-	match tool:
-		Plan.HAMMER: return Basis(Vector3.RIGHT, 0.40) * Basis(Vector3.UP, -PI * 0.5)
+func _hold(which: int, t: int) -> Basis:
+	if t > 1:
+		return Basis(Vector3.RIGHT, -0.35) * ToolPose.carried(which, t)
+	match which:
+		Plan.HAMMER: return Basis(Vector3.RIGHT, -0.45) * Basis(Vector3.UP, -PI * 0.5)
 		Plan.SAW: return Basis(Vector3.RIGHT, -0.9) * Basis(Vector3.UP, PI * 0.5)
 	return Basis(Vector3.RIGHT, 0.9)
 
@@ -611,7 +700,7 @@ func _at_work(aim: Vector3, from: Vector3) -> Transform3D:
 		along = Vector3.FORWARD
 	match tool:
 		Plan.HAMMER: return ToolPose.hammer(tier, at, n, eye, Vector3.RIGHT, swing, TOOL_SIZE)
-		Plan.SAW: return ToolPose.saw(tier, at, n, along, eye, _time * 9.5, TOOL_SIZE)
+		Plan.SAW: return ToolPose.saw(tier, at, n, along, eye, _time * 9.5, TOOL_SIZE, through)
 	return ToolPose.screw(tier, at, n, eye, Vector3.RIGHT, _spin, TOOL_SIZE)
 
 

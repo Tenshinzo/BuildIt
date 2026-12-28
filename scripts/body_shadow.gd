@@ -27,6 +27,17 @@ func _process(delta: float) -> void:
 	robot.pitch = player.pitch
 	robot.climbing = player.climbing > 0.0
 	robot.tool = tool
+	robot.jet = player.jet
+	robot.hover = player.hovering
+	robot.push = player.pushing
+	robot.haul = player.hauling
+	robot.hang = player.hanging()
+	robot.hook = player.hook
+	robot.unroll = player.unroll
+	robot.warp = player.warp
+	robot.map_out = player.map_out
+	robot.drink = 1.0 - player.sip / Player.SIP if player.sip > 0.0 else 0.0
+	robot.throwing = player.toss / Player.TOSS
 	if player.site.players.has(player.pid):
 		robot.wear(player.site, player.pid)
 	if player.hand != Vector3.INF:

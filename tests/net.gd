@@ -90,7 +90,9 @@ func finish(stage: int) -> void:
 
 
 func _host() -> void:
-	for f in ["open", "tom_in", "gave", "arm", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
+	var glass := [0]
+	game.panes.child_entered_tree.connect(func(n: Node) -> void: glass[0] += int(n is AudioStreamPlayer3D))
+	for f in ["open", "tom_in", "gave", "arm", "push", "map", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
 		DirAccess.remove_absolute("user://flag_" + f)
 	for d in ["host", "mia", "tom"]:
 		if DirAccess.dir_exists_absolute("user://test_worlds_" + d):
@@ -113,7 +115,7 @@ func _host() -> void:
 	var colors := game.net.people.values().map(func(p: Dictionary) -> int: return p.color) as Array
 	check(colors[0] != colors[1] and colors[1] != colors[2] and colors[0] != colors[2], "drei verschiedene Helmfarben %s" % [colors])
 	game.player.global_position = Vector3(0, 0, 26)
-	await until(func() -> bool: return s.is_done(0), "Stein von Mia ist auch hier fertig")
+	await until(func() -> bool: return s.is_done(1), "Stein von Mia ist auch hier fertig")
 	await until(func() -> bool: return s.money > 440.0 and s.money < 448.0, "gemeinsame Kasse nach Mias Kauf")
 	check(not s.has(pid, "h2"), "Mias Hammer gehört nur Mia")
 	check(s.panes.size() == 1 and s.panes.values()[0].at.origin.distance_to(Vector3(4, 0, 26)) < 0.01, "Mias Scheibe steht auch hier")
@@ -125,7 +127,19 @@ func _host() -> void:
 	check(m.robot.spot[0].distance_to(m.global_position + Vector3(0, 1.5, 0)) < Worker.REACH + 0.5, "in Reichweite: %.2f m" % m.robot.spot[0].distance_to(m.global_position))
 	check(m.robot.tier == 1 and m.robot._gear_key.begins_with("[1, 0, 0]"), "Mia trägt den gekauften Hammer")
 	flag("arm")
+	var mia: int = m.pid
+	for id in ["vk", "vs"]:
+		s._own(pid, id)
+	s._own(mia, "r1")
+	await until(func() -> bool: return s.field.count(Field.CRATE) == 1, "Mias Kiste steht auch hier")
+	await until(func() -> bool: return m.robot.push and s.field.pushing(mia) >= 0, "Tristan sieht Mia die Schubkarre schieben")
+	s._own(mia, "ik")
+	check(not s.field.grab(pid, s.field.pushing(mia)), "Eine geschobene Karre lässt sich nicht wegnehmen")
+	flag("push")
+	await until(func() -> bool: return s.field.maps.has(mia) and game.chart._open.has(mia) and game.chart._open[mia].progress >= 1.0, "Mias Karte liegt auch hier ausgerollt")
+	flag("map")
 	await until(func() -> bool: return seen("mia_far"), "Mia ist weit weg")
+	check(glass[0] == 2, "Tristan hört Mia das Glas nehmen und abstellen: %d" % glass[0])
 	await wait(1.0)
 	check(s.players[pid].bag[0] == 3, "Weitergeben geht nur aus der Nähe")
 	await until(func() -> bool: return mate("Tom") and mate("Tom").robot.stunned, "Tom sitzt benommen am Boden")
@@ -179,8 +193,8 @@ func _mia() -> void:
 	game.player.global_position = Vector3(1.5, 0, 26)
 	check(s.take(pid, 0, 10) == 10, "Steine erbeten")
 	await until(func() -> bool: return s.players[pid].bag[0] == 10, "Steine sind da")
-	while not s.is_done(0):
-		s.work(pid, 0, Plan.HAMMER, 0.5, 1.0)
+	while not s.is_done(1):
+		s.work(pid, 1, Plan.HAMMER, 0.5, 1.0)
 		await wait(0.08)
 	check(true, "Stein ist fertig")
 	s.pane_take(pid)
@@ -204,6 +218,19 @@ func _mia() -> void:
 	game.worker.press()
 	await until(func() -> bool: return seen("arm"), "Tristan sieht Mia hämmern")
 	game.worker.release()
+	var f := s.field
+	await until(func() -> bool: return f.count(Field.BARROW) == 1 and f.bots.size() == 1, "Schubkarre und Mias Robo sind da")
+	f.place(pid, Field.CRATE, Transform3D(Basis(), Vector3(3, 0, 24)))
+	await until(func() -> bool: return f.count(Field.CRATE) == 1, "Kiste steht")
+	f.grab(pid, f.things.keys().filter(func(i: int) -> bool: return f.things[i].kind == Field.BARROW)[0])
+	await until(func() -> bool: return game.player.pushing, "Mia schiebt die Schubkarre")
+	await until(func() -> bool: return seen("push"), "Tristan hat es gesehen")
+	f.let_go(pid, Transform3D(Basis(), Vector3(5, 0, 24)))
+	await until(func() -> bool: return not game.player.pushing, "Karre abgestellt")
+	await until(func() -> bool: return s.has(pid, "ik"), "Mia hat die Karte")
+	f.unroll(pid, Transform3D(Basis(), game.player.global_position))
+	await until(func() -> bool: return seen("map"), "Tristan liest die Karte mit")
+	f.roll_up(pid)
 	game.player.global_position = Vector3(20, 0, 26)
 	await wait(0.7)
 	s.give(pid, tris.pid, 0, 2)
@@ -251,7 +278,7 @@ func _tom() -> void:
 		await until(func() -> bool: return mate("Tristan").voice.received > 10, "Tom hört den Host")
 		return
 	check(game.player.pid != Net.pid_of(game.start.key), "zweites Fenster bekommt eine eigene Nummer")
-	await until(func() -> bool: return game.site.is_done(0), "sieht Mias fertigen Stein", 30.0)
+	await until(func() -> bool: return game.site.is_done(1), "sieht Mias fertigen Stein", 30.0)
 	await until(func() -> bool: return seen("mia_far"), "Mia ist weit weg", 20.0)
 	game.player.global_position = Vector3(6, 5.0, 26)
 	await until(func() -> bool: return game.player.stun > 0.0, "Sturz aus 5 m macht benommen")

@@ -147,6 +147,8 @@ func saw(id: int) -> void:
 		await get_tree().process_frame
 		t += get_process_delta_time()
 	await mouse(false)
+	if t >= 20.0:
+		print("   Säge steht: Ziel %d statt %d, gedrückt %s, Wechsel %.2f, Material %s, Fortschritt %.2f, Spieler %s, Stelle %s" % [w.target, id, w.held, w.swapping, game.site.players[1].bag, game.site.step_progress(id, 0), game.player.global_position, w.cut.get("pos")])
 
 
 func screw(id: int) -> int:
@@ -229,6 +231,7 @@ func _tutorial() -> void:
 	var good := await screw(f)
 	check(s.is_done(f), "Diele verschraubt, %d mal im goldenen Bereich losgelassen" % good)
 	check(good >= 2, "Goldener Bereich wird belohnt")
+	await _next_part(f)
 	await _wait(4.0)
 	# Leere Tasche
 	s.players[1].bag[2] = 0
@@ -301,6 +304,36 @@ func _streak(id: int) -> void:
 	var at := w.gauge
 	await _wait(0.3)
 	check(w.gauge > at + 0.1 and not w.held, "Die nächste Schraube dreht von allein (%.2f auf %.2f)" % [at, w.gauge])
+
+
+## Die letzte Schraube eines Teils perfekt: am nächsten Teil darf nichts von allein anfangen
+func _next_part(done: int) -> void:
+	var s: Site = game.site
+	var w: Worker = game.worker
+	var two: Array[int] = []
+	for q in s.plan.parts:
+		if q.label == "Floorboard" and q.id != done and two.size() < 2 and q.xform.origin.z > 0.0 and absf(q.xform.origin.x + 0.9) < 1.0:
+			while s.act(q.id) == Plan.SAW:
+				s.push(1, q.id)
+			two.append(q.id)
+	s.players[1].bag[2] = 9
+	while game.views[two[0]].screw_index() < 3:
+		s.work(1, two[0], Plan.SCREW, 0.05)
+	await _wait(0.2)
+	await aim(game.views[two[0]].screw_spot().origin)
+	await mouse(true)
+	while w.gauge < 0.84 and s.act(two[0]) == Plan.SCREW:
+		await get_tree().process_frame
+	await mouse(false)
+	check(s.is_done(two[0]), "Letzte Schraube sitzt perfekt")
+	await aim(game.views[two[1]].screw_spot().origin)
+	var before: float = s.done[two[1]]
+	await _wait(1.0)
+	check(w.target == two[1] and s.done[two[1]] == before, "Nächstes Teil wartet auf einen neuen Klick")
+	await mouse(true)
+	await _wait(0.4)
+	check(s.done[two[1]] > before, "Mit neuem Klick geht es weiter")
+	await mouse(false)
 
 
 func _button(n: Node, text: String) -> Button:

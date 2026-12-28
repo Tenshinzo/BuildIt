@@ -16,6 +16,8 @@ uniform float metal = 0.0;
 uniform float age = 0.0;            // Schmutz und Verwitterung
 uniform float vary = 0.12;          // Farbunterschied von Teil zu Teil
 uniform bool carried = false;       // bewegt sich: Zufall nicht aus dem Ort ableiten
+uniform vec3 base : source_color = vec3(1.0);   // Grundfarbe moderner, gleichmäßiger Oberflächen
+uniform float calm = 0.0;           // wie stark sie die Farbe der Textur ersetzt, die Helligkeitszeichnung bleibt
 uniform vec3 edge_color : source_color = vec3(0.16, 0.72, 1.0);
 
 varying vec3 lp;
@@ -65,6 +67,11 @@ void fragment() {
 		vec3 T = r1 * dx.x + r2 * dy.x, B = r1 * dx.y + r2 * dy.y;
 		float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
 		n = normalize(N + (T * t.x - B * t.y) * im);
+	}
+	if (calm > 0.0) {
+		const vec3 LUM = vec3(0.30, 0.59, 0.11);
+		float mid = dot(textureLod(tex_albedo, vec2(0.5), 12.0).rgb, LUM);
+		a = mix(a, base * mix(1.0, dot(a, LUM) / max(mid, 0.01), 0.45), calm);
 	}
 	ALBEDO = a * tint * (1.0 + (part.x - 0.5) * 2.0 * vary) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), (part.y - 0.5) * vary * 4.0);
 	ROUGHNESS = clamp(o.g * rough_mul, 0.06, 1.0);

@@ -4,7 +4,7 @@ extends RefCounted
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
-const VERSION := 2          ## 2: Glas wird erst eingesetzt, dann verschraubt
+const VERSION := 3          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte
 
 const HAMMER := 0
 const SAW := 1
@@ -14,6 +14,8 @@ const PANE := Vector3(0.75, 1.76, 0.02)      ## Maße einer Scheibe
 
 const HOUSE := &"house"
 const BIRDHOUSE := &"birdhouse"
+const TEST := &"test"
+const TEST_WORLD := "res://scripts/dev/test_world.gd"      ## fehlt in jedem Export, siehe export_presets.cfg
 
 # Maße in Metern. Boden oben bei FLOOR, Mauerkrone bei STONE_TOP, Balkenlage bei PLATE.
 const FLOOR := 0.30
@@ -37,10 +39,13 @@ class Part:
 	var variant: int
 	var steps: Array[Dictionary] = []      ## {act, pts}
 	var need: PackedInt32Array = []
-	var cut: Dictionary = {}               ## Sägelinie in lokalen Koordinaten
+	var cuts: Array[Dictionary] = []       ## Sägelinien in lokalen Koordinaten, je Sägegang eine
+	var was := 0.0                         ## Punkte vor Version 3, für alte Spielstände. 0 heißt unverändert
 	var screws: Array[Transform3D] = []    ## Schraubenkopf zeigt nach +Y
 	var plates: Array = []                 ## [Transform3D, Größe] der Beschläge
 	var solid := true                      ## Spieler stößt dagegen
+	var area := 0                          ## Bereich auf der Karte, siehe Plan.areas
+	var high := -1                         ## 1: Robos brauchen Kletterfüße, 2: Schwebemodul, -1: nach der Höhe im Haus
 	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
 
 	func total() -> float:
@@ -49,19 +54,42 @@ class Part:
 			sum += s.pts
 		return sum
 
+	## Die Sägelinie zu diesem Arbeitsgang, leer wenn hier nicht gesägt wird
+	func cut_of(step: int) -> Dictionary:
+		if cuts.is_empty() or step < 0 or step >= steps.size() or steps[step].act != SAW:
+			return {}
+		var n := 0
+		for i in step:
+			n += int(steps[i].act == SAW)
+		return cuts[mini(n, cuts.size() - 1)]
+
 
 var kind: StringName
 var stages: Array[String] = []
+var areas: Array[String] = []              ## Räume oder Abschnitte, deren Fortschritt die Karte zeigt
+var levels: Array = []                     ## Ebenen der Karte: {name, from, to} in Metern Höhe
 var center := Vector3()                    ## Mitte der Baustelle
 var parts: Array[Part] = []
+## Lohn in diesem Projekt, 1.0 ist das Tempo des Hauses. Für ein etwa zehnmal so großes Bauwerk ist rund 0.15 vorgesehen.
+var pay := 1.0
+
+
+## Die Testwelt gibt es nur beim Start aus dem Projektordner.
+static func has_test_world() -> bool:
+	return OS.has_feature("editor") and ResourceLoader.exists(TEST_WORLD)
 
 
 func _init(what := HOUSE) -> void:
 	kind = what
+	if kind == TEST:
+		load(TEST_WORLD).fill(self)
+		return
+	levels = [{"name": "Ground floor", "from": -1.0, "to": PLATE + 0.25}, {"name": "Roof", "from": PLATE + 0.25, "to": 30.0}]
 	if kind == BIRDHOUSE:
 		stages = ["Stand", "Walls", "Roof"]
 		center = Vector3(0, 0, 13.5)
 		_birdhouse()
+		_areas_by_stage()
 		return
 	stages = ["Foundation & floor", "Walls", "Roof", "Window, door & table"]
 	_foundation()
@@ -70,6 +98,13 @@ func _init(what := HOUSE) -> void:
 	_interior()
 	for p in parts:
 		p.late = p.stage == 3
+	_areas_by_stage()
+
+
+func _areas_by_stage() -> void:
+	areas = stages
+	for p in parts:
+		p.area = p.stage
 
 
 func total_points() -> float:
@@ -97,14 +132,31 @@ func _add(label: String, stage: int, shape: StringName, size: Vector3, at: Vecto
 	return p
 
 
+## Schwere Teile: mehr Arbeit je Gang, manche mit zwei Gängen fürs Setzen und Sägen. was: Punkte vor Version 3
+static func _heavy(p: Part, steps: Array, was: float) -> void:
+	p.steps.clear()
+	for s: Array in steps:
+		p.steps.append({"act": s[0], "pts": float(s[1])})
+	p.was = was
+
+
 ## Sägen quer am Ende: das überstehende Stück fällt ab. dir: Achse und Seite in lokalen Koordinaten
 func _cross_cut(p: Part, dir: Vector3, stub := 0.22) -> void:
-	p.cut = {"mode": &"cross", "dir": dir, "stub": stub}
+	p.cuts.append({"mode": &"cross", "dir": dir, "stub": stub})
 
 
 ## Sägen längs an der Kante, für Dielen und Bretter
 func _long_cut(p: Part, a: Vector3, b: Vector3, stub_dir: Vector3) -> void:
-	p.cut = {"mode": &"long", "a": a, "b": b, "dir": stub_dir}
+	p.cuts.append({"mode": &"long", "a": a, "b": b, "dir": stub_dir})
+
+
+## Sägen im Bogen, für die Form "arch": der Schnitt folgt der gewölbten Oberkante
+func _curve_cut(p: Part) -> void:
+	var half := p.size.x * 0.5
+	var x := half - 0.05                # etwas vor dem Rand, damit das Fadenkreuz den Anfang trifft
+	var y := p.size.y * 0.5 * (1.0 - x * x / (half * half))
+	var a := Vector3(-x, y, p.size.z * 0.5 + 0.001)
+	p.cuts.append({"mode": &"curve", "a": a, "b": a * Vector3(-1, 1, 1), "rise": p.size.y * 0.5 - y, "dir": Vector3.UP})
 
 
 static func _screw_at(pos: Vector3, normal: Vector3) -> Transform3D:
@@ -127,6 +179,9 @@ func _foundation() -> void:
 	for s: float in [-1.0, 1.0]:
 		for i in 7:
 			stones.append(_add("Foundation stone", 0, &"stone", Vector3(0.55, 0.30, 0.90), Vector3(s * 2.475, y, -2.785 + i * 0.928), &"stone", [[HAMMER, 5]]))
+			if i == 0 or i == 6:       # Ecksteine: erst setzen, dann bündig sägen
+				_heavy(stones[-1], [[HAMMER, 12], [SAW, 8]], 5.0)
+				_cross_cut(stones[-1], Vector3.FORWARD if i == 0 else Vector3.BACK, 0.16)
 	for s: float in [-1.0, 1.0]:
 		for i in 5:
 			stones.append(_add("Foundation stone", 0, &"stone", Vector3(0.86, 0.30, 0.55), Vector3(-1.76 + i * 0.88, y, s * 2.975), &"stone", [[HAMMER, 5]]))
@@ -175,6 +230,10 @@ func _walls() -> void:
 		var ex := HALF_X - 0.2 if long_side else HALF_X + 0.2
 		for s: float in [-1.0, 1.0]:
 			_stone_row(row, -ez, ez, s * HALF_X, false, 7 if long_side else 6, below, here)
+			if row == 2:
+				for q: Part in [here[-7], here[-1]]:
+					_heavy(q, [[HAMMER, 12], [SAW, 8]], 6.0)
+					_cross_cut(q, Vector3.FORWARD if q == here[-7] else Vector3.BACK, 0.16)
 		if row == 2:   # Platz fürs Fenster
 			_stone_row(row, -ex, -0.85, -HALF_Z, true, 2, below, here)
 			_stone_row(row, 0.85, ex, -HALF_Z, true, 2, below, here)
@@ -197,14 +256,18 @@ func _walls() -> void:
 		for i in 4:
 			row.append(posts["s%d%d" % [s, i]])
 		var p := _add("Wall plate", 1, &"beam", Vector3(0.22, 0.20, 6.20), Vector3(s * HALF_X, PLATE + 0.10, 0), &"oak", [[SAW, 6], [SCREW, 8]], row)
+		_heavy(p, [[SAW, 10], [SAW, 10], [SCREW, 20]], 14.0)
 		_cross_cut(p, Vector3.BACK if s < 0 else Vector3.FORWARD)
+		_cross_cut(p, Vector3.FORWARD if s < 0 else Vector3.BACK)
 		for i in 4:
 			_bracket(p, Vector3(-s * 0.11, 0, -2.55 + i * 1.7), Vector3(-s, 0, 0), Vector3.BACK, 0.30, 2)
 	for s in [-1, 1]:
 		var row: Array = [posts["s-1%d" % (0 if s < 0 else 3)], posts["s1%d" % (0 if s < 0 else 3)]]
 		row += [posts["w-1"], posts["w1"]] if s < 0 else [posts["d-1"], posts["d1"]]
 		var p := _add("Tie beam", 1, &"beam", Vector3(4.56, 0.20, 0.22), Vector3(0, PLATE + 0.10, s * HALF_Z), &"oak", [[SAW, 6], [SCREW, 6]], row)
+		_heavy(p, [[SAW, 10], [SAW, 10], [SCREW, 15]], 12.0)
 		_cross_cut(p, Vector3.RIGHT)
+		_cross_cut(p, Vector3.LEFT)
 		for i in 3:
 			_bracket(p, Vector3(-1.7 + i * 1.7, 0, -s * 0.11), Vector3(0, 0, -s), Vector3.RIGHT, 0.30, 2)
 	var lintel := _add("Door lintel", 1, &"beam", Vector3(1.10, 0.15, 0.20), Vector3(0, 2.475, HALF_Z), &"oak", [[SAW, 5], [SCREW, 4]], [posts["d-1"], posts["d1"]])
@@ -216,9 +279,9 @@ func _walls() -> void:
 	var y := STONE_TOP + h * 0.5
 	for s in [-1, 1]:
 		for i in 3:
-			_add("Wall panel", 1, &"panel", Vector3(0.14, h - 0.01, 1.72), Vector3(s * HALF_X, y, (i - 1) * HALF_Z * 2.0 / 3.0), &"plaster", [[HAMMER, 10]], [posts["s%d%d" % [s, i]], posts["s%d%d" % [s, i + 1]]])
-		_add("Wall panel", 1, &"panel", Vector3(1.24, h - 0.01, 0.14), Vector3(s * 1.675, y, -HALF_Z), &"plaster", [[HAMMER, 9]], [posts["s%d0" % s], posts["w%d" % s]])
-		_add("Wall panel", 1, &"panel", Vector3(1.54, h - 0.01, 0.14), Vector3(s * 1.525, y, HALF_Z), &"plaster", [[HAMMER, 9]], [posts["s%d3" % s], posts["d%d" % s]])
+			_add("Wall panel", 1, &"panel", Vector3(0.14, h - 0.01, 1.72), Vector3(s * HALF_X, y, (i - 1) * HALF_Z * 2.0 / 3.0), &"plaster", [[HAMMER, 18]], [posts["s%d%d" % [s, i]], posts["s%d%d" % [s, i + 1]]]).was = 10.0
+		_add("Wall panel", 1, &"panel", Vector3(1.24, h - 0.01, 0.14), Vector3(s * 1.675, y, -HALF_Z), &"plaster", [[HAMMER, 12]], [posts["s%d0" % s], posts["w%d" % s]]).was = 9.0
+		_add("Wall panel", 1, &"panel", Vector3(1.54, h - 0.01, 0.14), Vector3(s * 1.525, y, HALF_Z), &"plaster", [[HAMMER, 14]], [posts["s%d3" % s], posts["d%d" % s]]).was = 9.0
 	_add("Wall panel", 1, &"panel", Vector3(1.10, 0.44, 0.14), Vector3(0, 2.775, HALF_Z), &"plaster", [[HAMMER, 5]], [lintel])
 
 
@@ -243,17 +306,21 @@ func _roof() -> void:
 	for s: float in [-1.0, 1.0]:
 		var h := ridge_y - 0.20 - (PLATE + 0.20)
 		var k := _add("King post", 2, &"beam", Vector3(0.18, h, 0.18), Vector3(0, PLATE + 0.20 + h * 0.5, s * HALF_Z), &"oak", [[SAW, 5], [SCREW, 4]])
+		_heavy(k, [[SAW, 8], [SCREW, 8]], 9.0)
 		_cross_cut(k, Vector3.UP)
 		for e: float in [-1.0, 1.0]:
 			_bracket(k, Vector3(0, e * (h * 0.5 - 0.15), -s * 0.09), Vector3(0, 0, -s), Vector3.UP, 0.20, 2, 0.08)
 		kings.append(k)
 	var ridge := _add("Ridge beam", 2, &"beam", Vector3(0.16, 0.24, 6.20), Vector3(0, ridge_y - 0.08, 0), &"oak", [[SAW, 6], [SCREW, 6]], kings)
+	_heavy(ridge, [[SAW, 10], [SAW, 10], [SCREW, 15]], 12.0)
 	_cross_cut(ridge, Vector3.BACK)
+	_cross_cut(ridge, Vector3.FORWARD)
 	for i in 3:
 		_bracket(ridge, Vector3(0.08, -0.04, [-2.42, 0.48, 2.42][i]), Vector3.RIGHT, Vector3.BACK, 0.30, 2)      # seitlich, von der Mauerkrone aus zu schrauben
 	for e: float in [-1.0, 1.0]:
 		for s: float in [-1.0, 1.0]:
-			var g := _add("Gable panel", 2, &"gable", Vector3(2.34, 2.34 * rise, 0.14), Vector3(s * 0.06, PLATE + 0.20, e * HALF_Z), &"plaster", [[HAMMER, 9]], [ridge], Basis(Vector3.UP, 0.0 if s > 0.0 else PI))
+			var g := _add("Gable panel", 2, &"gable", Vector3(2.34, 2.34 * rise, 0.14), Vector3(s * 0.06, PLATE + 0.20, e * HALF_Z), &"plaster", [[HAMMER, 16]], [ridge], Basis(Vector3.UP, 0.0 if s > 0.0 else PI))
+			g.was = 9.0
 			g.solid = true
 
 	var slope := 2.98 / cos(PITCH)
@@ -287,7 +354,7 @@ func _roof() -> void:
 		rafters[s] = under
 	for i in 3:
 		var need: Array = [rafters[-1.0][i * 2], rafters[-1.0][i * 2 + 1], rafters[1.0][i * 2], rafters[1.0][i * 2 + 1]]
-		_add("Ridge cap", 2, &"cap", Vector3(0.46, 0.20, 2.19), Vector3(0, ridge_y + 0.31, -2.2 + i * 2.2), &"slate_plain", [[HAMMER, 6]], need)
+		_add("Ridge cap", 2, &"cap", Vector3(0.46, 0.20, 2.19), Vector3(0, ridge_y + 0.31, -2.2 + i * 2.2), &"slate_plain", [[HAMMER, 9]], need).was = 6.0
 
 
 func _interior() -> void:
@@ -303,6 +370,7 @@ func _interior() -> void:
 				g.screws.append(_screw_at(Vector3(x, y, 0.02), Vector3.BACK))
 
 	var door := _add("Door", 3, &"door", Vector3(1.04, 2.06, 0.06), Vector3(-0.56, FLOOR + 1.05, 2.22), &"oak", [[SAW, 8], [SCREW, 8]], [], Basis(Vector3.UP, PI * 0.5 - 0.06))
+	_heavy(door, [[SAW, 14], [SCREW, 16]], 16.0)
 	_long_cut(door, Vector3(0.46, 0.98, 0.031), Vector3(0.46, -0.98, 0.031), Vector3.RIGHT)
 	for y: float in [-0.72, 0.72]:
 		_bracket(door, Vector3(-0.14, y, 0.048), Vector3.BACK, Vector3.RIGHT, 0.72, 4, 0.06)

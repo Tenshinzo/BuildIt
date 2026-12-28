@@ -11,13 +11,13 @@ signal ended(why: String)               ## Verbindung weg oder abgelehnt
 
 enum { SOLO, JOINING, GUEST, HOST }
 
-const PROTOCOL := 3                     ## Hochzählen, sobald alte Versionen nicht mehr mitspielen können
+const PROTOCOL := 5                     ## Hochzählen, sobald alte Versionen nicht mehr mitspielen können
 const MAX_PLAYERS := 8
 const PORT := 47810
 const NAME_LENGTH := 18
 const SEND := 0.05                      ## Bewegung, 20 mal je Sekunde
 const FLUSH := 0.033                    ## Bau, höchstens 30 mal je Sekunde
-const REACH := 6.0                      ## so nah muss man zum Weitergeben sein
+const REACH := 6.0                      ## so nah muss man zum Weitergeben sein, ohne "Zuwerfen"
 const VOICE_FULL := 4.0                 ## bis hier hört man Stimmen in voller Lautstärke
 const VOICE_END := 40.0                 ## ab hier gar nicht mehr
 
@@ -44,6 +44,7 @@ var _parts := {}                        ## Host: was seit dem letzten Paket neu 
 var _bags := {}
 var _glass := false              ## Scheiben haben sich geändert
 var _broken := []
+var _field := false              ## Kisten, Lampen, Robos oder Drohnen haben sich geändert
 var _owned := []
 var _purse := false
 var _send_wait := 0.0
@@ -82,6 +83,12 @@ func _ready() -> void:
 	site.money_changed.connect(func(_m: float) -> void: _purse = true)
 	site.bought.connect(func(pid: int, id: String) -> void: _owned.append([pid, id]))
 	site.given.connect(_on_given)
+	site.boosted.connect(func(pid: int) -> void: _bags[pid] = true)
+	site.field.changed.connect(func() -> void: _field = true)
+	site.paid.connect(func(kind: String, amount: float) -> void:
+		if state == HOST:
+			for id: int in _pids:
+				_paid.rpc_id(id, kind, amount))
 	site.pane_changed.connect(func(_id: int) -> void: _glass = true)
 	site.pane_broken.connect(func(id: int, at: Transform3D) -> void: _broken.append([id, at]))
 
@@ -210,6 +217,7 @@ func _knock(protocol: int, secret: String, who: String, color: int) -> void:
 	_pids[id] = pid
 	people[pid] = {"name": who if who else "Builder", "color": color}
 	_welcome.rpc_id(id, pid, {"id": world_id, "name": world_name, "site": site.to_dict()}, people)
+	_field = true
 	notice.emit("%s joined" % people[pid].name)
 	_share_people()
 
@@ -269,6 +277,8 @@ func _everyone(all: Dictionary) -> void:
 func _drop(pid: int) -> void:
 	if state == HOST and mates.has(pid) and site.carrying(pid) >= 0:      # wer geht, stellt sein Glas ab
 		site.pane_drop(pid, Transform3D(Basis(), mates[pid].global_position))
+	if state == HOST and mates.has(pid):
+		site.field.drop_of(pid, mates[pid].global_position)
 	if mates.has(pid):
 		mates[pid].queue_free()
 		mates.erase(pid)
@@ -282,11 +292,7 @@ func _ask(what: StringName, args: Array) -> void:
 	if state != HOST or not _pids.has(id):
 		return
 	var pid: int = _pids[id]
-	if what == &"skip_time":
-		site.clock = fmod(site.clock + 2.0 / 24.0, 1.0)
-		_clock_wait = 0.0
-		return
-	if what == &"give" and args.size() == 3 and args[1] is int and _place(pid).distance_to(_place(args[0] if args[0] is int else 0)) > REACH:
+	if what == &"give" and args.size() == 3 and args[1] is int and _place(pid).distance_to(_place(args[0] if args[0] is int else 0)) > (Worker.THROW + 3.0 if site.has(pid, "vg") else REACH):
 		return
 	site.request(pid, what, args)
 	_bags[pid] = true        # auch angefangene Stücke mitteilen
@@ -328,6 +334,10 @@ func _flush() -> void:
 	if state == HOST and _glass:
 		for id: int in _pids:
 			_panes.rpc_id(id, site.pack_panes(), _broken)
+	if state == HOST and _field:
+		for id: int in _pids:
+			_things.rpc_id(id, site.field.pack(), site.field.pack_moving())
+	_field = false
 	_glass = false
 	_broken.clear()
 	_parts.clear()
@@ -353,17 +363,21 @@ func _panes(all: Array, broken: Array) -> void:
 
 
 @rpc("authority", "reliable")
+func _things(all: Array, moving: Array) -> void:
+	if state == GUEST:
+		site.field.unpack(all, moving)
+
+
+@rpc("authority", "reliable")
+func _paid(kind: String, amount: float) -> void:
+	if state == GUEST and is_finite(amount):
+		site.paid.emit(kind.left(20), amount)
+
+
+@rpc("authority", "reliable")
 func _time(clock: float) -> void:
 	if state == GUEST and is_finite(clock):
-		site.clock = clock
-
-
-func skip_time() -> void:
-	if state == GUEST:
-		_ask.rpc_id(1, &"skip_time", [])
-	else:
-		site.clock = fmod(site.clock + 2.0 / 24.0, 1.0)
-		_clock_wait = 0.0
+		site.set_time(clock)
 
 
 # --- Bewegung ---

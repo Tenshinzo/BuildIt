@@ -9,16 +9,18 @@ var player: Player
 var worker: Worker
 var show_fps := false
 
-var _money := UiKit.label("", 34, UiKit.BRASS)
-var _stage := UiKit.label("", 20)
+var _money := UiKit.title("€0", 46)
+var _stage := UiKit.label("", 21)
 var _bar := ProgressBar.new()
 var _count := UiKit.label("", 16, UiKit.MUTED)
 var _prompt := UiKit.label("", 21)
 var _fps := UiKit.label("", 15, UiKit.MUTED)
 var _slots: Array = []
 var _cap := UiKit.label("", 17, UiKit.MUTED)
+var _bag := Control.new()       ## Füllstand der Tasche, je Material ein Abschnitt
 var _tools: Array[PanelContainer] = []
-var _banner := UiKit.label("", 46, UiKit.BRASS)
+var _sheets: Array[Sheet] = []
+var _banner := UiKit.title("", 64)
 var _banner_sub := UiKit.label("", 22)
 var _shown_money := 0.0
 var _pop := 0.0
@@ -28,6 +30,12 @@ var _people := VBoxContainer.new()
 var _feed := VBoxContainer.new()
 var _gift := {}                 ## laufende Übergabe: gleiche Lieferungen zählen zusammen
 var net: Net
+var gadgets: Gadgets
+var _gadget := UiKit.label("", 18)
+var _boosts := UiKit.label("", 17, UiKit.GOOD)
+var _earned := UiKit.label("", 18, UiKit.GOOD)
+var _count_wait := 0.0
+var _left := ""
 var mic: Mic
 var _names := {}                ## pid -> Label, leuchtet beim Sprechen
 var _mic := UiKit.label("", 17, UiKit.MUTED)
@@ -46,25 +54,27 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	top.position = Vector2(24, 22)
 	add_child(top)
 	var rows := VBoxContainer.new()
-	rows.custom_minimum_size.x = 270
+	rows.custom_minimum_size.x = 280
 	rows.add_theme_constant_override("separation", 3)
 	top.add_child(rows)
 	rows.add_child(_money)
 	rows.add_child(_stage)
 	_bar.show_percentage = false
-	_bar.custom_minimum_size.y = 8
+	_bar.custom_minimum_size.y = 12
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color(1, 1, 1, 0.12)
-	back.set_corner_radius_all(4)
+	back.bg_color = Color(0, 0, 0, 0.30)
+	back.set_border_width_all(1)
+	back.border_color = Color(Sheet.LINE, 0.55)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = UiKit.BRASS
-	fill.set_corner_radius_all(4)
+	fill.border_color = Color(0, 0, 0, 0)
+	fill.set_border_width_all(2)
 	_bar.add_theme_stylebox_override("background", back)
 	_bar.add_theme_stylebox_override("fill", fill)
 	rows.add_child(_bar)
 	rows.add_child(_count)
 
-	_people.position = Vector2(30, 176)
+	_people.position = Vector2(30, 208)
 	_people.add_theme_constant_override("separation", 2)
 	add_child(_people)
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 26)
@@ -77,36 +87,18 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	_mic.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
 	add_child(_mic)
 
-	var low := VBoxContainer.new()
-	low.add_theme_constant_override("separation", 8)
-	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
-	low.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	low.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	add_child(low)
-	for i in 3:
-		var pc := PanelContainer.new()
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 12)
-		pc.add_child(line)
-		var key := UiKit.label(str(i + 1), 18, UiKit.MUTED)
-		var chip := ColorRect.new()
-		chip.color = Mats.TONES[i]
-		chip.custom_minimum_size = Vector2(6, 26)
-		var name_label := UiKit.label(ACTION[i], 20)
-		name_label.custom_minimum_size.x = 126
-		var mat := UiKit.label(Yard.NAMES[i], 17, UiKit.MUTED)
-		mat.custom_minimum_size.x = 58
-		var n := UiKit.label("0", 24)
-		n.custom_minimum_size.x = 34
-		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		for c: Control in [key, chip, name_label, mat, n]:
-			c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			line.add_child(c)
-		low.add_child(pc)
-		_tools.append(pc)
-		_slots.append([name_label, n])
-	_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	low.add_child(_cap)
+	_build_belt()
+	for l: Label in [_gadget, _boosts, _earned]:
+		l.add_theme_constant_override("outline_size", 6)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
+	_gadget.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_low.add_child(_gadget)
+	_low.move_child(_gadget, 0)
+	_boosts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_low.add_child(_boosts)
+	_low.move_child(_boosts, 0)
+	rows.add_child(_earned)
+	_earned.visible = false
 
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -115,16 +107,17 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	_prompt.add_theme_constant_override("outline_size", 7)
 	_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
 	add_child(_prompt)
-	for q in [[_banner, -210.0], [_banner_sub, -150.0]]:
-		var l: Label = q[0]
+	_banner.align = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for q in [[_banner, -240.0], [_banner_sub, -150.0]]:
+		var l: Control = q[0]
 		l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		l.position.y += q[1]
-		l.add_theme_constant_override("outline_size", 10)
-		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 		l.modulate.a = 0.0
 		add_child(l)
+	_banner_sub.add_theme_constant_override("outline_size", 10)
+	_banner_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_fps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 20)
 	_fps.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -133,6 +126,73 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 		_pop = 1.0
 		_pop_good = good)
 	worker.empty.connect(func(m: int) -> void: _alarm[m] = 1.0)
+
+
+var _low := VBoxContainer.new()
+
+
+## Drei Fächer mit dem echten Werkzeug darin, darunter die Tasche
+func _build_belt() -> void:
+	var low := _low
+	low.add_theme_constant_override("separation", 7)
+	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
+	low.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	low.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(low)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	low.add_child(row)
+	for i in 3:
+		var pc := PanelContainer.new()
+		var sheet := UiKit.box(0.7, 9.0)
+		sheet.grid = 13.0
+		pc.add_theme_stylebox_override("panel", sheet)
+		_sheets.append(sheet)
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 0)
+		pc.add_child(cell)
+		var head := HBoxContainer.new()
+		cell.add_child(head)
+		var key := UiKit.sign_label(str(i + 1), 19, Mats.TONES[i].lerp(Color.WHITE, 0.35))
+		key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(key)
+		var n := UiKit.sign_label("0", 27)
+		head.add_child(n)
+		var icon := ModelIcon.new(Vector2(122, 62))
+		cell.add_child(icon)
+		var name_label := UiKit.label(ACTION[i], 16, UiKit.MUTED)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(name_label)
+		row.add_child(pc)
+		_tools.append(pc)
+		_slots.append([name_label, n, icon])
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	low.add_child(line)
+	_bag.custom_minimum_size.y = 14
+	_bag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bag.draw.connect(_draw_bag)
+	line.add_child(_bag)
+	_cap.add_theme_constant_override("outline_size", 6)
+	_cap.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	_cap.add_theme_color_override("font_color", UiKit.PAPER)
+	line.add_child(_cap)
+
+
+func _draw_bag() -> void:
+	var r := Rect2(Vector2(), _bag.size)
+	_bag.draw_rect(r, Color(UiKit.INK, 0.75))
+	var full := maxf(1.0, site.capacity(player.pid))
+	var x := 0.0
+	for i in 3:
+		var w: float = r.size.x * site.players[player.pid].bag[i] / full
+		_bag.draw_rect(Rect2(x, 0, w, r.size.y), Mats.TONES[i].lerp(Color.WHITE, 0.12))
+		x += w
+	var tens := int(full / 10.0)
+	for i in range(1, tens):
+		_bag.draw_line(Vector2(r.size.x * i * 10.0 / full, 0), Vector2(r.size.x * i * 10.0 / full, r.size.y), Color(UiKit.INK, 0.8), 2.0)
+	_bag.draw_rect(r, Color(Sheet.LINE, 0.7), false, 1.5)
 
 
 ## Wer mitbaut, mit Helmfarbe
@@ -197,16 +257,60 @@ func gift(who: String, material: int, count: int) -> void:
 func announce(title: String, sub: String, seconds := 5.0) -> void:
 	_banner.text = title
 	_banner_sub.text = sub
-	for l: Label in [_banner, _banner_sub]:
+	for l: Control in [_banner, _banner_sub]:
 		var t := create_tween()
 		t.tween_property(l, "modulate:a", 1.0, 0.4)
 		t.tween_interval(seconds)
 		t.tween_property(l, "modulate:a", 0.0, 1.0)
 
 
+## Geld, das nicht direkt aus der Arbeit kommt, kurz unter der Kasse
+func earn(what: String, amount: float) -> void:
+	_earned.text = "%s  +€%s" % [what, ("%.2f" if amount < 10.0 else "%.0f") % amount]
+	_earned.visible = true
+	_earned.modulate.a = 1.0
+	var t := create_tween()
+	t.tween_interval(3.0)
+	t.tween_property(_earned, "modulate:a", 0.0, 0.8)
+	t.tween_callback(func() -> void: _earned.visible = false)
+
+
+## Was das eigene Tempo gerade hebt
+func _boosting() -> String:
+	var p: Dictionary = site.players[player.pid]
+	var out := PackedStringArray()
+	if p.double > 0.0:
+		out.append("Master builder x2  %d s" % ceili(p.double))
+	if p.coffee > 0.0:
+		out.append("Coffee  %d:%02d" % [int(p.coffee) / 60, int(p.coffee) % 60])
+	if p.boost > 1.03:
+		out.append("Speed +%d %%" % roundi((p.boost - 1.0) * 100.0))
+	if player.site.has(player.pid, "mj") and (player.fuel < 0.99 or player.flown):
+		out.append("Jetpack  %d %%" % roundi(player.fuel * 100.0))
+	return "     ".join(out)
+
+
+## Restliste: offene Teile des Abschnitts je Tätigkeit
+func _remaining() -> String:
+	var n := [0, 0, 0, 0]
+	for p in site.plan.parts:
+		if p.stage == site.stage and not site.is_done(p.id):
+			for i in range(site.step(p.id), p.steps.size()):
+				n[p.steps[i].act] += 1
+	var out := PackedStringArray()
+	for i in 4:
+		if n[i]:
+			out.append("%s %d" % [["Hammer", "Saw", "Screw", "Glass"][i], n[i]])
+	return "Left:  " + "   ".join(out)
+
+
 func _process(delta: float) -> void:
 	if site == null:
 		return
+	_gadget.text = gadgets.hint() if gadgets and player.active else ""
+	_gadget.visible = _gadget.text != ""
+	_boosts.text = _boosting()
+	_boosts.visible = _boosts.text != ""
 	_shown_money = lerpf(_shown_money, site.money, 1.0 - exp(-delta * 10.0))
 	if absf(_shown_money - site.money) < 0.5:
 		_shown_money = site.money
@@ -222,23 +326,31 @@ func _process(delta: float) -> void:
 		_bar.max_value = n.y
 		_bar.value = n.x
 		_count.text = "%d of %d parts" % [n.x, n.y] if n.y - n.x > 4 else _missing()
+		if site.has(player.pid, "ir"):
+			_count_wait -= delta
+			if _count_wait <= 0.0:
+				_count_wait = 0.5
+				_left = _remaining()
+			_count.text += "\n" + _left
 	var pid := player.pid
 	for i in 3:
 		var on := i == worker.tool
 		_alarm[i] = move_toward(_alarm[i], 0.0, delta * 1.2)
-		var s := UiKit.box(0.80 if on else 0.45, 9.0, 8)
-		s.content_margin_left = 14
-		s.content_margin_right = 14
-		if on:
-			s.border_width_left = 4
-			s.border_color = Mats.TONES[i]
-		s.bg_color = s.bg_color.lerp(Color(0.7, 0.12, 0.08, 0.9), _alarm[i])
-		_tools[i].add_theme_stylebox_override("panel", s)
+		var sheet := _sheets[i]
+		if sheet.alpha != (0.92 if on else 0.55) or sheet.warn != _alarm[i]:
+			sheet.alpha = 0.92 if on else 0.55
+			sheet.accent = Mats.TONES[i] if on else Color.TRANSPARENT
+			sheet.warn = _alarm[i]
+			sheet.emit_changed()
+			_tools[i].queue_redraw()
+		_slots[i][2].modulate = Color.WHITE if on else Color(0.75, 0.82, 0.90, 0.80)
+		_slots[i][2].show_tool(i, site.tier(pid, i))
 		var bag: int = site.players[pid].bag[i]
 		_slots[i][0].text = tool_name(i)
 		_slots[i][1].text = str(bag)
 		_slots[i][1].add_theme_color_override("font_color", UiKit.PAPER if site.supplied(pid, i) else UiKit.BAD)
 	_cap.text = "Bag  %d / %d" % [site.carried(pid), site.capacity(pid)]
+	_bag.queue_redraw()
 	_prompt.text = _hint()
 	_pop = move_toward(_pop, 0.0, delta * 3.0)
 	_voices()
@@ -256,7 +368,19 @@ func _voices() -> void:
 	for pid: int in _names:
 		if net.people.has(pid):
 			var on: bool = mic.sending if pid == player.pid else net.mates.has(pid) and net.mates[pid].voice.talking > 0.0
-			_names[pid].text = net.people[pid].name + ("   •))" if on else ("   (muted)" if net.muted.has(pid) else ""))
+			_names[pid].text = net.people[pid].name + _stock(pid) + ("   •))" if on else ("   (muted)" if net.muted.has(pid) else ""))
+
+
+## Materialfunk: was ein Mitspieler dabeihat und was ihm ausgeht
+func _stock(pid: int) -> String:
+	if pid == player.pid or not site.has(player.pid, "vm") or not site.players.has(pid):
+		return ""
+	var bag: Array = site.players[pid].bag
+	var low := PackedStringArray()
+	for i in 3:
+		if bag[i] < 3:
+			low.append(Yard.NAMES[i].to_lower())
+	return "   %d stone, %d wood, %d screws%s" % [bag[0], bag[1], bag[2], "   needs " + ", ".join(low) if low else ""]
 
 
 func tool_name(i: int) -> String:
@@ -300,6 +424,19 @@ func _hint() -> String:
 		if worker.use.has("slot"):
 			return "[E]  Fit the pane"
 		return "[E]  Put it back" if worker.use.has("rack") else "[E]  Set the pane down"
+	if worker.use.has("thing") and site.field.things.has(worker.use.thing):
+		return _thing_hint(worker.use.thing)
+	if player.pushing:
+		if worker.use.has("supply"):
+			var full := site.space(player.pid) <= 0
+			return "The wheelbarrow is full" if full else "[E]  Hold to load %s     (%d of %d)" % [Yard.NAMES[worker.use.supply].to_lower(), Field.BARROW_SIZE - site.space(player.pid), Field.BARROW_SIZE]
+		return "Take the wheelbarrow to a supply pile or to a crate"
+	if player.hauling:
+		return ""
+	if worker.use.has("lift"):
+		return "[E]  Move the lift"
+	if worker.use.has("zip"):
+		return "[E]  Ride the zip line"
 	if worker.use.has("rack"):
 		return "[E]  Take a glass pane" if site.panes.size() < Site.MAX_PANES else "%d loose panes are enough. Use those first" % Site.MAX_PANES
 	if worker.use.has("pane"):
@@ -308,6 +445,8 @@ func _hint() -> String:
 		return "%s     needs a pane from the glass rack" % site.plan.parts[worker.use.slot].label
 	if worker.use.has("bench"):
 		return "[E]  Open workbench"
+	if worker.use.has("coffee"):
+		return "[E]  Have a coffee"
 	if worker.use.has("supply"):
 		var m: String = Yard.NAMES[worker.use.supply].to_lower()
 		if site.carried(player.pid) >= site.capacity(player.pid):
@@ -337,6 +476,23 @@ func _hint() -> String:
 		if a >= 0:
 			return "%s     needs the %s  [%d]" % [site.plan.parts[worker.other].label, tool_name(a).to_lower(), a + 1]
 	return ""
+
+
+func _thing_hint(id: int) -> String:
+	var bag: Array = site.field.things[id].bag
+	var barrow: bool = site.field.things[id].kind == Field.BARROW
+	var inside := "%s   %d stone, %d wood, %d screws" % ["Wheelbarrow" if barrow else "Crate", bag[0], bag[1], bag[2]]
+	var m: String = Yard.NAMES[worker.tool].to_lower()
+	if player.pushing:
+		return inside + "\n[Q]  Hold to unload     [E]  Hold to load"
+	if player.hauling:
+		return inside
+	inside += "\n[E]  Take %s     [Q]  Put %s in" % [m, m]
+	if not barrow:
+		inside += "     [G]  Carry"
+		if site.shared.has("vx"):
+			inside += "\n[R]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")
+	return inside
 
 
 ## Kreisende Sterne, solange man benommen am Boden sitzt
@@ -385,4 +541,8 @@ func _draw() -> void:
 				var hot := worker.gauge >= worker.zone.x and worker.gauge <= worker.zone.y
 				draw_arc(c, r, from, from + TAU * worker.gauge, 48, Color(1, 1, 1) if hot else tone, 4.0, true)
 		Plan.SAW:
+			if worker.cut and not player.cam.is_position_behind(worker.cut.pos):      # dunkler Rand, damit der Punkt auch vor hellem Metall auffällt
+				var at := player.cam.unproject_position(worker.cut.pos) * size / get_viewport().get_visible_rect().size
+				draw_arc(at, 11.0, 0, TAU, 32, Color(0, 0, 0, 0.55), 5.0, true)
+				draw_arc(at, 11.0, 0, TAU, 32, Color(1.0, 0.88, 0.55), 2.5, true)
 			draw_arc(c, 16.0, 0, TAU, 40, Color(tone.lerp(UiKit.BRASS, worker.accuracy), 0.45 + 0.5 * worker.accuracy), 2.0 + 2.0 * worker.accuracy, true)

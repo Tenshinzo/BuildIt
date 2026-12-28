@@ -30,6 +30,10 @@ var _away: Button
 var _note := UiKit.label("", 17, UiKit.MUTED)
 var tutorial := false       ## im Vogelhaus: überspringen statt Freunde
 var trained := false
+var sandbox := false        ## Testwelt
+var _tools: Array[Button] = []    ## nur in der Testwelt
+signal unlock
+signal restart
 var _site: Array[Button] = []     ## nur auf einer Baustelle sinnvoll
 
 
@@ -53,9 +57,10 @@ func setup() -> void:
 	rows.add_theme_constant_override("separation", 10)
 	rows.custom_minimum_size.x = 440
 	add_child(rows)
-	rows.add_child(UiKit.label("BuildIt %s" % Updater.current(), 32, UiKit.BRASS))
+	rows.add_child(UiKit.title("BuildIt", 50))
+	rows.add_child(UiKit.label("Version %s" % Updater.current(), 16, UiKit.MUTED))
 	rows.add_child(_note)
-	var go := UiKit.button("Continue")
+	var go := UiKit.primary(UiKit.button("Continue"))
 	go.pressed.connect(func() -> void: closed.emit())
 	rows.add_child(go)
 	var f2 := UiKit.button("Friends")
@@ -64,6 +69,13 @@ func setup() -> void:
 	_skip = UiKit.button("Skip tutorial")
 	_skip.pressed.connect(func() -> void: skip.emit())
 	rows.add_child(_skip)
+	var all := UiKit.button("Unlock all upgrades")
+	all.pressed.connect(func() -> void: unlock.emit())
+	var over := UiKit.button("Start the parts over")
+	over.pressed.connect(func() -> void: restart.emit())
+	_tools = [all, over]
+	for b in _tools:
+		rows.add_child(b)
 	_quality = UiKit.button("")
 	_quality.pressed.connect(func() -> void: quality = (quality + 1) % 3; _apply())
 	rows.add_child(_quality)
@@ -101,10 +113,14 @@ func open(on_site: bool) -> void:
 	visible = true
 	for b in _site:
 		b.visible = on_site
-	_site[0].visible = on_site and not tutorial
+	_site[0].visible = on_site and not tutorial and not sandbox
+	for b in _tools:
+		b.visible = on_site and sandbox
 	_skip.visible = on_site and tutorial and not trained
-	_away.text = "Back to the start screen" if tutorial else "Save and leave"
+	_away.text = "Back to the start screen" if tutorial or sandbox else "Save and leave"
 	_note.text = "Tutorial. The birdhouse is not saved." if tutorial else "Test build. Your site is saved automatically."
+	if sandbox:
+		_note.text = "Test world. Nothing here is saved."
 	reset_size()
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 
