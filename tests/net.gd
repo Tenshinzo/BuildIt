@@ -3,7 +3,7 @@ extends Node
 ## godot --headless --path . -- run=net user=host
 ## godot --headless --path . -- run=net user=mia
 ## godot --headless --path . -- run=net user=tom     (hat denselben Schlüssel wie der Host, wie ein zweites Fenster)
-## Mit code=1 läuft alles über die Vermittlung aus BUILDIT_LOBBY statt übers lokale Netz.
+## Mit code=1 läuft alles über die Vermittlung aus project.godot oder BUILDIT_LOBBY statt übers lokale Netz.
 
 var game: Node
 var me := ""
@@ -17,6 +17,9 @@ func _ready() -> void:
 		if a.begins_with("user="):
 			me = a.trim_prefix("user=")
 		code = code or a == "code=1"
+	if not code:
+		# Ohne Vermittlung öffnet der Host im lokalen Netz.
+		ProjectSettings.set_setting("buildit/lobby", "")
 	game.menu.tips = false
 	Engine.max_fps = 60
 	await get_tree().process_frame
