@@ -13,12 +13,14 @@ var site: Site
 var pid := 1
 var cam := Camera3D.new()
 var lamp := SpotLight3D.new()
+var shade := BodyShadow.new()
 var active := true            ## false, solange ein Fenster offen ist
 var sensitivity := 1.0
 var yaw := 0.0
 var pitch := 0.0
 var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
+var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
 var hand := Vector3.INF        ## wo die rechte Hand das Werkzeug hält, für den Schatten
 signal stepped
 signal landed
@@ -63,7 +65,6 @@ func _ready() -> void:
 	lamp.visible = false
 	lamp.shadow_caster_mask &= ~BodyShadow.LAYER
 	cam.add_child(lamp)
-	var shade := BodyShadow.new()
 	shade.player = self
 	add_child(shade)
 
@@ -167,6 +168,7 @@ func _process(delta: float) -> void:
 	var body := get_global_transform_interpolated().origin
 	cam.global_position = body + Vector3(0, EYE - 0.98 * lying - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)
 	cam.rotation = Vector3(pitch + sin(daze) * 0.06 * lying + randf_range(-1, 1) * _shake * 0.4, yaw + randf_range(-1, 1) * _shake * 0.4, cos(_bob) * 0.0016 * amp + cos(daze) * 0.11 * lying)
+	cam.global_position -= cam.global_basis.z * lean
 
 
 ## Für Aufnahmen und Testläufe: direkt hinschauen

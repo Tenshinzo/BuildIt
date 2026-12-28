@@ -48,6 +48,14 @@ func has(pid: int, upgrade: String) -> bool:
 	return players[pid].up.has(upgrade) or shared.has(upgrade)
 
 
+## Werkzeugstufe
+func tier(pid: int, act: int) -> int:
+	for t in [3, 2, 1]:
+		if has(pid, TOOL_UPGRADE[act].left(1) + str(t + 1)):
+			return t
+	return 0
+
+
 func rate(pid: int, act: int) -> float:
 	var r: float = RATE[1 if has(pid, TOOL_UPGRADE[act]) else 0]
 	return r * (1.05 if has(pid, "t0") else 1.0)

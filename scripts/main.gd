@@ -19,6 +19,7 @@ var online := Online.new()
 var lan := Lan.new()
 var start := Start.new()
 var mic := Mic.new()
+var flow := Flow.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
 var views: Array[PartView] = []
 var glass := [-1, -1]
@@ -108,6 +109,11 @@ func _ready() -> void:
 	for n: Node in [online, lan, net]:
 		add_child(n)
 	add_child(mic)
+	flow.site = site
+	flow.player = player
+	flow.net = net
+	flow.yard = yard
+	add_child(flow)
 	hud.mic = mic
 	start.setup(net, online, lan, mic)
 	ui.add_child(start)
@@ -274,6 +280,7 @@ func _enter(at: Vector3) -> void:
 	player.velocity = Vector3.ZERO
 	player.reset_physics_interpolation()
 	worker.refresh_models()
+	flow.reset()
 	hud.visible = true
 	menu.visible = false
 	start.close()

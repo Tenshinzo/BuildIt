@@ -1,0 +1,179 @@
+extends Node
+## Bilder von Arm, Werkzeugstufen, Ausrüstung und wanderndem Material:
+## godot --path . -- run=hands        mit only=gear,work,flow,feet nur einzelne Reihen
+
+var game: Node
+var only := []
+
+
+func shot(name: String, frames := 30) -> void:
+	for i in frames:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var im := get_viewport().get_texture().get_image()
+	im.resize(1600, int(1600.0 * im.get_height() / im.get_width()), Image.INTERPOLATE_LANCZOS)
+	im.save_jpg("res://shots/h_%s.jpg" % name, 0.9)
+
+
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute("res://shots")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("only="):
+			only = a.trim_prefix("only=").split(",")
+	game.menu.tips = false
+	game._settings()
+	game.hud.visible = false
+	await get_tree().process_frame
+	for what in ["gear", "work", "flow", "feet"]:
+		if only.is_empty() or what in only:
+			await call(what)
+	get_tree().quit()
+
+
+func _tiers(pid: int, t: int) -> void:
+	var up: Dictionary = game.site.players[pid].up
+	for i in 3:
+		up[["h", "s", "d"][i] + str(t + 1)] = true
+
+
+func _go(at: Vector3, look: Vector3) -> void:
+	var p: Player = game.player
+	p.global_position = at
+	p.velocity = Vector3.ZERO
+	p.reset_physics_interpolation()
+	p.face(look)
+
+
+## Ausrüstung von nichts bis alles, von vorn und von hinten
+func gear() -> void:
+	game.worker.visible = false
+	game.player.active = false
+	var sets := [[0, []], [1, ["v0", "m0", "t0"]], [2, ["v0", "v1", "m0", "m1", "t0", "t1", "il"]], [3, ["v0", "v1", "v2", "m0", "m1", "t0", "t1", "t2", "il", "is"]]]
+	_go(Vector3(8, 0, 27.2), Vector3(8, 0.95, 22.5))
+	var all := []
+	for i in 8:
+		var pid := 900 + i
+		game.site.join(pid)
+		for u in sets[i % 4][1]:
+			game.site.players[pid].up[u] = true
+		_tiers(pid, sets[i % 4][0])
+		var r := Robot.new(Robot.COLORS[i % 4])
+		game.add_child(r)
+		r.position = Vector3(8.0 + (i % 4 - 1.5) * 1.0 + (0.5 if i > 3 else 0.0), 0, 24.6 if i < 4 else 22.8)
+		r.rotation.y = 2.7 if i < 4 else -0.45
+		r.tool = i % 3
+		r.wear(game.site, pid)
+		r.tier = game.site.tier(pid, r.tool)
+		all.append(r)
+	for f in 60:
+		for r: Robot in all:
+			r.animate(0.016)
+		await get_tree().process_frame
+	await shot("gear")
+	for r: Robot in all:
+		r.queue_free()
+	game.worker.visible = true
+	game.player.active = true
+
+
+## Jede Tätigkeit mit jeder Stufe aus der eigenen Sicht, dazu dieselbe Haltung an einer Figur daneben
+func work() -> void:
+	var s: Site = game.site
+	var pid: int = game.player.pid
+	var mate := Robot.new(Robot.COLORS[2])
+	game.add_child(mate)
+	for t in 4:
+		if t > 0:
+			_tiers(pid, t)
+		game.worker.refresh_models()
+		for tool in 3:
+			var id := -1
+			while id < 0:
+				for p in s.plan.parts:
+					if s.is_open(p.id) and s.act(p.id) == tool:
+						id = p.id
+						break
+				if id < 0:
+					for p in s.plan.parts:
+						if s.is_open(p.id):
+							s.players[pid].bag[s.act(p.id)] = 99
+							s.work(pid, p.id, s.act(p.id), 2.0)
+							break
+			s.players[pid].bag = [99, 99, 99]
+			var v: PartView = game.views[id]
+			var goal := v.global_position
+			var from := goal + Vector3(0.5, 0, 1.6 if t % 2 == 0 else 2.2)
+			from.y = maxf(0.0, goal.y - 0.9) if goal.y > 1.0 else 0.0
+			game.player.set_physics_process(false)
+			_go(from, goal)
+			game.worker.select(tool)
+			await shot("rest%d%d" % [tool, t], 20)
+			var eye: Vector3 = from + Vector3(0, Player.EYE, 0)
+			if tool == Plan.SAW:
+				goal = v.cut_spot(eye).pos
+			elif tool == Plan.SCREW:
+				goal = v.screw_spot().origin
+			game.player.face(goal)
+			for i in 6:
+				await get_tree().physics_frame
+			game.worker.press()
+			await shot("work%d%d" % [tool, t], 14)
+			# Mitspieler von der Seite
+			var spot: Array[Vector3] = game.worker.spot()
+			if spot.is_empty():
+				print("nichts getroffen: ", tool, " ", t)
+			else:
+				mate.global_position = from
+				mate.rotation.y = game.player.yaw
+				mate.pitch = game.player.pitch
+				mate.tool = tool
+				mate.wear(s, pid)
+				mate.tier = s.tier(pid, tool)
+				mate.action = tool
+				mate.spot = spot
+				game.worker.release()
+				game.worker.visible = false
+				game.player.shade.visible = false
+				_go(from + Vector3(2.4, 0.3, 0.5), (from + goal) * 0.5 + Vector3(0, 0.5, 0))
+				for i in 40:
+					mate.swing = fmod(i * 0.016 + 0.30, 0.72)
+					mate.animate(0.016)
+					await get_tree().process_frame
+				await shot("mate%d%d" % [tool, t], 1)
+				game.worker.visible = true
+				game.player.shade.visible = true
+			mate.global_position = Vector3(0, -50, 0)
+			game.worker.release()
+	game.player.set_physics_process(true)
+	mate.queue_free()
+
+
+func flow() -> void:
+	for m in 3:
+		var pile: Vector3 = game.flow._pile(m)
+		_go(Vector3(pile.x - 2.4, 0, pile.z + 0.3), pile)
+		for i in 10:
+			await get_tree().physics_frame
+		game.site.players[game.player.pid].bag = [0, 0, 0]
+		game.flow.reset()
+		game.worker.take_held = true
+		await shot("take%d" % m, 30)
+		game.worker.take_held = false
+		for i in 40:
+			await get_tree().process_frame
+		game.worker.back_held = true
+		await shot("back%d" % m, 22)
+		game.worker.back_held = false
+		for i in 40:
+			await get_tree().process_frame
+	print("Stücke angelegt: %d, unterwegs: %d" % [game.flow._made, game.flow._pieces.size()])
+
+
+func feet() -> void:
+	for u in ["m0", "m1", "v0"]:
+		game.site.players[game.player.pid].up[u] = true
+	_go(Vector3(2, 0, 25), Vector3(2.05, 0.2, 24.4))
+	game.player.auto_move = Vector2(0, -0.6)
+	await shot("feet", 50)
+	game.player.auto_move = Vector2.ZERO
+	await shot("feet2", 50)

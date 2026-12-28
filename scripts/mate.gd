@@ -3,7 +3,7 @@ extends Node3D
 ## Ein Mitspieler. Es kommen 20 Zustände je Sekunde an. Gezeigt wird er eine Zehntelsekunde später,
 ## dann liegt fast immer schon der nächste Zustand vor und die Bewegung ist glatt.
 
-const BYTES := 30
+const BYTES := 42
 const DELAY := 0.11
 const FORGET := 4.0             ## Sekunden ohne Nachricht, bis die Figur verschwindet
 
@@ -11,6 +11,7 @@ var pid := 0
 var title := ""
 var color := 0
 var sounds: Sounds
+var site: Site
 var raw := PackedByteArray()    ## letzter Zustand, reicht der Host an die anderen weiter
 var robot: Robot
 var voice := VoiceOut.new()
@@ -91,6 +92,12 @@ static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
 	b[27] = int(p.is_on_floor()) | int(p.stun > 0.0) << 1 | int(p.lamp.visible) << 2
 	b[28] = w.tool | w.tier() << 2 | (w.action() + 1) << 4
 	b[29] = w.strikes & 255
+	var s := w.spot()            # Arbeitsstelle, damit das Werkzeug auch bei anderen genau dort aufliegt
+	if s.size() == 3:
+		for i in 3:
+			b.encode_half(30 + i * 2, s[0][i] - p.global_position[i])
+			b.encode_s8(36 + i, roundi(s[1][i] * 127.0))
+			b.encode_s8(39 + i, roundi(s[2][i] * 127.0))
 	return b
 
 
@@ -104,6 +111,12 @@ func receive(b: PackedByteArray) -> void:
 	# Unsinnige Werte einer kaputten Gegenstelle gar nicht erst anfassen
 	if not (at.is_finite() and v.is_finite() and is_finite(yaw) and is_finite(pitch)) or at.length() > 500.0 or (b[28] & 3) > 2:
 		return
+	var spot: Array[Vector3] = []
+	var off := Vector3(b.decode_half(30), b.decode_half(32), b.decode_half(34))
+	var n := Vector3(b.decode_s8(36), b.decode_s8(37), b.decode_s8(38))
+	var along := Vector3(b.decode_s8(39), b.decode_s8(40), b.decode_s8(41))
+	if off.is_finite() and off.length() < 6.0 and n.length() > 60.0 and along.length() > 60.0 and absf(n.normalized().dot(along.normalized())) < 0.99:
+		spot = [at + off, n.normalized(), along.normalized()]
 	var t := b.decode_u32(1) * 0.001
 	if not _log.is_empty() and t <= _log[-1].t and _log[-1].t - t < 5.0:
 		return
@@ -113,7 +126,7 @@ func receive(b: PackedByteArray) -> void:
 	if absf(_heard - t - _offset) > 3.0 or not _log.is_empty() and t < _log[-1].t:
 		_offset = _heard - t
 		_log.clear()
-	_log.append({"t": t, "at": at, "v": v, "yaw": yaw, "pitch": pitch, "flags": b[27], "tool": b[28], "strikes": b[29]})
+	_log.append({"t": t, "at": at, "v": v, "yaw": yaw, "pitch": pitch, "flags": b[27], "tool": b[28], "strikes": b[29], "spot": spot})
 	if _log.size() > 20:
 		_log.pop_front()
 
@@ -148,7 +161,11 @@ func _process(delta: float) -> void:
 	robot.tool = s.tool & 3
 	robot.tier = s.tool >> 2 & 3
 	robot.action = (s.tool >> 4) - 1
+	if not s.spot.is_empty():       # beim Loslassen bleibt die letzte Stelle, bis der Arm zurück ist
+		robot.spot = s.spot
 	robot.swing += delta
+	if site and site.players.has(pid):
+		robot.wear(site, pid)
 	_lamp.visible = s.flags & 4
 	_lamp.rotation = Vector3(robot.pitch, yaw, 0)
 	if s.strikes != _strikes:
