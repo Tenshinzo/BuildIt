@@ -6,7 +6,7 @@ signal closed
 signal bought(id: String)
 
 const HANDBOOK := [
-	["Hammer", 0, "For stone, wall panels and slate. Uses stone. Click in rhythm: a blow in the right moment counts 50 % more. Holding the button hits steadily, but without the bonus."],
+	["Hammer", 0, "For blocks, wall panels and slate. Uses stone. Click in rhythm: a blow in the right moment counts 50 % more. Holding the button hits steadily, but without the bonus."],
 	["Saw", 1, "For beams, floorboards and planks. Uses wood. Hold the button and follow the bright dot with the crosshair. Staying close saws up to 50 % faster."],
 	["Screwdriver", 2, "For brackets, boards and glass. Uses screws. Hold to turn, let go in the golden zone: the screw sits at once and the next one starts by itself. Click or let go in its golden zone to keep the streak going. Miss it and you have to press again for every screw."],
 	["Material", -1, "One piece lasts for 5 seconds of work, no matter how good the tool is. Better tools get more done with each piece. Supplies are free and never run out, the price is the walk."],
@@ -183,7 +183,7 @@ func _fill() -> void:
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 16)
 		pc.add_child(line)
-		var kind: int = Hud.ACTION.find(u.sub)
+		var kind: int = Hud.ACTION.find(u.sub) if str(u.id).right(1).is_valid_int() else -1
 		if kind >= 0:           # das Werkzeug selbst als Bild
 			var icon := ModelIcon.new(Vector2(104, 58))
 			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER

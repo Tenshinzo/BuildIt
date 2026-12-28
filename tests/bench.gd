@@ -36,8 +36,9 @@ func _ready() -> void:
 	env.glow_enabled = true
 	env.glow_intensity = 0.4
 	root.add_child(e)
+	var sun_z := float(opts.get("sun", "0.75"))
 	var sun := DirectionalLight3D.new()
-	sun.basis = Basis.looking_at(Vector3(0.55, -0.70, 0.75))
+	sun.basis = Basis.looking_at(Vector3(0.55, -0.50, sun_z))
 	sun.light_energy = 0.25 if night else 2.6
 	sun.light_color = Color(0.55, 0.7, 1.0) if night else Color(1.0, 0.90, 0.74)
 	sun.shadow_enabled = true
@@ -55,6 +56,8 @@ func _ready() -> void:
 	cam.fov = 42.0
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	get_viewport().use_taa = false
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	get_viewport().scaling_3d_scale = float(opts.get("scale", "1.0"))
 	for n: String in opts.get("names", "bench0,bench4").split(","):
 		var show := Node3D.new()
 		root.add_child(show)
@@ -67,8 +70,23 @@ func _ready() -> void:
 			var y := Yard.new()
 			show.add_child(y)
 			y.position = Vector3.ZERO
-			cam.look_at_from_position(Vector3(-0.8, 2.1, 5.8 if opts.has("far") else 4.2), Vector3(1.2, 0.8, 0.0))
-		for i in 6:
+			y.station.show_level(int(opts.get("level", "0")))
+			cam.look_at_from_position(Vector3(-2.2, 2.4, 6.6), Vector3(1.3, 0.75, 0.3))
+		elif n == "house":
+			for p in Plan.new().parts:
+				var i := MeshInstance3D.new()
+				i.mesh = Shapes.body(p)
+				i.transform = p.xform
+				i.material_override = Mats.glass() if p.shape == &"glass" else Mats.build(p.material)
+				show.add_child(i)
+				if p.screws.size() + p.plates.size() > 0:
+					var h := MeshInstance3D.new()
+					h.mesh = Shapes.hardware(p)
+					h.transform = p.xform
+					h.material_override = Mats.graphite()
+					show.add_child(h)
+			cam.look_at_from_position(Vector3(-6.0, 2.6, 8.8), Vector3(0.0, 2.35, 0.0))
+		for i in int(opts.get("frames", "6")):
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("res://shots/m_%s%s.jpg" % [n, "_night" if night else ""], 0.93)

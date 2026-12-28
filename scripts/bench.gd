@@ -6,7 +6,7 @@ extends Node3D
 const TOP := 0.925
 const NAMES: Array[String] = ["Trestle table", "Steel bench", "Workstation", "Pro station", "Future lab"]
 ## Ab welchem Anteil aller Upgrade-Preise die Stufe erreicht ist
-const SHARES: Array[float] = [0.0, 0.07, 0.25, 0.50, 0.80]
+const SHARES: Array[float] = [0.0, 0.04, 0.20, 0.45, 0.80]
 
 var level := -1
 var _model: Node3D

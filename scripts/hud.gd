@@ -274,7 +274,7 @@ func _process(delta: float) -> void:
 			sheet.emit_changed()
 			_tools[i].queue_redraw()
 		_slots[i][2].modulate = Color.WHITE if on else Color(0.75, 0.82, 0.90, 0.80)
-		_slots[i][2].show_tool(i, int(site.has(pid, Site.TOOL_UPGRADE[i])))
+		_slots[i][2].show_tool(i, site.tier(pid, i))
 		var bag: int = site.players[pid].bag[i]
 		_slots[i][0].text = tool_name(i)
 		_slots[i][1].text = str(bag)
