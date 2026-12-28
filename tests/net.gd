@@ -90,7 +90,7 @@ func finish(stage: int) -> void:
 
 
 func _host() -> void:
-	for f in ["open", "tom_in", "gave", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
+	for f in ["open", "tom_in", "gave", "arm", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
 		DirAccess.remove_absolute("user://flag_" + f)
 	for d in ["host", "mia", "tom"]:
 		if DirAccess.dir_exists_absolute("user://test_worlds_" + d):
@@ -118,7 +118,13 @@ func _host() -> void:
 	check(not s.has(pid, "h2"), "Mias Hammer gehört nur Mia")
 	check(s.panes.size() == 1 and s.panes.values()[0].at.origin.distance_to(Vector3(4, 0, 26)) < 0.01, "Mias Scheibe steht auch hier")
 	await until(func() -> bool: return s.players[pid].bag[0] == 3, "drei Steine von Mia bekommen")
+	await until(func() -> bool: return game.flow._made > 0, "Material fliegt sichtbar", 2.0)
 	flag("gave")
+	await until(func() -> bool: return mate("Mia").robot.spot.size() == 3 and mate("Mia").robot.action == Plan.HAMMER, "Mias Hammer liegt an der Arbeitsstelle")
+	var m := mate("Mia")
+	check(m.robot.spot[0].distance_to(m.global_position + Vector3(0, 1.5, 0)) < Worker.REACH + 0.5, "in Reichweite: %.2f m" % m.robot.spot[0].distance_to(m.global_position))
+	check(m.robot.tier == 1 and m.robot._gear_key.begins_with("[1, 0, 0]"), "Mia trägt den gekauften Hammer")
+	flag("arm")
 	await until(func() -> bool: return seen("mia_far"), "Mia ist weit weg")
 	await wait(1.0)
 	check(s.players[pid].bag[0] == 3, "Weitergeben geht nur aus der Nähe")
@@ -187,6 +193,17 @@ func _mia() -> void:
 	await until(func() -> bool: return tris.visible and tris.global_position.distance_to(Vector3(0, 0, 26)) < 0.3, "Tristan steht am Lager")
 	s.give(pid, tris.pid, 0, 3)
 	await until(func() -> bool: return seen("gave"), "Übergabe hat geklappt")
+	await until(func() -> bool: return game.flow._made > 0, "Material fliegt sichtbar", 2.0)
+	for p in s.plan.parts:           # wirklich hinstellen und hämmern, die anderen sehen Arm und Stelle
+		if s.is_open(p.id) and s.act(p.id) == Plan.HAMMER:
+			game.player.global_position = p.xform.origin * Vector3(1, 0, 1) + Vector3(signf(p.xform.origin.x) * 1.3, 0, 0)
+			game.player.face(p.xform.origin)
+			break
+	game.worker.select(Plan.HAMMER)
+	await wait(0.3)
+	game.worker.press()
+	await until(func() -> bool: return seen("arm"), "Tristan sieht Mia hämmern")
+	game.worker.release()
 	game.player.global_position = Vector3(20, 0, 26)
 	await wait(0.7)
 	s.give(pid, tris.pid, 0, 2)

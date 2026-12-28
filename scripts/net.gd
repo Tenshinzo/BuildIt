@@ -260,6 +260,7 @@ func _everyone(all: Dictionary) -> void:
 			m.title = people[pid].name
 			m.color = people[pid].color
 			m.sounds = sounds
+			m.site = site
 			mates[pid] = m
 			add_child(m)
 	changed.emit()
