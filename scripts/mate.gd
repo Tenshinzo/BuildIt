@@ -89,7 +89,7 @@ static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
 		b.encode_half(21 + i * 2, p.velocity[i])
 	b.encode_half(17, wrapf(p.yaw, -PI, PI))
 	b.encode_half(19, p.pitch)
-	b[27] = int(p.is_on_floor()) | int(p.stun > 0.0) << 1 | int(p.lamp.visible) << 2
+	b[27] = int(p.is_on_floor()) | int(p.stun > 0.0) << 1 | int(p.lamp.visible) << 2 | int(p.climbing > 0.0) << 3
 	b[28] = w.tool | w.tier() << 2 | (w.action() + 1) << 4
 	b[29] = w.strikes & 255
 	var s := w.spot()            # Arbeitsstelle, damit das Werkzeug auch bei anderen genau dort aufliegt
@@ -158,6 +158,7 @@ func _process(delta: float) -> void:
 	robot.velocity = Basis(Vector3.UP, -yaw) * (a.v as Vector3).lerp(b.v, k)
 	robot.grounded = s.flags & 1
 	robot.stunned = s.flags & 2
+	robot.climbing = s.flags & 8
 	robot.tool = s.tool & 3
 	robot.tier = s.tool >> 2 & 3
 	robot.action = (s.tool >> 4) - 1

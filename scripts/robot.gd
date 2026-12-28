@@ -23,6 +23,7 @@ var velocity := Vector3.ZERO     ## im Raum der Figur
 var grounded := true
 var pitch := 0.0                 ## Blick nach oben oder unten
 var stunned := false
+var climbing := false            ## zieht sich gerade an einer Kante hoch
 var tool := 0
 var tier := 0
 var action := -1                 ## -1 nichts, sonst das arbeitende Werkzeug
@@ -54,6 +55,7 @@ var _time := randf() * 10.0
 var _walk := 0.0
 var _air := 0.0
 var _sit := 0.0
+var _climb := 0.0
 var _squash := 0.0
 var _was_grounded := true
 var _work := 0.0
@@ -460,6 +462,7 @@ func animate(delta: float) -> void:
 	_walk = ease_in.call(_walk, clampf(speed / 2.0, 0.0, 1.0) if grounded and not stunned else 0.0, 12.0)
 	_air = ease_in.call(_air, 0.0 if grounded or stunned else 1.0, 10.0)
 	_sit = ease_in.call(_sit, 1.0 if stunned else 0.0, 14.0 if stunned else 5.0)
+	_climb = ease_in.call(_climb, 1.0 if climbing and not stunned else 0.0, 16.0)
 	_work = ease_in.call(_work, 1.0 if action >= 0 and not stunned else 0.0, 12.0)
 	if grounded and not _was_grounded:
 		_squash = 1.0
@@ -550,7 +553,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var from := hip + body * Vector3(-SHOULDER.x, SHOULDER.y, 0)
 	var free := Vector3(-0.05, -0.47 + 0.10 * _walk, -0.05 - sin(_phase) * 0.24 * _walk)
 	free = free.lerp(aim * 0.36 + Vector3(0.12, -0.14, 0), _work * 0.8)
-	free = free.lerp(Vector3(-0.34, 0.10 + 0.08 * sin(_time * 14.0), -0.12), _air).lerp(Vector3(0.09, 0.22, -0.06), _sit)
+	free = free.lerp(Vector3(-0.34, 0.10 + 0.08 * sin(_time * 14.0), -0.12), _air).lerp(Vector3(0.09, 0.22, -0.06), _sit).lerp(Vector3(0.02, 0.18, -0.42), _climb)
 	var goal := from + free
 	goal.y = maxf(goal.y, 0.05)
 	_hand[0] = goal if not _started else (_hand[0] as Vector3).lerp(goal, ease_hand)
@@ -569,7 +572,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		return
 	var grip := ToolPose.grip(tool, tier)
 	free = Vector3(0.05, -0.34, -0.24 - sin(_phase + PI) * 0.08 * _walk)
-	free = free.lerp(Vector3(0.34, 0.10 + 0.08 * sin(_time * 14.0 + 2.0), -0.12), _air * 0.35).lerp(Vector3(0.16, -0.40, 0.24), _sit)
+	free = free.lerp(Vector3(0.34, 0.10 + 0.08 * sin(_time * 14.0 + 2.0), -0.12), _air * 0.35).lerp(Vector3(0.16, -0.40, 0.24), _sit).lerp(Vector3(-0.02, 0.18, -0.42), _climb)
 	var hold := _hold()
 	goal = from + free
 	goal.y = maxf(goal.y, 0.05)

@@ -102,7 +102,7 @@ func work() -> void:
 			s.players[pid].bag = [99, 99, 99]
 			var v: PartView = game.views[id]
 			var goal := v.global_position
-			var from := goal + Vector3(0.5, 0, 1.6 if t % 2 == 0 else 2.2)
+			var from := goal + Vector3(0.5, 0, 1.1 if t % 2 == 0 else 1.6)
 			from.y = maxf(0.0, goal.y - 0.9) if goal.y > 1.0 else 0.0
 			game.player.set_physics_process(false)
 			_go(from, goal)

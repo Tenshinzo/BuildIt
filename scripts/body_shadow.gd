@@ -25,6 +25,7 @@ func _process(delta: float) -> void:
 	robot.grounded = player.is_on_floor()
 	robot.stunned = player.stun > 0.0
 	robot.pitch = player.pitch
+	robot.climbing = player.climbing > 0.0
 	robot.tool = tool
 	if player.site.players.has(player.pid):
 		robot.wear(player.site, player.pid)
