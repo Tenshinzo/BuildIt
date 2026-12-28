@@ -13,6 +13,9 @@ func _ready() -> void:
 	for u in Upgrades.LIST:
 		cost += u.price
 	check(s.money > cost, "Das Geld reicht für alle Upgrades (%.0f)" % cost)
+	await tap(KEY_T)
+	check(s.skip > 0.0, "T spult in der Testwelt vor")
+	s.skip = 0.0
 	await look("testwelt", Vector3(26, 13, 27), Vector3(0, 1, 4))
 	await look("testwelt_teile", Vector3(13, 4.5, 20), Vector3(13, 0.5, 6))
 	# Stein: erst setzen, der Überstand steht dabei schon da

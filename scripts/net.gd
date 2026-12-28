@@ -292,10 +292,6 @@ func _ask(what: StringName, args: Array) -> void:
 	if state != HOST or not _pids.has(id):
 		return
 	var pid: int = _pids[id]
-	if what == &"skip_time":
-		site.skip = minf(site.skip + Site.SKIP, 1.0)
-		_clock_wait = 0.0
-		return
 	if what == &"give" and args.size() == 3 and args[1] is int and _place(pid).distance_to(_place(args[0] if args[0] is int else 0)) > (Worker.THROW + 3.0 if site.has(pid, "vg") else REACH):
 		return
 	site.request(pid, what, args)
@@ -379,17 +375,9 @@ func _paid(kind: String, amount: float) -> void:
 
 
 @rpc("authority", "reliable")
-func _time(clock: float, skip: float) -> void:
-	if state == GUEST and is_finite(clock) and is_finite(skip):
-		site.set_time(clock, skip)
-
-
-func skip_time() -> void:
-	if state == GUEST:
-		_ask.rpc_id(1, &"skip_time", [])
-	else:
-		site.skip = minf(site.skip + Site.SKIP, 1.0)
-		_clock_wait = 0.0
+func _time(clock: float) -> void:
+	if state == GUEST and is_finite(clock):
+		site.set_time(clock)
 
 
 # --- Bewegung ---
@@ -433,7 +421,7 @@ func _process(delta: float) -> void:
 	if _clock_wait <= 0.0:
 		_clock_wait = 5.0
 		for id: int in _pids:
-			_time.rpc_id(id, site.clock, site.skip)
+			_time.rpc_id(id, site.clock)
 
 
 @rpc("any_peer", "unreliable", "call_remote", 1)

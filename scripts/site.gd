@@ -410,15 +410,15 @@ func pass_time(delta: float) -> void:
 
 
 ## Uhrzeit vom Host: kleine Unterschiede gleicht pass_time() unmerklich aus
-func set_time(now: float, more: float) -> void:
+func set_time(now: float) -> void:
 	var off := wrapf(now - clock, -0.5, 0.5)
 	if absf(off) > 0.2:
 		clock = now
 		off = 0.0
-	skip = clampf(more, 0.0, 1.0) + off
+	skip = off
 
 
-const SKIP := 2.0 / 24.0                      ## die Taste T spult zwei Stunden vor
+const SKIP := 2.0 / 24.0                      ## in der Testwelt spult die Taste T zwei Stunden vor
 
 
 ## Kaffee vom Tisch neben der Werkbank

@@ -65,6 +65,8 @@ func _ready() -> void:
 	game.site.money = 5000.0
 	await _wait(0.5)
 	check(game.gadgets.hint() == "", "Ohne Geräte kein Hinweis")
+	await tap(KEY_T)
+	check(game.site.skip == 0.0, "T verstellt am Haus keine Zeit")
 	for name: String in LIST:
 		if only == "" or name in only.split(","):
 			print("-- ", name)

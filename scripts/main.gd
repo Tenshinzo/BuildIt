@@ -779,8 +779,9 @@ func _key(key: Key, pressed: bool) -> void:
 			KEY_V:
 				if net.active():
 					mic.set_enabled(not mic.enabled)
-			KEY_T:
-				net.skip_time()
+			KEY_T:                    # nur in der Testwelt, sonst bestimmt niemand die Tageszeit
+				if sandbox:
+					site.skip = minf(site.skip + Site.SKIP, 1.0)
 
 
 func _notification(what: int) -> void:

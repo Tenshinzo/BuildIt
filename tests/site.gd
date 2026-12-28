@@ -153,7 +153,7 @@ func _day() -> void:
 		s.pass_time(0.1)
 		check(s.clock - was < 0.003, "Vorspulen läuft als Zeitraffer")
 	check(absf(s.clock - 0.70 - Site.SKIP) < 0.02, "Zwei Stunden später: %.3f" % s.clock)
-	s.set_time(s.clock + 0.004, 0.0)
+	s.set_time(s.clock + 0.004)
 	check(absf(s.skip - 0.004) < 0.0001, "Uhr des Hosts wird sanft übernommen")
 
 
