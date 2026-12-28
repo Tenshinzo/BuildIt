@@ -15,6 +15,7 @@ uniform float rough_mul = 1.0;
 uniform float metal = 0.0;
 uniform float age = 0.0;            // Schmutz und Verwitterung
 uniform float vary = 0.12;          // Farbunterschied von Teil zu Teil
+uniform bool carried = false;       // bewegt sich: Zufall nicht aus dem Ort ableiten
 uniform vec3 edge_color : source_color = vec3(0.16, 0.72, 1.0);
 
 varying vec3 lp;
@@ -26,7 +27,7 @@ void vertex() {
 	lp = VERTEX;
 	ln = NORMAL;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec3 o = MODEL_MATRIX[3].xyz;
+	vec3 o = carried ? vec3(1.0, 2.0, 3.0) : MODEL_MATRIX[3].xyz;
 	part = fract(sin(vec3(dot(o, vec3(12.99, 78.23, 37.72)), dot(o, vec3(39.35, 11.14, 83.16)), dot(o, vec3(73.16, 52.24, 9.15)))) * 4375.85);
 }
 

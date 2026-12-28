@@ -9,6 +9,7 @@ const BUILD := {
 	&"stone": ["plain", {"scale": 0.8, "normal_strength": 1.5, "tint": Color(0.98, 0.95, 0.90), "age": 0.7, "vary": 0.16}],
 	&"plaster": ["plain", {"scale": 0.45, "tint": Color(1.18, 1.12, 1.02), "rough_mul": 1.1, "normal_strength": 1.3, "vary": 0.05, "age": 0.4}],
 	&"oak": ["oak", {"triplanar": false, "scale": 0.8, "tint": Color(1.12, 1.05, 0.98), "vary": 0.18}],
+	&"offcut": ["oak", {"triplanar": false, "scale": 0.8, "tint": Color(1.12, 1.05, 0.98), "vary": 0.0, "carried": true}],
 	&"slate": ["slate", {"triplanar": false, "scale": 1.0, "tint": Color(1.7, 1.7, 1.75), "vary": 0.0}],
 	&"slate_plain": ["plain", {"scale": 1.0, "tint": Color(0.30, 0.33, 0.38), "normal_strength": 1.4}],
 }
