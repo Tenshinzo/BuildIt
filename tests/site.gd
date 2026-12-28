@@ -48,11 +48,58 @@ func _init() -> void:
 	check(JSON.stringify(copy.to_dict()) == JSON.stringify(site.to_dict()), "Spielstand bleibt gleich")
 
 	_glass(plan)
+	_later(plan)
 	# Ein grober Durchlauf: schätzt die Spielzeit und beweist, dass das Haus fertig wird
 	for perfect: float in [0.0, 0.6]:
 		_playthrough(plan, perfect)
 	print("OK" if failed == 0 else "%d Fehler" % failed)
 	quit(1 if failed else 0)
+
+
+## Die späteren Upgrades
+func _later(plan: Plan) -> void:
+	var s := Site.new(plan)
+	s.join(1)
+	s.crew = [1]
+	plan.pay = 0.15
+	check(is_equal_approx(s.pay(1, 0), Site.PAY[0] * 0.15), "Lohn je Projekt einstellbar")
+	plan.pay = 1.0
+	var calm := s.rate(1, 0)
+	s._own(1, "tk")
+	check(s.coffee(1) and s.rate(1, 0) > calm, "Kaffee macht schneller")
+	for i in 400:
+		s.tick(1.0)
+	check(is_equal_approx(s.rate(1, 0), calm), "Kaffee lässt nach")
+	s.money = 9000.0
+	s._own(1, "e5")
+	check(s.buy(1, "eg") and s.buy(1, "eg") and s.players[1].gold == 2 and s.price(1, "eg") > 0.0, "Mehrfach kaufbar")
+	for id in ["vk", "vs", "r1", "rs", "rd", "rk", "rh", "rc"]:
+		s._own(1, id)
+	s.tick(0.1)
+	check(s.field.place(1, Field.CRATE, Transform3D(Basis(), Vector3(2, 0, 6))), "Kiste steht")
+	var crate: int = s.field.things.keys()[-1]
+	s.take(1, 1, 10)
+	check(s.field.fill(1, crate, 1, 99) == 10 and s.field.unload(1, crate, 1, 4) == 4, "Kiste füllen und leeren")
+	check(not s.field.place(1, Field.CRATE, Transform3D(Basis(), Vector3(4, 0, 6))) and s.field.count(Field.CRATE) == 1, "Volle Kiste wandert nicht")
+	s.request(1, &"take", [0, -5])
+	s.request(1, &"grab", [999])
+	var data: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
+	var copy := Site.new(plan)
+	check(copy.from_dict(data) and copy.field.load_of(crate) == 6 and copy.players[1].gold == 2 and copy.field.count(Field.BARROW) == 1, "Geräte bleiben gespeichert")
+	for key in ["field", "wage"]:
+		data.erase(key)
+	data.players["1"].erase("gold")
+	check(Site.new(plan).from_dict(data), "Spielstand von früher lädt")
+	var mins := 0
+	while s.stage < 2 and mins < 240:
+		for i in 240:
+			s.tick(0.25)
+		for p in plan.parts:            # Glas setzt nur ein Mensch ein
+			if s.is_open(p.id) and s.act(p.id) == Plan.PLACE:
+				s.push(1, p.id)
+		mins += 1
+	check(s.stage >= 2, "Drei Robos allein bauen Boden und Wände")
+	print("   Robos brauchen dafür %d min" % mins)
 
 
 func _glass(plan: Plan) -> void:

@@ -92,7 +92,7 @@ func finish(stage: int) -> void:
 func _host() -> void:
 	var glass := [0]
 	game.panes.child_entered_tree.connect(func(n: Node) -> void: glass[0] += int(n is AudioStreamPlayer3D))
-	for f in ["open", "tom_in", "gave", "arm", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
+	for f in ["open", "tom_in", "gave", "arm", "push", "fell", "stage", "tom_back", "far", "mia_far", "away", "near", "spoken", "again"]:
 		DirAccess.remove_absolute("user://flag_" + f)
 	for d in ["host", "mia", "tom"]:
 		if DirAccess.dir_exists_absolute("user://test_worlds_" + d):
@@ -127,6 +127,14 @@ func _host() -> void:
 	check(m.robot.spot[0].distance_to(m.global_position + Vector3(0, 1.5, 0)) < Worker.REACH + 0.5, "in Reichweite: %.2f m" % m.robot.spot[0].distance_to(m.global_position))
 	check(m.robot.tier == 1 and m.robot._gear_key.begins_with("[1, 0, 0]"), "Mia trägt den gekauften Hammer")
 	flag("arm")
+	var mia: int = m.pid
+	for id in ["vk", "vs"]:
+		s._own(pid, id)
+	s._own(mia, "r1")
+	await until(func() -> bool: return s.field.count(Field.CRATE) == 1, "Mias Kiste steht auch hier")
+	await until(func() -> bool: return m.robot.push and s.field.pushing(mia) >= 0, "Tristan sieht Mia die Schubkarre schieben")
+	check(not s.field.grab(pid, s.field.pushing(mia)), "Eine geschobene Karre lässt sich nicht wegnehmen")
+	flag("push")
 	await until(func() -> bool: return seen("mia_far"), "Mia ist weit weg")
 	check(glass[0] == 2, "Tristan hört Mia das Glas nehmen und abstellen: %d" % glass[0])
 	await wait(1.0)
@@ -207,6 +215,15 @@ func _mia() -> void:
 	game.worker.press()
 	await until(func() -> bool: return seen("arm"), "Tristan sieht Mia hämmern")
 	game.worker.release()
+	var f := s.field
+	await until(func() -> bool: return f.count(Field.BARROW) == 1 and f.bots.size() == 1, "Schubkarre und Mias Robo sind da")
+	f.place(pid, Field.CRATE, Transform3D(Basis(), Vector3(3, 0, 24)))
+	await until(func() -> bool: return f.count(Field.CRATE) == 1, "Kiste steht")
+	f.grab(pid, f.things.keys().filter(func(i: int) -> bool: return f.things[i].kind == Field.BARROW)[0])
+	await until(func() -> bool: return game.player.pushing, "Mia schiebt die Schubkarre")
+	await until(func() -> bool: return seen("push"), "Tristan hat es gesehen")
+	f.let_go(pid, Transform3D(Basis(), Vector3(5, 0, 24)))
+	await until(func() -> bool: return not game.player.pushing, "Karre abgestellt")
 	game.player.global_position = Vector3(20, 0, 26)
 	await wait(0.7)
 	s.give(pid, tris.pid, 0, 2)
