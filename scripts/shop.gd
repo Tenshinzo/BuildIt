@@ -10,6 +10,7 @@ const HANDBOOK := [
 	["Saw", 1, "For beams, floorboards and planks. Uses wood. Hold the button and follow the bright dot with the crosshair. Staying close saws up to 50 % faster."],
 	["Screwdriver", 2, "For brackets, boards and glass. Uses screws. Hold to turn, let go in the golden zone: the screw sits at once and the next one starts by itself. Click or let go in its golden zone to keep the streak going. Miss it and you have to press again for every screw."],
 	["Material", -1, "One piece lasts for 5 seconds of work, no matter how good the tool is. Better tools get more done with each piece. Supplies are free and never run out, the price is the walk."],
+	["Glass", 3, "Panes come from the glass rack, one at a time. Carrying one fills both hands. Take it to the frame and press E, then screw it in. It breaks if you drop more than 1.2 metres. You can set panes down for later, up to 20 at once."],
 	["Money", -1, "Later sections pay better: €0.70 for each point of work on the first one, then €1.60, €3.50 and €7. In multiplayer all players earn into one shared purse, while tools and upgrades belong to the player who buys them. You can not do anything wrong: missed timing only costs the bonus."],
 ]
 

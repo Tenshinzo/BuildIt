@@ -13,6 +13,7 @@ var hud := Hud.new()
 var guide := Guide.new()
 var shop := Shop.new()
 var menu := Menu.new()
+var panes := Panes.new()
 var updater := Updater.new()
 var net := Net.new()
 var online := Online.new()
@@ -57,6 +58,7 @@ func _ready() -> void:
 		world.path = Vector4(plan.center.x, plan.center.z, World.DEPOT.x, World.DEPOT.z)
 	menu.tutorial = tutorial
 	add_child(world)
+	yard.glass = not tutorial
 	add_child(yard)
 	var house := Node3D.new()
 	house.name = "House"
@@ -79,6 +81,8 @@ func _ready() -> void:
 	worker.sounds = sounds
 	worker.views = views
 	add_child(worker)
+	panes.game = self
+	add_child(panes)
 
 	var post := CanvasLayer.new()
 	var rect := ColorRect.new()
@@ -138,6 +142,9 @@ func _ready() -> void:
 		worker.release()
 		sounds.play("offcut", 0.7)
 		sounds.play("early", 0.6))
+	player.dropped.connect(func(h: float) -> void:
+		if h > Panes.FRAGILE:
+			site.pane_break(player.pid, Transform3D(Basis(Vector3.UP, player.yaw), player.global_position)))
 	menu.changed.connect(_settings)
 	menu.tips_again.connect(guide.forget)
 	updater.opened.connect(func() -> void:
@@ -246,6 +253,7 @@ func _begin(what: Dictionary) -> void:
 		if w.is_empty() or not site.from_dict(w.site):
 			_failed("This site can't be opened. It may come from another version")
 			return
+		site.forget_carried()
 		net.world_id = what.load
 		net.world_name = Net.clean(str(w.name), 30)
 	else:
@@ -265,6 +273,7 @@ func _enter(at: Vector3) -> void:
 	shop.pid = player.pid
 	for v in views:
 		v.refresh()
+	panes.refresh_all()
 	_on_glass()
 	for s in site.stage:
 		_stage_look(s)

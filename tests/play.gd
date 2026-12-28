@@ -318,8 +318,7 @@ func _finish(id: int) -> void:
 	for i in 60:
 		if s.is_done(id) or not s.is_open(id):
 			return
-		s.players[1].bag[s.act(id)] = 5
-		s.work(1, id, s.act(id), 2.0)
+		s.push(1, id)
 
 
 func _scaffold() -> void:

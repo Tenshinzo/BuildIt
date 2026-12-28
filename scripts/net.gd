@@ -11,7 +11,7 @@ signal ended(why: String)               ## Verbindung weg oder abgelehnt
 
 enum { SOLO, JOINING, GUEST, HOST }
 
-const PROTOCOL := 2                     ## Hochzählen, sobald alte Versionen nicht mehr mitspielen können
+const PROTOCOL := 3                     ## Hochzählen, sobald alte Versionen nicht mehr mitspielen können
 const MAX_PLAYERS := 8
 const PORT := 47810
 const NAME_LENGTH := 18
@@ -42,6 +42,8 @@ var _pids := {}                         ## Host: Verbindung -> pid
 var _waiting := {}                      ## Host: verbunden, aber noch nicht angemeldet
 var _parts := {}                        ## Host: was seit dem letzten Paket neu ist
 var _bags := {}
+var _glass := false              ## Scheiben haben sich geändert
+var _broken := []
 var _owned := []
 var _purse := false
 var _send_wait := 0.0
@@ -80,6 +82,8 @@ func _ready() -> void:
 	site.money_changed.connect(func(_m: float) -> void: _purse = true)
 	site.bought.connect(func(pid: int, id: String) -> void: _owned.append([pid, id]))
 	site.given.connect(_on_given)
+	site.pane_changed.connect(func(_id: int) -> void: _glass = true)
+	site.pane_broken.connect(func(id: int, at: Transform3D) -> void: _broken.append([id, at]))
 
 
 # --- Sitzung beginnen und beenden ---
@@ -262,6 +266,8 @@ func _everyone(all: Dictionary) -> void:
 
 
 func _drop(pid: int) -> void:
+	if state == HOST and mates.has(pid) and site.carrying(pid) >= 0:      # wer geht, stellt sein Glas ab
+		site.pane_drop(pid, Transform3D(Basis(), mates[pid].global_position))
 	if mates.has(pid):
 		mates[pid].queue_free()
 		mates.erase(pid)
@@ -318,6 +324,11 @@ func _flush() -> void:
 			bags[pid] = site.pockets(pid)
 		for id: int in _pids:
 			_news.rpc_id(id, ids, values, site.money, bags, _owned)
+	if state == HOST and _glass:
+		for id: int in _pids:
+			_panes.rpc_id(id, site.pack_panes(), _broken)
+	_glass = false
+	_broken.clear()
 	_parts.clear()
 	_bags.clear()
 	_owned.clear()
@@ -328,6 +339,16 @@ func _flush() -> void:
 func _news(ids: PackedInt32Array, values: PackedFloat32Array, purse: float, bags: Dictionary, owned: Array) -> void:
 	if state == GUEST:
 		site.apply(ids, values, purse, bags, owned)
+
+
+@rpc("authority", "reliable")
+func _panes(all: Array, broken: Array) -> void:
+	if state != GUEST:
+		return
+	site.unpack_panes(all)
+	for b: Variant in broken:
+		if b is Array and b.size() == 2 and b[0] is int and b[1] is Transform3D:
+			site.pane_broken.emit(b[0], b[1])
 
 
 @rpc("authority", "reliable")

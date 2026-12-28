@@ -86,8 +86,7 @@ func finish(stage: int) -> void:
 		for p in s.plan.parts:
 			if s.stage < stage and s.is_open(p.id):
 				while not s.is_done(p.id):
-					s.players[game.player.pid].bag[s.act(p.id)] = 5
-					s.work(game.player.pid, p.id, s.act(p.id), 2.0)
+					s.push(game.player.pid, p.id)
 
 
 func _host() -> void:
@@ -117,6 +116,7 @@ func _host() -> void:
 	await until(func() -> bool: return s.is_done(0), "Stein von Mia ist auch hier fertig")
 	await until(func() -> bool: return s.money > 440.0 and s.money < 448.0, "gemeinsame Kasse nach Mias Kauf")
 	check(not s.has(pid, "h2"), "Mias Hammer gehört nur Mia")
+	check(s.panes.size() == 1 and s.panes.values()[0].at.origin.distance_to(Vector3(4, 0, 26)) < 0.01, "Mias Scheibe steht auch hier")
 	await until(func() -> bool: return s.players[pid].bag[0] == 3, "drei Steine von Mia bekommen")
 	flag("gave")
 	await until(func() -> bool: return seen("mia_far"), "Mia ist weit weg")
@@ -177,6 +177,10 @@ func _mia() -> void:
 		s.work(pid, 0, Plan.HAMMER, 0.5, 1.0)
 		await wait(0.08)
 	check(true, "Stein ist fertig")
+	s.pane_take(pid)
+	await until(func() -> bool: return s.carrying(pid) >= 0, "Glas in Mias Händen")
+	s.pane_drop(pid, Transform3D(Basis(), Vector3(4, 0, 26)))
+	await until(func() -> bool: return s.carrying(pid) < 0 and s.panes.size() == 1, "Glas abgestellt")
 	s.buy(pid, "h2")
 	await until(func() -> bool: return s.has(pid, "h2"), "Hammer gekauft")
 	var tris := mate("Tristan")
@@ -195,7 +199,7 @@ func _mia() -> void:
 	check(db < -6.0 and db > -14.0, "leiser als daneben: %.1f dB" % db)
 	game.net.ended.connect(func(why: String) -> void:
 		var w := Saves.read(id)
-		check(not w.is_empty() and w.name == "Testhaus" and w.people.size() == 3, "Baustelle bleibt auch bei Mia gespeichert: %s" % why)
+		check(not w.is_empty() and w.name == "Testhaus" and w.people.size() == 3, "Baustelle bleibt auch bei Mia gespeichert: %s, %s" % [why, w.get("people", {}).size()])
 		var copy := Site.new(s.plan)
 		check(copy.from_dict(w.site) and copy.stage == 2 and copy.has(pid, "h2"), "Spielstand ist vollständig")
 		print("mia: %s" % ("OK" if fails == 0 else "FEHLER"))

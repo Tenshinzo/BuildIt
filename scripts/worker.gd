@@ -26,7 +26,7 @@ var views: Array[PartView] = []
 var tool := Plan.HAMMER
 var target := -1                 ## Bauteil unter dem Fadenkreuz, zum Werkzeug passend
 var other := -1                  ## Bauteil, das ein anderes Werkzeug braucht
-var use := {}                    ## {"bench"}, {"supply": 0..2} oder {"mate": Spieler}
+var use := {}                    ## {"bench"}, {"supply": 0..2}, {"mate": Spieler}, {"rack"}, {"pane": Nummer} oder {"slot": Bauteil}
 var held := false                ## linke Maustaste
 var take_held := false
 var back_held := false
@@ -175,6 +175,10 @@ func select(i: int, by_hand := true) -> void:
 
 
 func press() -> void:
+	if site.carrying(player.pid) >= 0:
+		if use.has("slot"):
+			_glass_pressed()
+		return
 	held = true
 	_press = 0.0
 	_grab = target
@@ -292,6 +296,16 @@ func _physics_process(_delta: float) -> void:
 		use = {"supply": u.collider.get_meta("supply")}
 	elif u and u.collider.has_meta("mate"):
 		use = {"mate": u.collider.get_meta("mate")}
+	elif u and u.collider.has_meta("rack"):
+		use = {"rack": true}
+	elif u and u.collider.has_meta("pane"):
+		use = {"pane": u.collider.get_meta("pane")}
+	elif u and u.collider.has_meta("part") and u.collider.collision_layer == Yard.USE_LAYER:
+		use = {"slot": u.collider.get_meta("part")}
+	if site.carrying(player.pid) >= 0:      # beide Hände voll
+		_set_target(-1)
+		_chain = false
+		return
 	# Angefangene Schnitte und Schrauben festhalten, solange gedrückt ist
 	if (held or _chain) and working and tool != Plan.HAMMER and target >= 0 and site.is_open(target) and site.act(target) == tool:
 		var spot: Vector3 = views[target].cut_spot(player.cam.global_position).pos if tool == Plan.SAW else views[target].screw_spot().origin
@@ -474,7 +488,40 @@ func _carry(delta: float) -> void:
 		fetched.emit(m)
 
 
+## E oder Klick mit einer Scheibe in den Händen, oder E am Gestell und an einer abgestellten Scheibe
+func _glass_pressed() -> bool:
+	if site.carrying(player.pid) >= 0:
+		if use.has("slot"):
+			if site.pane_set(player.pid, use.slot):
+				sounds.play("screw_tight")
+		elif use.has("rack"):
+			site.pane_return(player.pid)
+			sounds.play("swap")
+		elif site.pane_drop(player.pid, _pane_spot()):
+			sounds.play("swap")
+		return true
+	if use.has("rack"):
+		sounds.play("swap" if site.pane_take(player.pid) else "deny")
+	elif use.has("pane"):
+		sounds.play("swap" if site.pane_lift(player.pid, use.pane) else "deny")
+	else:
+		return false
+	return true
+
+
+## Wo die Scheibe stehen soll: am Fadenkreuz, sonst dicht vor den Füßen
+func _pane_spot() -> Transform3D:
+	var turn := Basis(Vector3.UP, player.yaw)
+	var h := _ray(1)
+	if not h or h.normal.y < 0.7:
+		var ahead := player.global_position - turn.z * 0.7 + Vector3.UP * 1.0
+		h = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN * 4.0, 1))
+	return Transform3D(turn, h.position if h else player.global_position)
+
+
 func use_pressed() -> void:
+	if _glass_pressed():
+		return
 	if use.has("bench"):
 		bench_used.emit()
 	elif use.has("supply") and site.carried(player.pid) >= site.capacity(player.pid):
@@ -551,5 +598,6 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 		_pose.basis = goal.basis
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.orthonormalized().get_rotation_quaternion(), k))
+	_models[tool].visible = site.carrying(player.pid) < 0
 	_models[tool].global_transform = Transform3D(_pose.basis.scaled(Vector3.ONE * lerpf(_models[tool].scale.x, size, k)), _pose.origin)
 	player.hand = _models[tool].global_transform * GRIP[tool]

@@ -4,11 +4,13 @@ extends RefCounted
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
-const VERSION := 1
+const VERSION := 2          ## 2: Glas wird erst eingesetzt, dann verschraubt
 
 const HAMMER := 0
 const SAW := 1
 const SCREW := 2
+const PLACE := 3            ## eine Glasscheibe einsetzen, ohne Werkzeug
+const PANE := Vector3(0.75, 1.76, 0.02)      ## Maße einer Scheibe
 
 const HOUSE := &"house"
 const BIRDHOUSE := &"birdhouse"
@@ -295,7 +297,7 @@ func _interior() -> void:
 		for y: float in [-0.7, 0.0, 0.7]:
 			frame.screws.append(_screw_at(Vector3(x, y, 0.08), Vector3.BACK))
 	for s: float in [-1.0, 1.0]:
-		var g := _add("Stained glass", 3, &"glass", Vector3(0.75, 1.76, 0.02), Vector3(s * 0.40, 2.05, -HALF_Z), &"glass", [[SCREW, 8]], [frame])
+		var g := _add("Stained glass", 3, &"glass", PANE, Vector3(s * 0.40, 2.05, -HALF_Z), &"glass", [[PLACE, 1], [SCREW, 8]], [frame])
 		for x: float in [-0.33, 0.33]:
 			for y: float in [-0.80, 0.80]:
 				g.screws.append(_screw_at(Vector3(x, y, 0.02), Vector3.BACK))

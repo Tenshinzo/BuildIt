@@ -15,7 +15,7 @@ func _init() -> void:
 	var plan := Plan.new()
 	var site := Site.new(plan)
 	site.join(1)
-	var by := [0.0, 0.0, 0.0]
+	var by := [0.0, 0.0, 0.0, 0.0]
 	for p in plan.parts:
 		for s in p.steps:
 			by[s.act] += s.pts
@@ -47,11 +47,47 @@ func _init() -> void:
 	check(copy.from_dict(JSON.parse_string(JSON.stringify(site.to_dict()))), "Spielstand lädt")
 	check(JSON.stringify(copy.to_dict()) == JSON.stringify(site.to_dict()), "Spielstand bleibt gleich")
 
+	_glass(plan)
 	# Ein grober Durchlauf: schätzt die Spielzeit und beweist, dass das Haus fertig wird
 	for perfect: float in [0.0, 0.6]:
 		_playthrough(plan, perfect)
 	print("OK" if failed == 0 else "%d Fehler" % failed)
 	quit(1 if failed else 0)
+
+
+func _glass(plan: Plan) -> void:
+	var s := Site.new(plan)
+	s.join(1)
+	s.join(2)
+	var broken := []
+	s.pane_broken.connect(func(id: int, _at: Transform3D) -> void: broken.append(id))
+	check(s.pane_take(1) and not s.pane_take(1), "nur eine Scheibe auf einmal")
+	check(s.take(1, 0) == 0, "mit Glas in den Händen kein Material")
+	check(s.pane_drop(1, Transform3D(Basis(), Vector3(1, 0, 2))) and s.carrying(1) < 0, "abstellen")
+	check(s.pane_lift(2, 1) and not s.pane_lift(1, 1), "ein anderer hebt sie auf")
+	check(s.pane_break(2, Transform3D()) and broken == [1] and s.panes.is_empty(), "zerbrechen")
+	for i in 25:
+		s.pane_take(1)
+		s.pane_drop(1, Transform3D(Basis(Vector3.UP, 0.5), Vector3(i, 0, 0)))
+	check(s.panes.size() == Site.MAX_PANES and s.carrying(1) < 0, "höchstens 20 Scheiben")
+	s.pane_lift(2, 5)
+	var copy := Site.new(plan)
+	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.panes.size() == 20 and copy.carrying(2) == 5, "Scheiben im Spielstand")
+	copy.forget_carried()
+	check(copy.panes.size() == 19, "getragene Scheibe wird beim Laden neu geholt")
+	var glass := plan.parts.filter(func(p: Plan.Part) -> bool: return p.shape == &"glass")[0] as Plan.Part
+	check(not s.pane_set(2, glass.id), "ohne Rahmen kein Einsetzen")
+	while not s.is_open(glass.id):
+		for p in plan.parts:
+			if s.is_open(p.id) and p.shape != &"glass":
+				s.push(1, p.id)
+	check(s.pane_set(2, glass.id) and s.act(glass.id) == Plan.SCREW, "eingesetzt, jetzt schrauben")
+	# Spielstand aus der ersten Fassung: fertiges Glas bleibt fertig
+	var old: Dictionary = s.to_dict()
+	old.plan = 1
+	old.erase("panes")
+	old.done[glass.id] = 8.0
+	check(copy.from_dict(old) and copy.is_done(glass.id), "alter Spielstand lädt, Glas bleibt fertig")
 
 
 ## Kauft wie ein vernünftiger Spieler der Reihe nach. So sieht man, ob das Geld zu knapp oder zu reichlich ist.
@@ -72,6 +108,9 @@ func _playthrough(plan: Plan, quality: float) -> void:
 			ends.append("%.0f min mit %d Käufen" % [t / 60.0, shopped.size()])
 		var target := -1
 		for p in plan.parts:
+			if s.is_open(p.id) and s.act(p.id) == Plan.PLACE:
+				t += 25.0        # Scheibe holen und einsetzen
+				s.push(1, p.id)
 			if s.is_open(p.id) and s.supplied(1, s.act(p.id)):
 				target = p.id
 				break
