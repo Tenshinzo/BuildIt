@@ -8,9 +8,9 @@ extends RefCounted
 
 const FACE := 0.104
 const FILES := {
-	0: "Hammer", 1: "Mallet", 2: "Electric_hammer", 3: "Jackhammer",
-	10: "Saw", 11: "Japanese_saw", 12: "Jigsaw", 13: "Circular_saw",
-	20: "Screwdriver", 21: "Ratchet", 22: "Powerdrill", 23: "Impact_driver",
+	0: "Hammer", 1: "Mallet", 2: "Electric_hammer", 3: "Jackhammer", 4: "Impulse_hammer",
+	10: "Saw", 11: "Japanese_saw", 12: "Jigsaw", 13: "Circular_saw", 14: "Laser_saw",
+	20: "Screwdriver", 21: "Ratchet", 22: "Powerdrill", 23: "Impact_driver", 24: "Magnet_driver",
 }
 
 static var _made := {}          ## Tätigkeit * 10 + Stufe -> {parts, spin, grip, axis}, damit jede Figur dieselben Netze benutzt
@@ -18,6 +18,9 @@ static var _made := {}          ## Tätigkeit * 10 + Stufe -> {parts, spin, grip
 
 static func _load(key: int) -> Dictionary:
 	if _made.has(key):
+		return _made[key]
+	if not ResourceLoader.exists("res://models/tools/%s.glb" % FILES[key]):      # noch kein eigenes Modell: eine Stufe darunter
+		_made[key] = _load(key - 1)
 		return _made[key]
 	var scene: Node3D = (load("res://models/tools/%s.glb" % FILES[key]) as PackedScene).instantiate()
 	var m := {"parts": [], "spin": Vector3.ZERO, "grip": Vector3.ZERO, "axis": Vector3.UP}
