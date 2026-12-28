@@ -9,7 +9,9 @@ Ein Progress-Game, in dem man allein oder online mit Freunden ein einziges riesi
 
 ## Testbuild spielen
 
-`Spielen.bat` doppelklicken. Beim ersten Mal lädt sie Godot 4.8 (etwa 70 MB) und bereitet das Projekt vor, danach startet das Spiel direkt. Liegt der Ordner `TrueSpeed` daneben, wird dessen Godot mitbenutzt.
+Fertig für Windows: `BuildIt-…-windows.zip` aus den [Releases](https://github.com/Tenshinzo/BuildIt/releases) laden, entpacken und `BuildIt.exe` starten. Godot ist dafür nicht nötig.
+
+Aus dem Quellcode: `Spielen.bat` doppelklicken. Beim ersten Mal lädt sie Godot 4.8 (etwa 70 MB) und bereitet das Projekt vor, danach startet das Spiel direkt. Liegt der Ordner `TrueSpeed` daneben, wird dessen Godot mitbenutzt.
 
 Gebaut wird ein kleines Testhaus mit einem Raum. Fortschritt wird noch nicht gespeichert.
 
@@ -40,4 +42,12 @@ godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß errei
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
 godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
 godot --path . -- run=shots names=yard,room      Bilder und Bildrate, landen in shots/
+```
+
+Windows-Version bauen (Exportvorlagen für Godot 4.8 nötig, landet in `build/windows/`):
+
+```
+mkdir -p build/windows
+godot --headless --path . --import
+godot --headless --path . --export-release Windows build/windows/BuildIt.exe
 ```
