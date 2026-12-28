@@ -619,7 +619,10 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
 	_size = lerpf(_size, size, k)
-	_models[tool].visible = site.carrying(player.pid) < 0
+	var full := player.loaded or site.carrying(player.pid) >= 0      # das Glas halten die Arme in panes.gd
+	if full:
+		_swap = 1.0
+	_models[tool].visible = not full
 	_arm.visible = _models[tool].visible
 	_models[tool].global_transform = Transform3D(_pose.basis.scaled(Vector3.ONE * _size), _pose.origin)
 	var g := ToolModels.grip(tool, tier())

@@ -31,6 +31,9 @@ var tier := 0
 var action := -1                 ## -1 nichts, sonst das arbeitende Werkzeug
 var talking := false
 var swing := 9.0                 ## Zeit seit dem letzten Hammerschlag
+var carry := false               ## hält eine Glasscheibe, setzt panes.gd
+var pane := Transform3D()        ## wo sie gerade ist, im Raum der Figur
+var hold := Transform3D(Basis(), Vector3(0, 0.22, -0.42))       ## wo sie beim Tragen hingehört
 var grip_at := Vector3.INF       ## fester Platz der rechten Hand (im Raum der Figur), für den eigenen Schatten
 
 var spot: Array[Vector3] = []    ## Arbeitsstelle, Normale und Richtung (Welt), dort liegt das Werkzeug auf
@@ -63,6 +66,7 @@ var _was_grounded := true
 var _work := 0.0
 var _hand := [Vector3.ZERO, Vector3.ZERO]
 var _started := false
+var _carried := false
 static var _meshes := {}
 
 
@@ -323,13 +327,16 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	_spin += delta * 26.0 * _work
 	for i in 3:
 		if _belt[i]:
-			_belt[i].visible = i != tool
+			_belt[i].visible = i != tool or carry
 	# Linke Hand: schwingt mit, hilft bei der Arbeit, geht beim Sturz an den Helm
 	var from := hip + body * Vector3(-SHOULDER.x, SHOULDER.y, 0)
 	var free := Vector3(-0.05, -0.47 + 0.10 * _walk, -0.05 - sin(_phase) * 0.24 * _walk)
 	free = free.lerp(aim * 0.36 + Vector3(0.12, -0.14, 0), _work * 0.8)
 	free = free.lerp(Vector3(-0.34, 0.10 + 0.08 * sin(_time * 14.0), -0.12), _air).lerp(Vector3(0.09, 0.22, -0.06), _sit).lerp(Vector3(0.02, 0.18, -0.42), _climb)
+	hold = Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3(0, hip.y - HIP + 0.24, -0.42 + minf(0.0, body.z.y) * 0.3))
 	var goal := from + free
+	if carry:
+		goal = pane * (Panes.GRIP * Vector3(-1, 1, 1))
 	goal.y = maxf(goal.y, 0.05)
 	_hand[0] = goal if not _started else (_hand[0] as Vector3).lerp(goal, ease_hand)
 	var pole := Vector3(-0.55, -0.6, 0.6)
@@ -337,6 +344,10 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var front := aim.lerp(Vector3.FORWARD, 0.5)
 	_p.upper0.transform = _bone(from, q[0], front)
 	_p.lower0.transform = _bone(q[0], q[1], front)
+	if _shadow_layer and _carried != carry:      # eigene Figur: beim Tragen zeichnet panes.gd auch den linken Arm
+		_carried = carry
+		for m: GeometryInstance3D in _p.upper0.find_children("*", "MeshInstance3D", true, false) + _p.lower0.find_children("*", "MeshInstance3D", true, false):
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if carry else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	# Rechte Hand: trägt das Werkzeug. Bei der Arbeit liegt es an der Arbeitsstelle und der Arm fährt aus.
 	from = hip + body * SHOULDER
@@ -348,11 +359,11 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var grip := ToolModels.grip(tool, tier)
 	free = Vector3(0.05, -0.34, -0.24 - sin(_phase + PI) * 0.08 * _walk)
 	free = free.lerp(Vector3(0.34, 0.10 + 0.08 * sin(_time * 14.0 + 2.0), -0.12), _air * 0.35).lerp(Vector3(0.16, -0.40, 0.24), _sit).lerp(Vector3(-0.02, 0.18, -0.42), _climb)
-	var hold := _hold()
+	var turn := _hold()
 	goal = from + free
 	goal.y = maxf(goal.y, 0.05)
 	_hand[1] = goal if not _started else (_hand[1] as Vector3).lerp(goal, ease_hand)
-	var x := Transform3D(hold.scaled(Vector3.ONE * TOOL_SIZE), _hand[1] - hold * grip[0] * TOOL_SIZE)
+	var x := Transform3D(turn.scaled(Vector3.ONE * TOOL_SIZE), _hand[1] - turn * grip[0] * TOOL_SIZE)
 	if _work > 0.01:
 		x = _mix(x, _at_work(aim, from), _work)
 	if _tool_key != tool * 10 + tier:
@@ -361,6 +372,12 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 			_tool.queue_free()
 		_tool = ToolModels.make(tool, tier)
 		add_child(_tool)
+	_tool.visible = not carry
+	if carry:
+		_hand[1] = pane * Panes.GRIP
+		_arm.pose(from, _hand[1], pane.basis.y, pole)
+		_started = true
+		return
 	_tool.transform = x
 	ToolPose.run(_tool, tool, tier, _time * 9.5 * _work, _spin)
 	_arm.pose(from, x * grip[0], x.basis * grip[1], pole)

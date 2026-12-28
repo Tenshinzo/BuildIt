@@ -1,14 +1,25 @@
 class_name Panes
 extends Node3D
-## Zeigt die losen Glasscheiben: abgestellt mit Kollision zum Aufheben, sonst in den Händen des Trägers.
+## Zeigt die losen Glasscheiben: abgestellt mit Kollision zum Aufheben, sonst in beiden Händen des Trägers.
+## Beim Aufheben und Abstellen wandert die Scheibe sichtbar, die Arme bleiben so lange dran. Zerbricht sie, fliegen Scherben.
 
 const FRAGILE := 1.2           ## fällt man tiefer, zerbricht die Scheibe
 
 var game: Node
 var _views := {}               ## Nummer -> StaticBody3D
+var _move := {}                ## Nummer -> {from, k, by}: Weg von der letzten Stelle zur neuen, by hat sie dabei in der Hand
+var _arms: Array[Arm] = []     ## die eigenen Arme, rechts und links
+var _bits: Array[Dictionary] = []
+var _gone := Transform3D()     ## wo die letzte verschwundene Scheibe war
+var _ghost: MeshInstance3D     ## Scheibe auf dem Weg zurück ins Gestell
+
+const MOVE := 0.28             ## Sekunden für Aufheben und Abstellen
+const GRIP := Vector3(0.362, 1.02, 0)      ## wo die rechte Hand die Kante fasst, links gespiegelt
+const RACK := Vector3(-2.7, 0.12, 3.0)     ## vom Lager aus
+const LIE := 6.0               ## so lange liegen Scherben
 
 static var _mesh: Mesh
-static var _mat: StandardMaterial3D
+static var _mat: ShaderMaterial
 
 
 ## Unterkante bei y = 0
@@ -20,34 +31,50 @@ static func mesh() -> Mesh:
 	return _mesh
 
 
-static func material() -> StandardMaterial3D:
+static func material() -> ShaderMaterial:
 	if _mat == null:
-		_mat = StandardMaterial3D.new()
-		_mat.albedo_color = Color(0.62, 0.86, 0.84, 0.24)
-		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_mat.roughness = 0.05
-		_mat.metallic_specular = 0.9
-		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mat = ShaderMaterial.new()
+		_mat.shader = load("res://shaders/pane.gdshader")
 	return _mat
 
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	process_priority = 5       # nach Kamera, Werkzeug und Mitspielern, vor der eigenen Figur
 	game.site.pane_changed.connect(_refresh)
+	game.site.pane_broken.connect(_shatter)
+	for side in 2:
+		var mirror := Node3D.new()
+		add_child(mirror)
+		var arm := Arm.new()
+		mirror.add_child(arm)
+		arm.set_shadow(false)
+		arm.visible = false
+		_arms.append(arm)
 
 
 func refresh_all() -> void:
 	for id: int in _views.keys() + game.site.panes.keys():
 		_refresh(id)
+	_move.clear()
+	if _ghost:
+		_ghost.queue_free()
+		_ghost = null
 
 
 func _refresh(id: int) -> void:
 	if not game.site.panes.has(id):
 		if _views.has(id):
+			_gone = _views[id].global_transform
 			_views[id].queue_free()
 			_views.erase(id)
+			_move.erase(id)
+			if _gone.origin.distance_to(_rack().origin) < 3.5:
+				_send_back()
 		return
-	if not _views.has(id):
+	var pane: Dictionary = game.site.panes[id]
+	var fresh := not _views.has(id)
+	if fresh:
 		var b := StaticBody3D.new()
 		var c := CollisionShape3D.new()
 		var s := BoxShape3D.new()
@@ -64,18 +91,212 @@ func _refresh(id: int) -> void:
 		b.add_child(m)
 		add_child(b)
 		_views[id] = b
-	var pane: Dictionary = game.site.panes[id]
+	var from: Transform3D = _views[id].global_transform
+	if fresh and pane.by != 0:
+		var near := _holder(pane.by)
+		from = _rack() if near.distance_to(_rack().origin) < 5.0 else Transform3D()
+	var carrier: int = pane.by if pane.by != 0 else _views[id].get_meta("by", 0)
+	if carrier != 0 and from != Transform3D():
+		_move[id] = {"from": from, "k": 0.0, "by": carrier}
+	_views[id].set_meta("by", pane.by)
 	_views[id].collision_layer = Yard.USE_LAYER if pane.by == 0 else 0
-	if pane.by == 0:
+	if pane.by == 0 and not _move.has(id):
 		_views[id].global_transform = pane.at
 
 
-func _process(_delta: float) -> void:
+func _rack() -> Transform3D:
+	return Transform3D(Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, PI * 0.5), World.DEPOT + RACK)
+
+
+## Füße des Trägers
+func _holder(pid: int) -> Vector3:
+	if pid == game.player.pid:
+		return game.player.global_position
+	return game.net.mates[pid].global_position if game.net.mates.has(pid) else Vector3.INF
+
+
+## Wo die Scheibe beim Tragen hingehört
+func _held(pid: int) -> Transform3D:
+	if pid == game.player.pid:
+		var p: Player = game.player
+		var bob := Vector3(cos(p._bob) * 0.008, sin(p._bob * 2.0) * 0.010 - 0.35 * p.lying, 0)
+		var hold := Transform3D(Basis(Vector3.UP, 0.22) * Basis(Vector3.RIGHT, -0.05), Vector3(0.15, -1.50, -0.60) + bob)
+		return Transform3D(Basis(Vector3.UP, p.yaw), p.cam.global_position) * hold
+	var m: Mate = game.net.mates[pid]
+	return m.robot.global_transform * m.robot.hold
+
+
+func _process(delta: float) -> void:
+	var busy := {}                 # Träger -> Ort der Scheibe
 	for id: int in _views:
-		var by: int = game.site.panes[id].by
-		if by == game.player.pid:
-			var c: Vector3 = game.player.cam.global_position
-			_views[id].global_transform = Transform3D(Basis(Vector3.UP, game.player.yaw), c) * Transform3D(Basis(Vector3.UP, 0.25), Vector3(0.12, -1.52, -0.72))
-		elif by != 0 and game.net.mates.has(by):
-			var m: Node3D = game.net.mates[by]
-			_views[id].global_transform = m.global_transform * Transform3D(Basis(), Vector3(0, 0.25, -0.5))
+		var pane: Dictionary = game.site.panes[id]
+		var known: bool = pane.by == game.player.pid or game.net.mates.has(pane.by)
+		if pane.by != 0 and not known:
+			continue
+		var goal: Transform3D = pane.at if pane.by == 0 else _held(pane.by)
+		if _move.has(id):
+			var m: Dictionary = _move[id]
+			m.k = minf(m.k + delta / MOVE, 1.0)
+			var u := smoothstep(0.0, 1.0, m.k)
+			goal = (m.from as Transform3D).interpolate_with(goal, u)
+			goal.origin.y += sin(u * PI) * 0.06
+			busy[m.by] = goal
+			if m.k >= 1.0:
+				_move.erase(id)
+		if pane.by != 0:
+			busy[pane.by] = goal
+		if pane.by != 0 or busy.values().has(goal) or not _views[id].global_transform.is_equal_approx(goal):
+			_views[id].global_transform = goal
+	for pid: int in game.net.mates:
+		var robot: Robot = game.net.mates[pid].robot
+		robot.carry = busy.has(pid)
+		if robot.carry:
+			robot.pane = robot.global_transform.affine_inverse() * busy[pid]
+	_own(busy.get(game.player.pid))
+	_fall(delta)
+
+
+## Beide Arme in der eigenen Ansicht
+func _own(at: Variant) -> void:
+	var p: Player = game.player
+	p.loaded = at != null
+	p.shade.robot.carry = p.loaded
+	for side in 2:
+		_arms[side].visible = p.loaded
+		if not p.loaded:
+			continue
+		var s := 1.0 - side * 2.0
+		var cam := p.cam.global_transform
+		var body := Transform3D(Basis(Vector3.UP, p.yaw), cam.origin)
+		var to := body.affine_inverse() * (at as Transform3D)
+		var grip := to * (GRIP * Vector3(s, 1, 1))
+		var mirror: Node3D = _arms[side].get_parent()
+		mirror.global_transform = body * Transform3D(Basis().scaled(Vector3(s, 1, 1)), Vector3.ZERO)
+		var flip := Vector3(s, 1, 1)
+		_arms[side].gloves(game.site.has(p.pid, "t0"))
+		_arms[side].pose(Vector3(0.24, -0.36, 0.06), grip * flip, to.basis.y * flip, Vector3(0.8, -1.0, 0.1))
+		if side == 0:
+			p.hand = (at as Transform3D) * GRIP
+		else:
+			p.shade.robot.pane = p.shade.robot.global_transform.affine_inverse() * (at as Transform3D)
+
+
+## Zurück ins Gestell: das Glas gibt es nicht mehr, man sieht es aber noch hineingleiten
+func _send_back() -> void:
+	if _ghost:
+		_ghost.queue_free()
+	_ghost = MeshInstance3D.new()
+	_ghost.mesh = mesh()
+	_ghost.material_override = material()
+	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_ghost)
+	_ghost.global_transform = _gone
+	var g := _ghost
+	var from := _gone
+	var t := g.create_tween()
+	t.tween_method(func(u: float) -> void: g.global_transform = from.interpolate_with(_rack(), smoothstep(0.0, 1.0, u)), 0.0, 1.0, MOVE)
+	t.tween_callback(g.queue_free)
+
+
+# --- Scherben ---
+
+static var _pieces := []       ## [Netz, Mitte in der Scheibe]
+
+
+## Die Scheibe ist immer gleich in Dreiecke zerlegt. Jede Scherbe hat Vorder-, Rückseite und Kanten.
+static func _cut() -> Array:
+	if not _pieces.is_empty():
+		return _pieces
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var grid := {}
+	for x in 5:
+		for y in 9:
+			var q := Vector2((x / 4.0 - 0.5) * Plan.PANE.x, y / 8.0 * Plan.PANE.y)
+			if x > 0 and x < 4:
+				q.x += rng.randf_range(-0.07, 0.07)
+			if y > 0 and y < 8:
+				q.y += rng.randf_range(-0.08, 0.08)
+			grid[Vector2i(x, y)] = q
+	for x in 4:
+		for y in 8:
+			var c := [grid[Vector2i(x, y)], grid[Vector2i(x + 1, y)], grid[Vector2i(x + 1, y + 1)], grid[Vector2i(x, y + 1)]]
+			var cuts := [[0, 1, 2], [0, 2, 3]] if rng.randf() < 0.5 else [[0, 1, 3], [1, 2, 3]]
+			for t: Array in cuts:
+				var mid: Vector2 = (c[t[0]] + c[t[1]] + c[t[2]]) / 3.0
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				var v := []
+				for i: int in t:
+					v.append(c[i] - mid)
+				var h := Plan.PANE.z * 0.35
+				for z: float in [h, -h]:
+					st.set_normal(Vector3(0, 0, signf(z)))
+					for i in 3:
+						st.add_vertex(Vector3(v[i].x, v[i].y, z))
+				for i in 3:
+					var a: Vector2 = v[i]
+					var b: Vector2 = v[(i + 1) % 3]
+					var n := Vector2(b.y - a.y, a.x - b.x).normalized()
+					st.set_normal(Vector3(n.x, n.y, 0))
+					for w: Vector3 in [Vector3(a.x, a.y, h), Vector3(b.x, b.y, h), Vector3(b.x, b.y, -h), Vector3(a.x, a.y, h), Vector3(b.x, b.y, -h), Vector3(a.x, a.y, -h)]:
+						st.add_vertex(w)
+				_pieces.append([st.commit(), Vector3(mid.x, mid.y, 0)])
+	return _pieces
+
+
+static var _sharp: ShaderMaterial
+
+static func _splinter() -> ShaderMaterial:
+	if _sharp == null:
+		_sharp = material().duplicate()
+		_sharp.set_shader_parameter("body", 0.34)
+		_sharp.set_shader_parameter("streaks", 0.0)
+	return _sharp
+
+
+func _shatter(_id: int, at: Transform3D) -> void:
+	if _ghost and is_instance_valid(_ghost):
+		_ghost.queue_free()
+	_ghost = null
+	var from := _gone if _gone.origin.distance_to(at.origin) < 3.0 else at
+	for b in _bits.slice(0, maxi(0, _bits.size() - 64)):       # höchstens zwei zerbrochene Scheiben liegen herum
+		b.node.queue_free()
+		_bits.erase(b)
+	var space := get_world_3d().direct_space_state
+	for q: Array in _cut():
+		var i := MeshInstance3D.new()
+		i.mesh = q[0]
+		i.material_override = _splinter()
+		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		i.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		add_child(i)
+		i.global_transform = from * Transform3D(Basis(), q[1])
+		var out := from.basis * Vector3(q[1].x * 2.2 + randf_range(-0.5, 0.5), randf_range(0.2, 1.4), randf_range(-1.5, 0.9))
+		var land := i.global_position + Vector3(out.x, 0, out.z) * 0.5
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(land.x, at.origin.y + 1.0, land.z), Vector3(land.x, at.origin.y - 5.0, land.z), 1))
+		_bits.append({"node": i, "v": out, "axis": Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized(), "rate": randf_range(3.0, 11.0),
+			"floor": (hit.position.y if hit else at.origin.y) + randf_range(0.008, 0.020), "hops": 0, "age": randf_range(-0.8, 0.0),
+			"flat": Basis(Vector3.UP, randf() * TAU) * Basis(Vector3.RIGHT, PI * 0.5 + randf_range(-0.06, 0.06))})
+
+
+func _fall(delta: float) -> void:
+	for b: Dictionary in _bits.duplicate():
+		var n: MeshInstance3D = b.node
+		b.age += delta
+		if b.hops < 2:
+			b.v.y -= 9.8 * delta
+			n.global_position += b.v * delta
+			n.global_basis = Basis(b.axis, b.rate * delta) * n.global_basis
+			if n.global_position.y < b.floor and b.v.y < 0.0:
+				n.global_position.y = b.floor
+				b.hops += 1
+				b.v = Vector3(b.v.x * 0.45, -b.v.y * 0.22, b.v.z * 0.45)
+				b.rate *= 0.6
+		else:
+			n.global_basis = Basis(n.global_basis.orthonormalized().get_rotation_quaternion().slerp(b.flat.get_rotation_quaternion(), 1.0 - exp(-delta * 18.0)))
+			if b.age > LIE:
+				n.scale = Vector3.ONE * maxf(0.01, 1.0 - (b.age - LIE) / 0.6)
+				if b.age > LIE + 0.6:
+					n.queue_free()
+					_bits.erase(b)

@@ -1,6 +1,6 @@
 extends Node
 ## Bilder von Arm, Werkzeugstufen, Ausrüstung und wanderndem Material:
-## godot --path . -- run=hands        mit only=gear,work,flow,feet nur einzelne Reihen
+## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass nur einzelne Reihen
 
 var game: Node
 var only := []
@@ -24,7 +24,7 @@ func _ready() -> void:
 	game._settings()
 	game.hud.visible = false
 	await get_tree().process_frame
-	for what in ["gear", "work", "flow", "feet"]:
+	for what in ["gear", "work", "flow", "feet", "glass"]:
 		if only.is_empty() or what in only:
 			await call(what)
 	get_tree().quit()
@@ -177,3 +177,80 @@ func feet() -> void:
 	await shot("feet", 50)
 	game.player.auto_move = Vector2.ZERO
 	await shot("feet2", 50)
+
+
+## Eine Scheibe nehmen, tragen, abstellen, fallen lassen. Daneben ein Mitspieler, der dasselbe tut.
+func glass() -> void:
+	var s: Site = game.site
+	var pid: int = game.player.pid
+	var rack := World.DEPOT + Vector3(-2.7, 0, 3.0)
+	_go(rack + Vector3(1.9, 0, 0.3), rack + Vector3(0, 1.0, 0))
+	await shot("glass_before", 20)
+	s.pane_take(pid)
+	for i in 3:
+		await shot("glass_take%d" % i, 5)
+	await shot("glass_hold", 40)
+	game.player.auto_move = Vector2(0, -1)
+	game.player.face(rack + Vector3(12, 1.0, 1))
+	await shot("glass_walk", 40)
+	game.player.auto_move = Vector2.ZERO
+	game.player.pitch = -0.9
+	await shot("glass_feet", 30)
+	s.pane_drop(pid, game.worker._pane_spot())
+	for i in 3:
+		await shot("glass_drop%d" % i, 5)
+	s.pane_lift(pid, s.panes.keys()[0])
+	await shot("glass_lift", 40)
+	s.pane_return(pid)      # freie Sicht auf den Mitspieler
+	var m := Mate.new()
+	m.pid = 900
+	m.color = 1
+	m.site = s
+	s.join(900)
+	game.add_child(m)
+	game.net.mates[900] = m
+	s.pane_take(900)
+	var at := Vector3(9, 0, 24)
+	_go(at + Vector3(-1.3, 0, -2.6), at + Vector3(0, 1.0, 0))
+	for f in 60:
+		_feed(m, at, 0.5)
+		await get_tree().process_frame
+	await shot("glass_mate", 1)
+	_go(at + Vector3(2.6, 0, 1.4), at + Vector3(0, 1.0, 0))
+	for f in 30:
+		_feed(m, at, 0.5)
+		await get_tree().process_frame
+	await shot("glass_mate2", 1)
+	s.pane_drop(900, Transform3D(Basis(Vector3.UP, 0.5), at + Vector3(-0.4, 0, -0.7)))
+	for i in 3:
+		for f in 5:
+			_feed(m, at, 0.5)
+			await get_tree().process_frame
+		await shot("glass_matedrop%d" % i, 1)
+	s.pane_lift(900, s.panes.keys()[-1])
+	for f in 40:
+		_feed(m, at, 0.5)
+		await get_tree().process_frame
+	s.pane_break(900, Transform3D(Basis(Vector3.UP, 0.5), at))
+	for i in 5:
+		for f in [2, 8, 12, 25, 60][i]:
+			_feed(m, at, 0.5)
+			await get_tree().process_frame
+		await shot("glass_break%d" % i, 1)
+	print("Scherben: %d" % game.panes._bits.size())
+	for f in 700:
+		await get_tree().process_frame
+	print("Später noch: %d" % game.panes._bits.size())
+	game.net.mates.erase(900)
+	m.queue_free()
+
+
+func _feed(m: Mate, at: Vector3, yaw: float) -> void:
+	var b := Mate.pack(game.player, game.worker, 1)
+	for i in 3:
+		b.encode_float(5 + i * 4, at[i])
+		b.encode_half(21 + i * 2, 0.0)
+	b.encode_half(17, yaw)
+	b.encode_half(19, 0.0)
+	b[27] = 1
+	m.receive(b)
