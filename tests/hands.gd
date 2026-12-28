@@ -1,6 +1,6 @@
 extends Node
 ## Bilder von Arm, Werkzeugstufen, Ausrüstung und wanderndem Material:
-## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long,moves,own,things nur einzelne Reihen
+## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long,moves,own,things,map nur einzelne Reihen
 
 var game: Node
 var only := []
@@ -24,7 +24,7 @@ func _ready() -> void:
 	game._settings()
 	game.hud.visible = false
 	await get_tree().process_frame
-	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own", "things"]:
+	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own", "things", "map"]:
 		if only.is_empty() or what in only:
 			await call(what)
 	get_tree().quit()
@@ -394,9 +394,9 @@ func moves() -> void:
 		await shot(name, 1)
 		for r: Robot in all:
 			r.queue_free()
-	var pack: Array = ["v0", "v1", "v2", "v3", "mj", "mt", "mh", "mn", "mu", "mk", "v4"]
-	await line.call("gear_back", [{"on": ["v0", "v2"]}, {"on": ["v2", "v3", "mk"]}, {"on": ["mj"]}, {"on": pack}, {"on": ["rk", "rh"]}], 0.45)
-	await line.call("gear_front", [{"on": ["v0", "v2"]}, {"on": ["v2", "v3", "mk"]}, {"on": ["mj"]}, {"on": pack}, {"on": ["rk", "rh"]}], PI - 0.4)
+	var pack: Array = ["v0", "v1", "v2", "v3", "mj", "mt", "mh", "mn", "mu", "mk", "v4", "ik"]
+	await line.call("gear_back", [{"on": ["v0", "v2", "ik"]}, {"on": ["v2", "v3", "mk"]}, {"on": ["mj"]}, {"on": pack}, {"on": ["rk", "rh"]}], 0.45)
+	await line.call("gear_front", [{"on": ["v0", "v2", "ik"]}, {"on": ["v2", "v3", "mk"]}, {"on": ["mj"]}, {"on": pack}, {"on": ["rk", "rh"]}], PI - 0.4)
 	await line.call("moves", [{"on": pack, "jet": 1.0, "up": 0.6, "velocity": Vector3(0, 2, -4)}, {"on": ["mj", "mh"], "hover": true, "up": 0.5},
 		{"push": true, "velocity": Vector3(0, 0, -2)}, {"hang": true, "up": 0.4, "on": ["mk"]}, {"drink": 0.5}], -PI * 0.5)
 	await line.call("moves2", [{"hook": Vector3(0.3, 2.6, -1.2)}, {"throwing": 0.7}, {"throwing": 0.4}, {"swap": 0.5}, {"swap": 0.8}], -PI * 0.5 - 0.3)
@@ -451,4 +451,50 @@ func things() -> void:
 	_go(Vector3(8, 0, 28.2), Vector3(7.8, 1.5, 23))
 	await shot("things", 30)
 	n.queue_free()
+	game.worker.visible = true
+
+
+## Blaupause aus- und einrollen, an einer Figur und in der eigenen Sicht
+func map() -> void:
+	game.worker.visible = false
+	var maps := []
+	var bots := []
+	var steps := [0.05, 0.40, 0.60, 1.0]
+	for i in 4:
+		var r := Robot.new(Robot.COLORS[i])
+		game.add_child(r)
+		r.position = Vector3(5.2 + i * 1.9, 0, 24.8)
+		r.rotation.y = -0.6
+		var m := MapRoll.new()
+		game.add_child(m)
+		m.lay(r.position, r.rotation.y)
+		m.progress = steps[i]
+		r.unroll = steps[i]
+		maps.append(m)
+		bots.append(r)
+	_go(Vector3(8, 0.2, 27.6), Vector3(8, 0.4, 24))
+	for f in 60:
+		for r: Robot in bots:
+			r.animate(0.016)
+		await get_tree().process_frame
+	await shot("map", 1)
+	for i in 4:
+		maps[i].queue_free()
+		bots[i].queue_free()
+	var own := MapRoll.new()
+	game.add_child(own)
+	var p: Player = game.player
+	p.set_physics_process(false)
+	for i in 3:
+		_go(Vector3(8, -Robot.KNEEL, 25), Vector3(8, 0.0, 24.1))
+		own.lay(Vector3(8, 0, 25), p.yaw)
+		own.progress = [0.05, 0.45, 1.0][i]
+		var r: Robot = p.shade.robot
+		r.unroll = own.progress
+		p.shade.robot.position.y = Robot.KNEEL
+		await shot("map_own%d" % i, 40)
+	p.shade.robot.position.y = 0.0
+	p.shade.robot.unroll = -1.0
+	own.queue_free()
+	p.set_physics_process(true)
 	game.worker.visible = true
