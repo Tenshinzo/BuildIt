@@ -1,6 +1,6 @@
 extends Node
 ## Bilder von Arm, Werkzeugstufen, Ausrüstung und wanderndem Material:
-## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long,moves,own,things,map,leap,warp,move nur einzelne Reihen
+## godot --path . -- run=hands        mit only=gear,work,flow,feet,glass,hold,long,moves,own,things,map,leap,haul,warp,move,mate nur einzelne Reihen
 
 var game: Node
 var only := []
@@ -24,7 +24,7 @@ func _ready() -> void:
 	game._settings()
 	game.hud.visible = false
 	await get_tree().process_frame
-	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own", "things", "map", "leap", "warp", "move"]:
+	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own", "things", "map", "leap", "haul", "warp", "move", "mate"]:
 		if only.is_empty() or what in only:
 			await call(what)
 	get_tree().quit()
@@ -511,7 +511,7 @@ func leap() -> void:
 	step.mesh.size = Vector3(1.6, 1.6, 1.6)
 	step.position = Vector3(8.0, 0.8, 23.6)
 	game.add_child(step)
-	var table := Blend.put(Blend.SITE, "Kaffeetisch", game, Transform3D(Basis(Vector3.UP, PI + 0.3), Vector3(9.6, 0, 25.6)))
+	var table := Blend.put(Blend.SITE, "Kaffeetisch", game, Transform3D(Basis(Vector3.UP, PI + 0.3), Vector3(13.6, 0, 25.6)))
 	var a := Vector3(5.6, 0, 24.2)
 	var b := Vector3(7.8, 1.6, 24.2)
 	var c := Vector3(10.4, 0, 24.2)
@@ -525,7 +525,7 @@ func leap() -> void:
 		r.boots = true
 		r.equip(none, [0, 0, 0])
 		all.append(r)
-	_go(Vector3(8, -0.2, 28.4), Vector3(8, 1.1, 24))
+	_go(Vector3(8, -0.2, 27.3), Vector3(8, 1.35, 24))
 	var clock := 0.0
 	for f in 150:
 		clock += 0.016
@@ -546,9 +546,35 @@ func leap() -> void:
 	for r: Robot in all:
 		r.queue_free()
 	step.queue_free()
-	_go(Vector3(9.3, -0.3, 26.9), Vector3(9.6, 0.7, 25.6))
+	_go(Vector3(13.3, -0.5, 26.7), Vector3(13.6, 0.7, 25.6))
 	await shot("table", 40)
 	table.queue_free()
+	game.worker.visible = true
+
+
+## Eine getragene Kiste, von außen und in der eigenen Sicht
+func haul() -> void:
+	game.worker.visible = false
+	var r := Robot.new(Robot.COLORS[1])
+	game.add_child(r)
+	r.position = Vector3(7.3, 0, 24.5)
+	r.rotation.y = -0.9
+	r.haul = true
+	r.velocity = Vector3(0, 0, -2)
+	var box := Blend.put(Blend.SITE, "Materialkiste", r, Transform3D(Basis(), Robot.HAUL))
+	_go(Vector3(8, 0, 26.6), Vector3(7.3, 0.9, 24.5))
+	for f in 40:
+		r.animate(0.016)
+		await get_tree().process_frame
+	await shot("haul", 1)
+	r.queue_free()
+	var own: Robot = game.player.shade.robot
+	own.haul = true
+	box = Blend.put(Blend.SITE, "Materialkiste", own, Transform3D(Basis(), Robot.HAUL))
+	_go(Vector3(8, 0, 26.6), Vector3(8, 0.6, 24.5))
+	await shot("haul_own", 40)
+	own.haul = false
+	box.queue_free()
 	game.worker.visible = true
 
 
@@ -655,3 +681,28 @@ func move() -> void:
 		bad += int(q[1] is ShaderMaterial and q[1].get_shader_parameter("carried") != true)
 	print("move: ", "FEHLER" if bad else "OK", " (%d Materialien)" % seen.size())
 	p.auto_move = Vector2.ZERO
+
+
+## Der Rückruf kommt bei Mitspielern an: godot --headless --path . -- run=hands only=mate
+func mate() -> void:
+	var p: Player = game.player
+	var m := Mate.new()
+	game.add_child(m)
+	_go(Vector3(8, 0.05, 27), Vector3(8, 1.2, 20))
+	var most := 0
+	var gone := 0
+	var from := Vector3()
+	for i in 240:
+		if i == 60:
+			from = m.global_position
+			p.warp_to(Vector3(-6, 0.05, 18))
+		m.receive(Mate.pack(p, game.worker, 0))
+		await get_tree().create_timer(0.016).timeout
+		var beams := 0
+		for c in game.get_children():
+			beams += int(c is Warp)
+		most = maxi(most, beams)
+		gone += int(not m.robot.visible)
+	var good: bool = most >= 2 and gone > 0 and m.robot.visible and m.robot.scale.is_equal_approx(Vector3.ONE) and from.distance_to(Vector3(8, 0, 27)) < 0.5 and m.global_position.distance_to(Vector3(-6, 0, 18)) < 0.5
+	print("mate: ", "OK" if good else "FEHLER", " Säulen %d, unsichtbar %d Bilder, von %s nach %s" % [most, gone, from, m.global_position])
+	m.queue_free()

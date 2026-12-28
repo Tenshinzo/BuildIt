@@ -437,10 +437,10 @@ func animate(delta: float) -> void:
 	var breath := sin(_time * 1.9) * 0.006 * (1.0 - _walk)
 	var hip := Vector3(sin(_phase) * 0.012 * _walk, HIP - 0.035 * _walk - 0.03 * run + bob + breath - _squash * sin(_squash * PI) * 0.16, 0)
 	hip.y -= maxf(0.0, -pitch - 0.55) * 0.35 * _work        # für Arbeit am Boden in die Knie
-	hip.y -= 0.24 * _crouch + 0.36 * _land * (1.0 - _soar)
+	hip.y -= 0.24 * _crouch + 0.44 * _land * (1.0 - _soar)
 	hip = hip.lerp(Vector3(0, 0.34, 0.02), _kneel).lerp(Vector3(0, 0.12, 0.05), _sit)
 	var swirl := Vector2(cos(_time * 3.2), sin(_time * 3.2)) * _sit
-	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.30 * _crouch - 0.62 * _land * (1.0 - _soar) - lerpf(0.02, 0.16, _rise) * _soar - 0.10 * _air * (1.0 - _hang) * (1.0 - _soar) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - 0.16 * _push - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
+	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.30 * _crouch - 0.80 * _land * (1.0 - _soar) - lerpf(0.02, 0.16, _rise) * _soar - 0.10 * _air * (1.0 - _hang) * (1.0 - _soar) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - 0.16 * _push - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
 	var turn := sin(_phase) * 0.10 * _walk
 	var body := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, lean) * Basis(Vector3.BACK, swirl.x * 0.10 - ahead.x * 0.06 * _walk)
 	_p.pelvis.transform = Transform3D(Basis(Vector3.UP, -turn), hip)
@@ -495,7 +495,7 @@ func _extras(delta: float) -> void:
 		_flames[i].scale = Vector3(0.8 + 0.3 * fire, maxf(fire, 0.05) * (1.45 + 0.18 * sin(_time * 41.0 + i * 2.0)), 0.8 + 0.3 * fire)
 	for i in _jets.size():
 		_jets[i].visible = thrust > 0.02
-		_jets[i].scale = Vector3(0.55 + 0.2 * thrust, thrust * (1.05 + 0.15 * sin(_time * 43.0 + i * 2.0)) + 0.05, 0.55 + 0.2 * thrust)
+		_jets[i].scale = Vector3(0.75 + 0.3 * thrust, thrust * (1.7 + 0.2 * sin(_time * 43.0 + i * 2.0)) + 0.05, 0.75 + 0.3 * thrust)
 	if _box:
 		var goal := global_transform * BOX.translated(Vector3(0, 0.035 * sin(_time * 1.7), 0))
 		if _box_at.origin.distance_to(goal.origin) > 5.0:
