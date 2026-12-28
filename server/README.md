@@ -7,13 +7,16 @@ miteinander. Spieldaten und Spielstände laufen nicht hier durch, gespeichert wi
 Der Code entsteht aus der geheimen Kennung der Baustelle. Er bleibt deshalb bei jedem Öffnen gleich, und nur wer
 in der Gruppe ist, kann die Baustelle unter diesem Code öffnen.
 
-## Einrichten (kostenloser Tarif genügt)
+## Eingerichtet
 
-1. Bei https://dash.cloudflare.com anmelden, **Workers & Pages** öffnen, **Create application**, **GitHub** wählen.
-2. Repository `BuildIt` auswählen. Name: `buildit-lobby`, Root directory: `server`. **Save and Deploy**.
-3. Die Adresse in `project.godot` im Abschnitt `[buildit]` eintragen: `lobby="wss://buildit-lobby.<name>.workers.dev/ws"`.
+Der Dienst läuft als `buildit-lobby` im kostenlosen Tarif von Cloudflare unter
+`https://buildit-lobby.truespeed.workers.dev`, die Adresse steht in `project.godot` im Abschnitt `[buildit]`.
+Cloudflare baut ihn neu, sobald sich auf `claude/erster-testbuild` etwas in `server/` ändert (Einstellung
+**Production branch**). Wenn `server/` in `main` liegt, dort auf `main` umstellen.
 
-Solange dort nichts steht, geht das Spiel mit Freunden nur im selben Netz.
+Für ein eigenes Konto: **Workers & Pages**, **Create application**, **From Git repository**, Name `buildit-lobby`,
+Path `/server`, dann die eigene Adresse als `lobby="wss://buildit-lobby.<name>.workers.dev/ws"` eintragen.
+Ohne Adresse geht das Spiel mit Freunden nur im selben Netz.
 
 Freiwillig: Mit den Geheimnissen `TURN_KEY_ID` und `TURN_KEY_TOKEN` (Cloudflare Realtime, TURN) klappt die
 Verbindung auch hinter sehr strengen Routern. Sie gehören nur in die Einstellungen des Workers, nie ins Repository.
