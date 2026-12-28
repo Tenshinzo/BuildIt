@@ -26,6 +26,7 @@ var _label := Label3D.new()
 var _lamp := SpotLight3D.new()
 var _body := AnimatableBody3D.new()
 var _ear := {}
+var _running := ""
 
 
 static func _now() -> float:
@@ -173,6 +174,8 @@ func _process(delta: float) -> void:
 		if _strikes >= 0:
 			robot.swing = 0.0
 			_play("hammer_stone")
+			if robot.tier > 1:
+				_play("power_hit" if robot.tier == 2 else "jack_hit")
 		_strikes = s.strikes
 	robot.talking = voice.talking > 0.0
 	robot.animate(delta)
@@ -184,11 +187,28 @@ func _process(delta: float) -> void:
 		if _walked > 1.9:
 			_walked = 0.0
 			_play("step_wood" if at.y > 0.2 else "step_grass")
-	if robot.action == Plan.SAW:
+	_run(Sounds.loop_of(robot.action, robot.tier) if robot.action >= 0 else "")
+	if robot.action == Plan.SAW and robot.tier < 2:
 		var half := floori(_stroke / PI)
 		_stroke += delta * 9.5
 		if floori(_stroke / PI) != half:
-			_play("saw_push" if half % 2 == 0 else "saw_pull")
+			_play(Sounds.stroke_of(robot.tier, half % 2 == 0))
+
+
+## Laufendes Werkzeug an- und abstellen
+func _run(what: String) -> void:
+	if sounds == null or what == _running:
+		return
+	if _ear.has(_running):
+		_ear[_running].stop()
+	_running = what
+	if what == "":
+		return
+	if not _ear.has(what):
+		_ear[what] = sounds.loop_in_space(what)
+		_ear[what].position.y = 1.0
+		add_child(_ear[what])
+	_ear[what].play()
 
 
 func _play(what: String) -> void:

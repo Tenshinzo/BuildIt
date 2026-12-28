@@ -263,7 +263,7 @@ func _strike(perfect: bool) -> void:
 	var at := _hit
 	site.work(player.pid, target, tool, secs, 1.0 if perfect else 0.0)
 	stats.work += secs
-	sounds.hammer(site.plan.parts[target].material, perfect)
+	sounds.hammer(site.plan.parts[target].material, perfect, tier())
 	_dust[0].global_transform = Transform3D(_up_basis(_normal), at)
 	_dust[0].amount_ratio = 1.0 if perfect else 0.6
 	_dust[0].restart()
@@ -392,8 +392,8 @@ func _process(delta: float) -> void:
 	if not working:
 		accuracy = 0.0
 	_saw_sound(sawing)
-	sounds.screw_goal = 1.0 if driving else 0.0
-	sounds.screw_pitch = 0.9 + gauge * 0.25
+	sounds.running = Sounds.loop_of(tool, tier()) if working else ""
+	sounds.gauge = gauge if driving else 0.5
 	_dust[1].emitting = sawing
 	_carry(delta)
 	_move_tool(delta, sawing, driving)
@@ -402,8 +402,8 @@ func _process(delta: float) -> void:
 ## Jeder Zug des Sägeblatts klingt einzeln, genau an den Umkehrpunkten der Bewegung.
 func _saw_sound(sawing: bool) -> void:
 	var half := floori(_stroke / PI + 0.5) if sawing else -1
-	if half != _saw_half and sawing:
-		sounds.play("saw_push" if half % 2 == 0 else "saw_pull")
+	if half != _saw_half and sawing and tier(Plan.SAW) < 2:
+		sounds.play(Sounds.stroke_of(tier(Plan.SAW), half % 2 == 0))
 	_saw_half = half
 
 

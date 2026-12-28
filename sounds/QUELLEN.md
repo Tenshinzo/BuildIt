@@ -11,6 +11,7 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `cloth/rustle` | [rpg-audio/cloth1](https://kenney.nl/assets/rpg-audio) | Kenney (kenney.nl) |
 | `cloth/rustle` | [rpg-audio/cloth2](https://kenney.nl/assets/rpg-audio) | Kenney (kenney.nl) |
 | `cloth/rustle` | [rpg-audio/clothBelt2](https://kenney.nl/assets/rpg-audio) | Kenney (kenney.nl) |
+| `drill/electric` | [Drill](https://bigsoundbank.com/drill-s0184.html), [Drill](https://bigsoundbank.com/drill-s0791.html) | BigSoundBank (bigsoundbank.com) |
 | `drawer/wood` | [Wooden drawer #2](https://bigsoundbank.com/wooden-drawer-2-s1268.html) | BigSoundBank (bigsoundbank.com) |
 | `drawer/wood` | [Wooden drawer #1](https://bigsoundbank.com/wooden-drawer-1-s1267.html) | BigSoundBank (bigsoundbank.com) |
 | `drawer/wood` | [Wooden drawer, closing](https://bigsoundbank.com/wooden-drawer-closing-s1500.html) | BigSoundBank (bigsoundbank.com) |
@@ -18,6 +19,7 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `glass/break` | [Glass breaking_northern87](https://freesound.org/people/northern87/sounds/369987/) | northern87 |
 | `glass/tap` | [Glass Tap 2](https://freesound.org/people/CJspellsfish/sounds/668383) | CJspellsfish |
 | `hammer/drop` | [Hammer fall on concrete](https://bigsoundbank.com/hammer-fall-on-concrete-s1108.html) | BigSoundBank (bigsoundbank.com) |
+| `jackhammer/burst` | [Jackhammer on concrete #1](https://bigsoundbank.com/jackhammer-on-concrete-s0552.html) | BigSoundBank (bigsoundbank.com) |
 | `knock/hollow` | [Wood Knock](https://freesound.org/people/Mrguff/sounds/369710) | Mrguff |
 | `land/concrete` | [Jumping on Concrete #2](https://bigsoundbank.com/jumping-on-concrete-2-s1836.html) | BigSoundBank (bigsoundbank.com) |
 | `land/concrete` | [Jumping on concrete #1](https://bigsoundbank.com/jumping-on-concrete-1-s1835.html) | BigSoundBank (bigsoundbank.com) |
@@ -36,6 +38,8 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `step/pebbles` | [Footsteps on gravels #1](https://bigsoundbank.com/steps-on-gravels-s0510.html) | BigSoundBank (bigsoundbank.com) |
 | `step/pebbles` | [Footsteps on gravels #2](https://bigsoundbank.com/footsteps-on-gravels-2-s1117.html) | BigSoundBank (bigsoundbank.com) |
 | `step/pebbles` | [Footsteps on Gravels #4](https://bigsoundbank.com/footsteps-on-gravels-4-s3216.html) | BigSoundBank (bigsoundbank.com) |
+| `vacuum/cleaner` | [Vacuum cleaner Bomann 1600 Watt](https://freesound.org/people/ohrpilot/sounds/182007/) | ohrpilot |
+| `vacuum/cleaner` | [Vacuum Cleaner](https://freesound.org/people/AO-SoundPawz/sounds/542149/) | AO-SoundPawz |
 | `wind/trees` | [Wind in a cornfield](https://bigsoundbank.com/wind-in-a-cornfield-s1097.html) | Joseph Sardin (BigSoundBank.com) |
 | `note/harp`, `note/marimba` | [VCSL](https://github.com/sgossner/VCSL) | Versilian Studios |
 

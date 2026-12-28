@@ -70,14 +70,45 @@ func _ready() -> void:
 	check(strokes in [6, 7], "Zwei Sekunden Sägen ergeben %d Züge" % strokes)
 	s.play("offcut")
 	await _wait(0.9)
-	s.screw_goal = 1.0
+	s.running = "screw_loop"
 	for i in 40:
-		s.screw_pitch = 0.9 + i / 40.0 * 0.25
+		s.gauge = i / 40.0
 		await _wait(0.05)
-	s.screw_goal = 0.0
+	s.running = ""
 	s.play("screw_tight")
 	s.play("perfect")
 	await _wait(1.2)
+
+	# Jede Stufe klingt nach ihrem Werkzeug
+	for up in ["h", "s", "d"]:
+		for n in [2, 3, 4]:
+			game.site.players[game.player.pid].up["%s%d" % [up, n]] = true
+			game.site.player_changed.emit(game.player.pid)
+			await get_tree().process_frame
+			var act: int = {"h": Plan.HAMMER, "s": Plan.SAW, "d": Plan.SCREW}[up]
+			check(w.tier(act) == n - 1, "%s hat Stufe %d" % [up, n])
+			if act == Plan.HAMMER:
+				for i in 4:
+					s.hammer(&"stone", i == 2, n - 1); await _wait(Worker.BEAT)
+				continue
+			var loop := Sounds.loop_of(act, n - 1)
+			s.running = loop
+			s.gauge = 0.5
+			before = -1
+			strokes = 0
+			for i in 120:
+				w._stroke += 9.5 / 60.0
+				if act == Plan.SAW:
+					w._saw_sound(true)
+					strokes += int(w._saw_half != before)
+					before = w._saw_half
+				await get_tree().create_timer(1.0 / 60.0).timeout
+			check((loop == "") == (act == Plan.SAW and n == 2), "%s%d: %s" % [up, n, loop if loop else "einzelne Züge"])
+			check(loop == "" or s._loops[loop].playing and not s._loops[loop].stream_paused, "Läuft beim Arbeiten")
+			s.running = ""
+			w._saw_sound(false)
+			await _wait(0.6)
+			check(loop == "" or s._loops[loop].stream_paused, "Schweigt danach")
 
 	# Fertiges Haus: Holzboden und Raumklang
 	for id in game.plan.parts.size():
