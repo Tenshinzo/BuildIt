@@ -17,7 +17,7 @@ Beim ersten Start gibt es eine kleine Tutorial-Welt: ein Vogelhaus aus 16 Teilen
 
 Gebaut wird danach ein kleines Testhaus mit einem Raum. Jede Baustelle wird automatisch gespeichert, mehrere liegen nebeneinander.
 
-Mit Freunden (bis zu 8): Einer öffnet im Menü unter **Friends** seine Baustelle, die anderen wählen im Startbildschirm **Join friends**. Im selben Netz erscheint sie dort von selbst. Übers Internet geht es mit einem Einladungscode, sobald die Vermittlung eingerichtet ist (`server/README.md`).
+Mit Freunden (bis zu 8): Einer öffnet im Menü unter **Friends** seine Baustelle, die anderen wählen im Startbildschirm **Join friends**. Im selben Netz erscheint sie dort von selbst. Übers Internet geht es mit dem Einladungscode, der unter **Friends** steht (Vermittlung: `server/README.md`).
 
 Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspieler in voller Lautstärke, danach immer leiser, ab 40 m gar nicht mehr. Gerät, Empfindlichkeit, Lautstärke und ein Mikrofontest stehen unter **Friends → Voice chat**, einzelne Spieler lassen sich unter **Friends** nur für einen selbst stummschalten.
 

@@ -17,7 +17,7 @@ driver/enable_input=true
 
 [buildit]
 
-lobby=""
+lobby="wss://buildit-lobby.truespeed.workers.dev/ws"
 
 [display]
 
