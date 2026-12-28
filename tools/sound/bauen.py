@@ -105,6 +105,13 @@ ONE = {
     "jack_hit": [[
         layer("land/concrete", (i + k) % 2, cut=[0, 0.10], pitch=-4 + k % 2, lowpass=1100, gain=-1.3 * k, at=0.056 * k) for k in range(6)
     ] + [layer("jackhammer/burst", 0, cut=[0.5 + 0.3 * i, 0.82 + 0.3 * i], pitch=-5, lowpass=1300, gain=-10, fade_out=0.12)] for i in range(3)],
+    # Jetpack: Zünden und Ausgehen. Das Brummen dazwischen baut jet_loop().
+    "jet_start": [[
+        layer("fire/whoosh", i, cut=[0, 1.1], pitch=-2, highpass=60, lowpass=2200, fade_out=0.6),
+        layer("whoosh_big/swell", 0, pitch=-5, highpass=60, lowpass=700, gain=-7),
+        layer("land/concrete", i % 2, pitch=-10, highpass=50, lowpass=260, gain=-10),
+    ] for i in range(2)],
+    "jet_stop": [[layer("whoosh/stick", i, pitch=-9, highpass=80, lowpass=900, fade_out=0.25)] for i in range(2)],
     # Die Schraube sitzt: letztes Quietschen aus der Aufnahme
     "screw_tight": [[layer("screwdriver/screw", s, cut=[1.92, 2.30], pitch=-3, lowpass=900, fade_out=0.15)] for s in range(3)],
     # Griff ins Lager
@@ -316,6 +323,30 @@ def motor_loop(name):
     return f"{name}  {len(x) / RATE:.2f} s"
 
 
+def hiss(n, lo, hi, seed):
+    """Gleichmäßiges Rauschen, das nahtlos in sich übergeht"""
+    spec = np.fft.rfft(np.random.default_rng(seed).standard_normal(n))
+    f = np.maximum(np.fft.rfftfreq(n, 1 / RATE), 1.0)
+    y = np.fft.irfft(spec / np.sqrt(f) / np.sqrt(1 + (lo / f) ** 4) / np.sqrt(1 + (f / hi) ** 6), n)
+    return y / np.sqrt(np.mean(y ** 2))
+
+
+def jet_loop(name):
+    """jet_hover: tiefes, ruhiges Brummen. jet_thrust: Luftstrom, kommt beim Steigen dazu.
+    Alle Schwingungen gehen in acht Sekunden auf, deshalb gibt es keine Naht."""
+    n = 8 * RATE
+    t = np.arange(n) / RATE
+    if name == "jet_hover":
+        hum = sum(g * np.sin(2 * np.pi * hz * t + p) for hz, g, p in
+                  [(65, 0.7, 0), (65.25, 0.18, 1), (130, 1.0, 2), (130.375, 0.22, 0.5), (195, 0.55, 3), (260, 0.30, 1.4), (390, 0.10, 0.3)])
+        x = hum / np.sqrt(np.mean(hum ** 2)) + 0.55 * hiss(n, 120, 520, 1) * (1 + 0.12 * np.sin(2 * np.pi * 0.375 * t))
+    else:
+        x = hiss(n, 160, 1100, 2) * (1 + 0.10 * np.sin(2 * np.pi * 0.625 * t) + 0.06 * np.sin(2 * np.pi * 1.375 * t))
+    x = np.tanh(x / np.sqrt(np.mean(x ** 2)) * 0.13 / 0.8) * 0.8
+    sf.write(OUT / f"{name}.ogg", x, RATE, format="OGG", subtype="VORBIS")
+    return f"{name}  {n / RATE:.2f} s"
+
+
 LOOPS = ["jigsaw_loop", "circular_loop", "driver_loop", "impact_loop", "ratchet_loop"]
 
 
@@ -341,6 +372,7 @@ def main():
         if not want or "screw_loop" in want:
             jobs.append(pool.submit(screw_loop, None))
         jobs += [pool.submit(robot, j) for j in [("done", 0), ("done", 1), ("done", 2), ("stage", 0)] if not want or j[0] in want]
+        jobs += [pool.submit(jet_loop, n) for n in ("jet_hover", "jet_thrust") if not want or n in want]
         jobs += [pool.submit(motor_loop, n) for n in LOOPS if not want or n in want]
         jobs += [pool.submit(bed, b) for b in BEDS.items() if not want or b[0] in want]
         for j in jobs:

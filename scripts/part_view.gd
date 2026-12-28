@@ -15,6 +15,7 @@ var _extra: Node3D                       ## Sägelinie, Verschnitt, einzelne Sch
 var _screws: Array = []                  ## [Schraube, Hologramm] je Schraube
 var _plates: Array = []
 var _hardware: MeshInstance3D
+var _stubs: Array[Dictionary] = []       ## Überstand, der erst in einem späteren Gang abgesägt wird: {step, real, holo}
 var _body := StaticBody3D.new()
 var _shape := CollisionShape3D.new()
 var _shown_step := -2
@@ -39,6 +40,9 @@ func setup(p: Plan.Part, s: Site) -> void:
 	if p.shape in [&"stone", &"beam", &"plank", &"panel"]:
 		_holo.set_instance_shader_parameter("half_size", p.size * 0.5)
 	add_child(_holo)
+	for i in range(1, p.steps.size()):
+		if p.steps[i].act == Plan.SAW:
+			_stubs.append({"step": i, "real": _stub(p.cut_of(i)), "holo": _stub(p.cut_of(i), Mats.holo())})
 
 	if p.shape in [&"gable", &"birdfront", &"birdback"]:
 		_shape.shape = mesh.create_convex_shape()
@@ -57,8 +61,31 @@ func setup(p: Plan.Part, s: Site) -> void:
 func strike_from(world: Vector3) -> void:
 	if _origin == Vector3.INF:
 		_origin = (to_local(world)).clamp(-part.size * 0.5, part.size * 0.5)
-		_set_front(_solid)
-		_set_front(_holo)
+		_fronts()
+
+
+func _fronts() -> void:
+	_set_front(_solid)
+	_set_front(_holo)
+	for s in _stubs:
+		_set_front(s.real)
+		_set_front(s.holo)
+
+
+## Der Überstand als eigenes Modell, echt oder als Hologramm
+func _stub(cut: Dictionary, mat: Material = null) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Shapes.offcut(part, cut)
+	m.position = Shapes.offcut_at(part, cut)
+	m.material_override = mat
+	m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	if mat:
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.visibility_range_end = 90.0
+		if cut.mode == &"cross":
+			m.set_instance_shader_parameter("half_size", Shapes.offcut_size(part, cut) * 0.5)
+	add_child(m)
+	return m
 
 
 func refresh() -> void:
@@ -69,6 +96,9 @@ func refresh() -> void:
 		_solid.visible = true
 		_holo.visible = false
 		_solid.set_instance_shader_parameter("progress", 1.0)
+		for s in _stubs:
+			s.real.visible = false
+			s.holo.visible = false
 		if _extra:
 			_extra.visible = false
 		return
@@ -83,6 +113,10 @@ func refresh() -> void:
 	_solid.visible = amount > 0.0
 	_solid.set_instance_shader_parameter("progress", amount)
 	_holo.set_instance_shader_parameter("progress", amount)
+	for s in _stubs:
+		s.real.visible = amount > 0.0 and step <= s.step
+		s.real.set_instance_shader_parameter("progress", amount)
+		s.holo.set_instance_shader_parameter("progress", amount)
 	if step < steps and part.steps[step].act == Plan.SCREW and open:
 		_refresh_screws(step)
 
@@ -101,6 +135,8 @@ func refilter() -> void:
 		return
 	var show := filter < 0 or site.act(part.id) == filter
 	_holo.visible = show and _shown_step == 0
+	for s in _stubs:
+		s.holo.visible = _holo.visible
 	if _extra:
 		_extra.visible = show
 
@@ -120,16 +156,18 @@ func _rebuild(step: int, open: bool) -> void:
 	var finished := step >= part.steps.size()
 	var act: int = -1 if finished else part.steps[step].act
 	_body.collision_layer = (1 if part.solid and part.shape != &"frame" and part.shape != &"glass" else 0) if finished else ((2 << act) if open else 0)      # beim Einsetzen von Glas ist das Yard.USE_LAYER
-	_aim_box(act)
+	_aim_box(step)
 	if part.shape == &"glass":
 		_solid.material_override = Mats.glass()
 		_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
 		_solid.material_override = Mats.build(part.material, step == 0, part.steps[0].act)
-	_set_front(_solid)
-	_set_front(_holo)
+	_fronts()
 	_holo.visible = step == 0
-	_set_tone(_holo, part.steps[0].act, open)
+	for s in _stubs:
+		s.real.material_override = Mats.build(part.material, step == 0, part.steps[0].act)
+		s.holo.visible = step == 0
+	_set_tones(open)
 	if finished:
 		if not part.screws.is_empty() and _hardware == null:
 			_hardware = MeshInstance3D.new()
@@ -147,20 +185,21 @@ func _rebuild(step: int, open: bool) -> void:
 	_extra = Node3D.new()
 	add_child(_extra)
 	if act == Plan.SAW:
-		_build_cut()
+		_build_cut(step)
 	elif act == Plan.SCREW:
 		_build_screws()
 
 
 ## Beim Sägen zählt das überstehende Stück mit, sonst trifft das Fadenkreuz die Linie am Ende nicht.
-func _aim_box(act: int) -> void:
+func _aim_box(step: int) -> void:
 	if not _shape.shape is BoxShape3D:
 		return
 	var size := part.size.max(Vector3.ONE * 0.02)
 	var at := Vector3()
-	if act == Plan.SAW and part.cut.mode == &"cross":
-		size += part.cut.dir.abs() * part.cut.stub
-		at = part.cut.dir * part.cut.stub * 0.5
+	var cut := part.cut_of(step)
+	if cut.get("mode") == &"cross":
+		size += cut.dir.abs() * cut.stub
+		at = cut.dir * cut.stub * 0.5
 	(_shape.shape as BoxShape3D).size = size
 	_shape.position = at
 
@@ -172,11 +211,17 @@ func _set_tone(m: MeshInstance3D, act: int, open: bool) -> void:
 	m.set_instance_shader_parameter("glow", glow * (1.6 if highlight and open else 1.0))
 
 
+func _set_tones(open: bool) -> void:
+	_set_tone(_holo, part.steps[0].act, open)
+	for s in _stubs:
+		_set_tone(s.holo, part.steps[0].act, open)
+
+
 func set_highlight(on: bool) -> void:
 	if on != highlight:
 		highlight = on
 		if not done():
-			_set_tone(_holo, part.steps[0].act, site.is_open(part.id))
+			_set_tones(site.is_open(part.id))
 
 
 ## Scanner: Umriss durch Wände hindurch
@@ -204,8 +249,9 @@ var preview := false     ## zeigt sich schon fertig
 func _set_front(m: MeshInstance3D) -> void:
 	var from: Vector3
 	var span: Vector2
-	if not part.cut.is_empty():
-		var dir := cut_axis()
+	var first := part.cut_of(0)
+	if first:
+		var dir := cut_axis(first)
 		var half := (part.size * 0.5).dot(dir.abs())
 		from = -dir * FAR
 		span = Vector2(FAR - half, FAR + half)
@@ -214,36 +260,49 @@ func _set_front(m: MeshInstance3D) -> void:
 		var a := part.size * 0.5
 		var mid := Vector3(part.size.x * 0.5, part.size.y * 0.5, 0) if part.shape == &"gable" else Vector3()
 		span = Vector2(0.0, (((from - mid).abs()) + a).length())
-	m.set_instance_shader_parameter("reveal_origin", from)
+	m.set_instance_shader_parameter("reveal_origin", from - m.position)
 	m.set_instance_shader_parameter("reveal_span", span)
 
 
 # --- Sägen ---
 
-func cut_axis() -> Vector3:
-	return part.cut.dir if part.cut.mode == &"cross" else (part.cut.b - part.cut.a).normalized()
+func cut_axis(cut: Dictionary) -> Vector3:
+	return cut.dir if cut.mode == &"cross" else (cut.b - cut.a).normalized()
 
 
 ## Punkt der Sägelinie bei einem Schnitt entlang des Teils, t von 0 bis 1
-func _on_line(t: float) -> Vector3:
-	return (part.cut.a as Vector3).lerp(part.cut.b, t) + part.cut.dir * (float(part.cut.get("rise", 0.0)) * 4.0 * t * (1.0 - t))
+func _on_line(cut: Dictionary, t: float) -> Vector3:
+	return (cut.a as Vector3).lerp(cut.b, t) + cut.dir * (float(cut.get("rise", 0.0)) * 4.0 * t * (1.0 - t))
+
+
+## Der Sägegang, um den es gerade geht: der laufende, sonst der nächste oder letzte
+func _saw_step() -> int:
+	var last := 0
+	for i in part.steps.size():
+		if part.steps[i].act == Plan.SAW:
+			last = i
+			if i >= site.step(part.id):
+				break
+	return last
 
 
 ## Wo die Säge gerade steht: {pos, normal, along} in Weltkoordinaten
 ## through: Schnitt entlang des Bretts, along zeigt dann dorthin, wo noch nicht gesägt ist
 func cut_spot(eye: Vector3) -> Dictionary:
-	var t := site.step_progress(part.id, 0)
-	if part.cut.mode != &"cross":
+	var step := _saw_step()
+	var cut := part.cut_of(step)
+	var t := site.step_progress(part.id, step)
+	if cut.mode != &"cross":
 		var n := Vector3.BACK if part.shape in [&"arch", &"door", &"frame", &"birdfront", &"birdback"] else Vector3.UP
 		if n == Vector3.BACK and to_local(eye).z < 0.0:
 			n = Vector3.FORWARD
-		var at := _on_line(t)
-		var on := (_on_line(minf(t + 0.01, 1.0)) - _on_line(minf(t, 0.99))).normalized()
+		var at := _on_line(cut, t)
+		var on := (_on_line(cut, minf(t + 0.01, 1.0)) - _on_line(cut, minf(t, 0.99))).normalized()
 		if n == Vector3.FORWARD:
 			at.z = -at.z
 		return {"pos": to_global(at), "normal": global_basis * n, "along": (global_basis * on).normalized(), "through": true}
 	# Quer: auf der Seite des Balkens, die zum Spieler zeigt, dreimal hin und her
-	var dir: Vector3 = part.cut.dir
+	var dir: Vector3 = cut.dir
 	var axis := dir.abs().max_axis_index()
 	var end := dir * (part.size[axis] * 0.5)
 	var to := to_local(eye) - end
@@ -262,43 +321,40 @@ func cut_spot(eye: Vector3) -> Dictionary:
 	return {"pos": to_global(pos), "normal": global_basis * normal, "along": global_basis * along, "through": false}
 
 
-func _build_cut() -> void:
+func _build_cut(step: int) -> void:
+	var cut := part.cut_of(step)
 	var line := MeshInstance3D.new()
-	var stub := MeshInstance3D.new()
-	if part.cut.mode == &"long":
-		var a: Vector3 = part.cut.a
-		var b: Vector3 = part.cut.b
+	if cut.mode == &"long":
+		var a: Vector3 = cut.a
+		var b: Vector3 = cut.b
 		var size := Vector3.ONE * 0.006
 		size[(b - a).abs().max_axis_index()] = a.distance_to(b)
 		line.mesh = Shapes.box(size, 0.001)
 		line.position = (a + b) * 0.5
-	elif part.cut.mode == &"curve":
+	elif cut.mode == &"curve":
 		var k := MeshKit.new()
-		for z: float in [0.0, -2.0 * part.cut.a.z]:      # vorn und hinten
+		for z: float in [0.0, -2.0 * cut.a.z]:      # vorn und hinten
 			var p := PackedVector3Array()
 			for i in 29:
-				p.append(_on_line(i / 28.0) + Vector3(0, 0, z))
+				p.append(_on_line(cut, i / 28.0) + Vector3(0, 0, z))
 			k.tube(p, 0.004, 6)
 		line.mesh = k.mesh()
 	else:
-		var dir: Vector3 = part.cut.dir
+		var dir: Vector3 = cut.dir
 		var axis := dir.abs().max_axis_index()
 		var ring := part.size + Vector3.ONE * 0.010
 		ring[axis] = 0.006
 		line.mesh = Shapes.box(ring, 0.001)
 		line.position = dir * (part.size[axis] * 0.5 + 0.002)
-		stub.mesh = Shapes.box(stub_size())
-		stub.position = stub_center()
-		stub.material_override = Mats.holo()
-		stub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if step == 0 and cut.mode != &"long":        # in späteren Gängen steht der Überstand schon echt da
+		var stub := _stub(cut, Mats.holo())
+		stub.reparent(_extra, false)
 		stub.set_instance_shader_parameter("progress", 0.0)
 		stub.set_instance_shader_parameter("tone", Vector3(1.0, 0.24, 0.06))
 		stub.set_instance_shader_parameter("glow", 0.7)
-		stub.set_instance_shader_parameter("half_size", stub_size() * 0.5)
 	line.material_override = _line_material()
 	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_extra.add_child(line)
-	_extra.add_child(stub)
 
 
 static var _line_mat: StandardMaterial3D
@@ -309,25 +365,6 @@ static func _line_material() -> StandardMaterial3D:
 		_line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_line_mat.albedo_color.a = 0.8
 	return _line_mat
-
-
-func stub_size() -> Vector3:
-	if part.cut.mode != &"cross":
-		var s := Vector3.ONE * 0.04
-		var axis := cut_axis().abs().max_axis_index()
-		s[axis] = part.size[axis] * 0.9
-		return s
-	var axis: int = part.cut.dir.abs().max_axis_index()
-	var size := part.size - Vector3.ONE * 0.004
-	size[axis] = part.cut.stub
-	return size
-
-
-func stub_center() -> Vector3:
-	if part.cut.mode != &"cross":
-		return (part.cut.a + part.cut.b) * 0.5 + part.cut.dir * 0.08 + Vector3.UP * 0.03
-	var axis: int = part.cut.dir.abs().max_axis_index()
-	return part.cut.dir * (part.size[axis] * 0.5 + part.cut.stub * 0.5 + 0.004)
 
 
 # --- Schrauben ---

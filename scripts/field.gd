@@ -15,6 +15,7 @@ const BARROW_HOME := Vector3(-0.4, 0, 24.6)    ## hier steht die gekaufte Schubk
 const BOT_SPEED := 2.6
 const BOT_LOAD := 10                           ## Stücke Material je Gang zum Lager
 const BOT_LOADING := 1.5
+const BESIDE := 0.75                           ## so weit steht ein Robo von der Kiste weg
 const BOT_HOME := Vector3(-1.2, 0, 20.6)
 const DRONE_OUT := 5.0                         ## Sekunden vom Lager zum Ziel
 const DRONE_LOAD := 20
@@ -30,10 +31,10 @@ enum { IDLE, FETCH, GO, WORK }
 var site: Site:                  ## schwach gehalten, sonst hielten sich beide gegenseitig am Leben
 	get: return _site.get_ref()
 var _site: WeakRef
-var things := {}                 ## Nummer -> {kind, by: wer sie schiebt oder 0, at: Transform3D, bag: [3]}
+var things := {}                 ## Nummer -> {kind, by: wer sie schiebt oder trägt, sonst 0, at: Transform3D, bag: [3], auto: Drohnen füllen nach}
 var zip: Array[Vector3] = []     ## beide Enden der Seilrutsche, oder leer
 var lifts := [false, false]      ## links und rechts: soll oben sein?
-var bots := {}                   ## Kennung -> {own, act, nr, state, path, t, part, load, step}
+var bots := {}                   ## Kennung -> {own, act, nr, state, path, t, part, load, step, from: Kiste, aus der er holt, oder -1}
 var orders := {}                 ## Spieler -> Stelle, an der seine Robos zuerst arbeiten
 var maps := {}                   ## Spieler -> wo seine Karte ausgerollt liegt
 var drones := {}                 ## Nummer -> {to: Spieler, thing: Nummer oder -1, material, count, t}
@@ -75,8 +76,17 @@ func load_of(id: int) -> int:
 
 ## Die Schubkarre, die dieser Spieler gerade schiebt, sonst -1
 func pushing(pid: int) -> int:
+	return _held(pid, BARROW)
+
+
+## Die Kiste, die dieser Spieler gerade trägt, sonst -1
+func hauling(pid: int) -> int:
+	return _held(pid, CRATE)
+
+
+func _held(pid: int, kind: int) -> int:
 	for id: int in things:
-		if things[id].by == pid:
+		if things[id].by == pid and things[id].kind == kind:
 			return id
 	return -1
 
@@ -110,7 +120,7 @@ func place(pid: int, kind: int, at: Transform3D) -> bool:
 
 
 func _put(kind: int, at: Transform3D) -> void:
-	things[_next] = {"kind": kind, "by": 0, "at": at.orthonormalized(), "bag": [0, 0, 0]}
+	things[_next] = {"kind": kind, "by": 0, "at": at.orthonormalized(), "bag": [0, 0, 0], "auto": true}
 	_next += 1
 
 
@@ -118,8 +128,9 @@ static func _sane(at: Vector3) -> bool:
 	return at.is_finite() and at.length() < 200.0
 
 
+## Schubkarre schieben oder Kiste samt Inhalt tragen
 func grab(pid: int, id: int) -> bool:
-	if pushing(pid) >= 0 or site.carrying(pid) >= 0 or not things.has(id) or things[id].kind != BARROW or things[id].by != 0:
+	if site.busy(pid) or not things.has(id) or things[id].kind not in [BARROW, CRATE] or things[id].by != 0:
 		return false
 	if site.remote.is_valid():
 		site.remote.call(&"grab", [id])
@@ -130,7 +141,7 @@ func grab(pid: int, id: int) -> bool:
 
 
 func let_go(pid: int, at: Transform3D) -> bool:
-	var id := pushing(pid)
+	var id := maxi(pushing(pid), hauling(pid))
 	if id < 0 or not at.is_finite() or not _sane(at.origin):
 		return false
 	if site.remote.is_valid():
@@ -138,13 +149,26 @@ func let_go(pid: int, at: Transform3D) -> bool:
 		return true
 	things[id].by = 0
 	things[id].at = at.orthonormalized()
+	_ride_up(id)
+	changed.emit()
+	return true
+
+
+## Ob Drohnen diese Kiste nachfüllen
+func set_auto(_pid: int, id: int, on: bool) -> bool:
+	if not things.has(id) or things[id].kind != CRATE:
+		return false
+	if site.remote.is_valid():
+		site.remote.call(&"set_auto", [id, on])
+		return true
+	things[id].auto = on
 	changed.emit()
 	return true
 
 
 ## Aus einer Kiste oder Karre in die Tasche. Wer schiebt, lädt in seine Karre um.
 func unload(pid: int, id: int, material: int, many := 1) -> int:
-	if not things.has(id) or pushing(pid) == id or site.carrying(pid) >= 0:
+	if not things.has(id) or pushing(pid) == id or site.carrying(pid) >= 0 or hauling(pid) >= 0:
 		return 0
 	var n := mini(mini(many, things[id].bag[material]), site.space(pid))
 	if n <= 0:
@@ -159,7 +183,7 @@ func unload(pid: int, id: int, material: int, many := 1) -> int:
 
 
 func fill(pid: int, id: int, material: int, many := 1) -> int:
-	if not things.has(id) or things[id].kind not in [CRATE, BARROW] or pushing(pid) == id:
+	if not things.has(id) or things[id].kind not in [CRATE, BARROW] or pushing(pid) == id or hauling(pid) >= 0:
 		return 0
 	var n := mini(mini(many, site.stock(pid)[material]), room(id) - load_of(id))
 	if n <= 0:
@@ -187,7 +211,7 @@ func _ride_up(id: int) -> void:
 func _on_deck(side: float) -> int:
 	var n := 0
 	for id: int in things:
-		n += int(things[id].kind == CRATE and things[id].at.origin.y > 1.5 and signf(things[id].at.origin.x) == side)
+		n += int(things[id].kind == CRATE and things[id].by == 0 and things[id].at.origin.y > 1.5 and signf(things[id].at.origin.x) == side)
 	return n
 
 
@@ -296,7 +320,7 @@ func tick(delta: float) -> void:
 		if _refill <= 0.0:
 			_refill = 60.0
 			for id: int in things:
-				if things[id].kind == CRATE and load_of(id) < room(id):
+				if things[id].kind == CRATE and things[id].auto and load_of(id) < room(id):
 					var b: Array = things[id].bag
 					_send(0, id, b.find(b.min()), 10)
 
@@ -330,7 +354,7 @@ func _enlist() -> void:
 		if not bots.has(key):
 			var w: Array = wanted[key]
 			var home := BOT_HOME + Vector3(w[1] * 0.8 - w[2] * 0.35, 0, -0.7 * w[2])
-			bots[key] = {"own": w[0], "act": w[1], "nr": w[2], "state": IDLE, "path": PackedVector3Array([home]), "t": 0.0, "part": -1, "load": 0.0, "step": 0}
+			bots[key] = {"own": w[0], "act": w[1], "nr": w[2], "state": IDLE, "path": PackedVector3Array([home]), "t": 0.0, "part": -1, "load": 0.0, "step": 0, "from": -1}
 			fresh = true
 	if fresh:
 		changed.emit()
@@ -338,21 +362,36 @@ func _enlist() -> void:
 
 # --- Robos ---
 
-static func length(path: PackedVector3Array) -> float:
+## Stufen, Höhenunterschiede und Lücken weit oben überwindet ein Robo mit einem einzigen Sprung, sonst läuft er.
+static func leaps(a: Vector3, b: Vector3) -> bool:
+	return absf(a.y - b.y) > 0.15 or maxf(a.y, b.y) > 0.6 and a.distance_to(b) > 1.0
+
+
+## Länge einer Teilstrecke. Ein Sprung zählt so viele Meter, wie der Robo in derselben Zeit laufen würde.
+static func _span(a: Vector3, b: Vector3, jump: bool) -> float:
+	return Robot.leap_time(a, b) * BOT_SPEED if jump and leaps(a, b) else a.distance_to(b)
+
+
+static func length(path: PackedVector3Array, jump := true) -> float:
 	var sum := 0.0
 	for i in range(1, path.size()):
-		sum += path[i - 1].distance_to(path[i])
+		sum += _span(path[i - 1], path[i], jump)
 	return sum
 
 
-## [Ort, Richtung] nach so vielen Metern
-static func along(path: PackedVector3Array, far: float) -> Array[Vector3]:
+## [Ort, Richtung, (1 im Sprung, Schub der Düsen, 0)] nach so vielen Metern. jump: false folgt der Linie ohne Sprünge
+static func along(path: PackedVector3Array, far: float, jump := true) -> Array[Vector3]:
 	for i in range(1, path.size()):
-		var d := path[i - 1].distance_to(path[i])
+		var a := path[i - 1]
+		var b := path[i]
+		var d := _span(a, b, jump)
 		if far <= d and d > 0.001:
-			return [path[i - 1].lerp(path[i], far / d), (path[i] - path[i - 1]) / d]
+			if jump and leaps(a, b):
+				var now := Robot.leap(a, b, far / d)
+				return [now[0], a.direction_to(b), Vector3(1, now[1], 0)]
+			return [a.lerp(b, far / d), a.direction_to(b), Vector3.ZERO]
 		far -= d
-	return [path[-1], Vector3.ZERO]
+	return [path[-1], Vector3.ZERO, Vector3.ZERO]
 
 
 func _place_of(b: Dictionary) -> Vector3:
@@ -367,7 +406,7 @@ func _run(b: Dictionary, delta: float) -> void:
 				_choose(b)
 		FETCH:
 			if b.t * BOT_SPEED >= length(b.path) + BOT_LOADING * BOT_SPEED:
-				b.load = BOT_LOAD * Site.UNIT_SECONDS
+				b.load = _collect(b) * Site.UNIT_SECONDS
 				_choose(b)
 		GO:
 			if not _wanted(b, b.part):
@@ -384,7 +423,7 @@ func _run(b: Dictionary, delta: float) -> void:
 				b.load -= secs
 				site.bot_work(b.own, b.part, b.act, secs)
 				if b.load <= 0.0:
-					_walk(b, FETCH, _home(b))
+					_fetch(b, site.plan.parts[b.part])
 
 
 func _state(b: Dictionary, state: int, path: PackedVector3Array) -> void:
@@ -397,6 +436,46 @@ func _state(b: Dictionary, state: int, path: PackedVector3Array) -> void:
 
 func _home(b: Dictionary) -> Vector3:
 	return World.DEPOT + [Vector3(1.2, 0, -2.2), Vector3(1.6, 0, 0.6), Vector3(1.6, 0, 3.0)][b.act] - Vector3(0.6 * b.nr, 0, 0)
+
+
+## Material holen, wo es für das nächste Bauteil am schnellsten geht: im Lager oder aus einer Kiste
+func _fetch(b: Dictionary, p: Plan.Part) -> void:
+	var here := _place_of(b)
+	var goal := spot(p)
+	var to := _home(b)
+	var least := here.distance_to(to) + to.distance_to(goal)
+	b.from = -1
+	for id: int in things:
+		var q: Dictionary = things[id]
+		if q.kind != CRATE or q.by != 0 or q.bag[b.act] <= 0:
+			continue
+		var at: Vector3 = q.at.origin
+		if at.y > 0.6 and not site.has(b.own, "rk" if at.y < 3.0 else "rh"):
+			continue
+		var side := Vector3(here.x - at.x, 0, here.z - at.z).normalized()
+		if at.y > 0.6 or side == Vector3.ZERO:       # auf dem schmalen Gerüst daneben, nicht davor
+			side = Vector3(0, 0, 1.0 if here.z > at.z else -1.0)
+		var stand := at + side * BESIDE
+		var far := here.distance_to(stand) + stand.distance_to(goal)
+		if far < least:
+			least = far
+			to = stand
+			b.from = id
+	_walk(b, FETCH, to)
+
+
+## Am Ziel: so viele Stücke nimmt er mit. Ist die Kiste weg oder leer, sucht er neu.
+func _collect(b: Dictionary) -> int:
+	var id: int = b.from
+	b.from = -1
+	if id < 0:
+		return BOT_LOAD
+	if not things.has(id) or things[id].by != 0 or things[id].at.origin.distance_to(b.path[-1]) > BESIDE + 0.3:
+		return 0
+	var n := mini(BOT_LOAD, things[id].bag[b.act])
+	things[id].bag[b.act] -= n
+	changed.emit()
+	return n
 
 
 func _wanted(b: Dictionary, part: int) -> bool:
@@ -427,6 +506,7 @@ func _choose(b: Dictionary) -> void:
 			best = p.id
 	if best < 0:
 		b.part = -1
+		b.from = -1
 		if b.state != IDLE:
 			if here.distance_to(_home(b)) > 1.0:
 				_walk(b, FETCH, _home(b))
@@ -434,10 +514,10 @@ func _choose(b: Dictionary) -> void:
 				_state(b, IDLE, PackedVector3Array([here]))
 		return
 	if b.load <= 0.0:
-		_walk(b, FETCH, _home(b))
+		_fetch(b, site.plan.parts[best])
 		return
 	b.part = best
-	_state(b, GO, route(here, spot(site.plan.parts[best]), site.plan.parts[best]))
+	_state(b, GO, route(here, spot(site.plan.parts[best])))
 
 
 func waiting_for(id: int) -> int:
@@ -450,8 +530,7 @@ func waiting_for(id: int) -> int:
 
 
 func _walk(b: Dictionary, state: int, to: Vector3) -> void:
-	var p: Plan.Part = site.plan.parts[b.part] if b.part >= 0 else null
-	_state(b, state, route(_place_of(b), to, p))
+	_state(b, state, route(_place_of(b), to))
 
 
 ## 0: vom Boden aus, 1: braucht Kletterfüße, 2: braucht das Schwebemodul
@@ -479,7 +558,7 @@ func spot(p: Plan.Part) -> Vector3:
 	if site.plan.kind != Plan.HOUSE:
 		return Vector3(o.x, 0.0 if p.high < 0 else floorf(o.y), o.z + 0.9)
 	if height(p) == 2:
-		return o + Vector3(signf(o.x) * 0.35, 0.75, 0.0)
+		return _roof_spot(p)
 	if _inside(p):
 		if p.stage == 0:
 			return Vector3(o.x + (0.45 if o.x < 0.0 else -0.45), Plan.FLOOR, o.z)
@@ -488,6 +567,27 @@ func spot(p: Plan.Part) -> Vector3:
 	if height(p) == 1:
 		return Vector3(o.x, o.y - 0.45, o.z) + out * 0.50
 	return Vector3(o.x, 0, o.z) + out * 0.95
+
+
+const RIDGE := Plan.PLATE + 0.20 + Plan.HALF_X * 0.781      ## Firsthöhe, 0.781 ist die Steigung des Dachs
+
+
+## Oben steht der Robo auf dem, was schon gebaut ist: Balken, First oder Dachfläche
+static func _roof_spot(p: Plan.Part) -> Vector3:
+	var o := p.xform.origin
+	var side := 1.0 if o.x >= 0.0 else -1.0
+	match p.label:
+		"King post": return Vector3(0.50, Plan.PLATE + 0.20, o.z)
+		"Ridge beam": return Vector3(0.45, RIDGE - 0.45, 0.6)
+		"Gable panel": return Vector3(p.xform.basis.x.x * 1.1, Plan.PLATE + 0.20, o.z - signf(o.z) * 0.16)
+		"Rafter": return Vector3(side * 0.05, RIDGE + 0.04, clampf(o.z + 0.40, -2.9, 2.9))
+		"Slate tiles": return o - p.xform.basis.x * 0.45 + p.xform.basis.y * 0.03
+	return Vector3(0.60, RIDGE - 0.24, o.z)
+
+
+## Nur am Firstbalken gibt es noch nichts, worauf er stehen könnte.
+static func stands(p: Plan.Part) -> bool:
+	return p.label != "Ridge beam"
 
 
 static func _outward(o: Vector3) -> Vector3:
@@ -539,11 +639,15 @@ static func _around(from: Vector3, to: Vector3) -> PackedVector3Array:
 	return out
 
 
-## Weg von einer Stelle zur anderen, außen ums Haus. part ist das Teil, zu dem es geht oder von dem der Robo kommt.
-func route(from: Vector3, to: Vector3, _part: Plan.Part = null) -> PackedVector3Array:
+## Weg von einer Stelle zur anderen, außen ums Haus. Hinauf und hinunter geht es erst zuletzt, mit einem Sprung.
+func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 	if site.plan.kind == Plan.BIRDHOUSE or from.distance_to(to) < 1.6:
 		return PackedVector3Array([from, to])
-	if site.plan.kind == Plan.TEST and _clear(from, to):
+	if site.plan.kind == Plan.TEST:
+		return _across(from, to)
+	if minf(from.y, to.y) > ROOF:
+		if from.x * to.x < -0.05:                # über den First auf die andere Seite
+			return PackedVector3Array([from, Vector3(0, RIDGE + 0.05, (from.z + to.z) * 0.5), to])
 		return PackedVector3Array([from, to])
 	var out := PackedVector3Array([from])
 	var leave := _exit(from)
@@ -552,6 +656,24 @@ func route(from: Vector3, to: Vector3, _part: Plan.Part = null) -> PackedVector3
 	enter.reverse()
 	out.append_array(_around(leave[-1], enter[0]))
 	out.append_array(enter)
+	out.append(to)
+	return out
+
+
+const ROOF := 2.9          ## darüber gilt eine Stelle als oben auf dem Haus
+
+
+## Testwelt: zu Fuß bis vor die Plattform, dann ein Sprung hinauf. Hinunter genauso.
+func _across(from: Vector3, to: Vector3) -> PackedVector3Array:
+	var a := from if from.y < 1.0 else Vector3(from.x, 0, from.z + 4.2)
+	var b := to if to.y < 1.0 else Vector3(to.x, 0, to.z + 4.2)
+	var out := PackedVector3Array([from])
+	if a != from:
+		out.append(a)
+	if not _clear(a, b):
+		out.append_array(_around(_gate(a), _gate(b)))
+	if b != to:
+		out.append(b)
 	out.append(to)
 	return out
 
@@ -568,7 +690,11 @@ static func _clear(from: Vector3, to: Vector3) -> bool:
 ## Aus dem Haus bis auf den Ring. Stehen die Wände, geht es durch die Tür.
 func _exit(at: Vector3) -> PackedVector3Array:
 	if site.stage >= 1 and at.y < 1.0 and absf(at.x) < Plan.HALF_X - 0.2 and absf(at.z) < Plan.HALF_Z - 0.2:
-		return PackedVector3Array([Vector3(0, Plan.FLOOR, 1.7), Vector3(0, Plan.FLOOR, 3.1), Vector3(0, 0, RING.end.y)])
+		return PackedVector3Array([Vector3(0, Plan.FLOOR, 1.7), Vector3(0, Plan.FLOOR, 3.1), Vector3(0, 0, 3.9), Vector3(0, 0, RING.end.y)])
+	if at.y > ROOF:            # vom Dach immer über die Traufe, weit genug am Gerüst vorbei
+		var side := 1.0 if at.x >= 0.0 else -1.0
+		var z := clampf(at.z, -4.0, 5.0)
+		return PackedVector3Array([Vector3(side * 6.2, 0, z), Vector3(side * RING.end.x, 0, z)])
 	return PackedVector3Array([_gate(at)])
 
 
@@ -579,7 +705,7 @@ func pack() -> Array:
 	for id: int in things:
 		var q: Dictionary = things[id]
 		var o: Vector3 = q.at.origin
-		t.append([id, q.kind, q.by, o.x, o.y, o.z, q.at.basis.get_euler().y] + q.bag)
+		t.append([id, q.kind, q.by, o.x, o.y, o.z, q.at.basis.get_euler().y] + q.bag + [q.auto])
 	var z := []
 	for p in zip:
 		z.append_array([p.x, p.y, p.z])
@@ -604,10 +730,10 @@ func unpack(a: Array, moving: Array = []) -> void:
 	zip.clear()
 	if a.size() == 3 and a[0] is Array and a[1] is Array and a[2] is Array:
 		for q: Variant in a[0]:
-			if q is Array and q.size() == 10 and int(q[1]) >= 0 and int(q[1]) <= MAST and things.size() < 40:
+			if q is Array and q.size() in [10, 11] and int(q[1]) >= 0 and int(q[1]) <= MAST and things.size() < 40:
 				var at := Vector3(q[3], q[4], q[5])
 				if _sane(at):
-					things[int(q[0])] = {"kind": int(q[1]), "by": int(q[2]), "at": Transform3D(Basis(Vector3.UP, float(q[6])), at), "bag": [maxi(0, int(q[7])), maxi(0, int(q[8])), maxi(0, int(q[9]))]}
+					things[int(q[0])] = {"kind": int(q[1]), "by": int(q[2]), "at": Transform3D(Basis(Vector3.UP, float(q[6])), at), "bag": [maxi(0, int(q[7])), maxi(0, int(q[8])), maxi(0, int(q[9]))], "auto": q.size() < 11 or bool(q[10])}
 					_next = maxi(_next, int(q[0]) + 1)
 		if a[1].size() == 6:
 			var one := Vector3(a[1][0], a[1][1], a[1][2])
@@ -623,7 +749,7 @@ func unpack(a: Array, moving: Array = []) -> void:
 			if q is Array and q.size() == 9 and q[5] is PackedVector3Array and q[5].size() > 0 and int(q[2]) in [0, 1, 2]:
 				var key := str(q[0])
 				var same: bool = old.has(key) and old[key].step == q[8]
-				bots[key] = {"own": int(q[1]), "act": int(q[2]), "nr": int(q[3]), "state": int(q[4]), "path": q[5], "t": old[key].t if same else float(q[6]), "part": int(q[7]), "load": 0.0, "step": int(q[8])}
+				bots[key] = {"own": int(q[1]), "act": int(q[2]), "nr": int(q[3]), "state": int(q[4]), "path": q[5], "t": old[key].t if same else float(q[6]), "part": int(q[7]), "load": 0.0, "step": int(q[8]), "from": -1}
 		var flying := drones
 		drones = {}
 		for q: Variant in moving[1]:
@@ -640,15 +766,16 @@ func unpack(a: Array, moving: Array = []) -> void:
 	changed.emit()
 
 
-## Wer eine Karre schob, hat sie beim Laden losgelassen.
+## Wer eine Karre schob oder eine Kiste trug, hat sie beim Laden losgelassen. Die Kiste steht wieder am alten Platz.
 func forget_pushed() -> void:
 	for id: int in things:
 		if things[id].by != 0:
 			things[id].by = 0
-			things[id].at = Transform3D(Basis(), BARROW_HOME)
+			if things[id].kind == BARROW:
+				things[id].at = Transform3D(Basis(), BARROW_HOME)
 
 
 func drop_of(pid: int, at: Vector3) -> void:
 	maps.erase(pid)
-	if pushing(pid) >= 0:
+	if pushing(pid) >= 0 or hauling(pid) >= 0:
 		let_go(pid, Transform3D(Basis(), at))

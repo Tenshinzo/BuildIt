@@ -32,10 +32,13 @@ static func fill(plan: Plan) -> void:
 		base.append(plan._add("Stone", 0, &"stone", Vector3(0.88, 0.40, 0.40), Vector3(9.0 + i * 0.9, 0.20, 14), &"stone", [[Plan.HAMMER, 6]]))
 	for i in 5:
 		plan._add("Stone", 0, &"stone", Vector3(0.88, 0.40, 0.40), Vector3(9.45 + i * 0.9, 0.60, 14), &"stone", [[Plan.HAMMER, 6]], [base[i], base[i + 1]])
-	plan._add("Big stone", 0, &"stone", Vector3(1.2, 1.0, 0.8), Vector3(16.0, 0.50, 14), &"stone", [[Plan.HAMMER, 18]])
+	plan._add("Big stone", 0, &"stone", Vector3(1.2, 1.0, 0.8), Vector3(16.0, 0.50, 14), &"stone", [[Plan.HAMMER, 40]])
 	for i in 6:
 		var b := plan._add("Beam", 0, &"beam", Vector3(1.6, 0.16, 0.16), Vector3(9.5 + i * 1.9, 0.62, 11.5), &"oak", [[Plan.SAW, 5], [Plan.SCREW, 4]])
 		plan._cross_cut(b, Vector3.RIGHT if i % 2 else Vector3.LEFT, 0.20)
+		if i < 2:                    # schwere Balken: zwei Schnitte und lange Schrauben
+			Plan._heavy(b, [[Plan.SAW, 10], [Plan.SAW, 10], [Plan.SCREW, 16]], 9.0)
+			plan._cross_cut(b, Vector3.LEFT if i % 2 else Vector3.RIGHT, 0.20)
 		for e: float in [-0.5, 0.5]:
 			plan._bracket(b, Vector3(e, 0, 0.08), Vector3.BACK, Vector3.RIGHT, 0.24, 2, 0.08)
 	for i in 8:
@@ -47,9 +50,9 @@ static func fill(plan: Plan) -> void:
 	# Bögen
 	for i in 4:
 		_arch(plan, Vector3(9.8 + i * 2.1, 1.05, 5.8), &"oak", 8, 1)
-	# Stein sägen: gerade und im Bogen
+	# Stein sägen: erst mit dem Hammer setzen, dann gerade oder im Bogen sägen
 	for i in 4:
-		var s := plan._add("Stone slab", 0, &"stone", Vector3(1.4, 0.30, 0.45), Vector3(9.6 + i * 2.1, 0.75, 2.8), &"stone", [[Plan.SAW, 8]])
+		var s := plan._add("Stone slab", 0, &"stone", Vector3(1.4, 0.30, 0.45), Vector3(9.6 + i * 2.1, 0.75, 2.8), &"stone", [[Plan.HAMMER, 8], [Plan.SAW, 10]])
 		plan._cross_cut(s, Vector3.RIGHT if i % 2 else Vector3.LEFT, 0.20)
 		s.area = 2
 	for i in 2:
@@ -72,7 +75,7 @@ static func fill(plan: Plan) -> void:
 
 
 static func _arch(plan: Plan, at: Vector3, material: StringName, points: float, area: int) -> void:
-	var a := plan._add("Arch" if material == &"oak" else "Stone arch", 0, &"arch", Vector3(1.6, 0.80, 0.07 if material == &"oak" else 0.16), at, material, [[Plan.SAW, points]])
+	var a := plan._add("Arch" if material == &"oak" else "Stone arch", 0, &"arch", Vector3(1.6, 0.80, 0.07 if material == &"oak" else 0.16), at, material, [[Plan.SAW, points]] if material == &"oak" else [[Plan.HAMMER, 8], [Plan.SAW, points]])
 	plan._curve_cut(a)
 	a.area = area
 

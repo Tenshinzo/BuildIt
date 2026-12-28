@@ -527,8 +527,9 @@ func _on_part_changed(id: int) -> void:
 	views[id].refresh()
 	if glass.has(id):
 		_on_glass()
-	if before == 0 and site.step(id) > 0 and plan.parts[id].steps[0].act == Plan.SAW:
-		_drop_offcut(id)
+	for i in range(maxi(before, 0), site.step(id)):
+		if plan.parts[id].steps[i].act == Plan.SAW:
+			_drop_offcut(id, i)
 
 
 func _on_glass() -> void:
@@ -606,25 +607,42 @@ func _occluders(stage: int) -> void:
 
 
 ## Das abgesägte Stück fällt herunter und verschwindet nach ein paar Sekunden.
-func _drop_offcut(id: int) -> void:
+func _drop_offcut(id: int, step: int) -> void:
 	var v := views[id]
+	var cut := v.part.cut_of(step)
+	var size := Shapes.offcut_size(v.part, cut)
 	var b := RigidBody3D.new()
 	var m := MeshInstance3D.new()
-	m.mesh = Shapes.box(v.stub_size())
-	m.material_override = Mats.build(&"stone" if v.part.material == &"stone" else &"offcut")
+	m.mesh = Shapes.offcut(v.part, cut)
+	m.material_override = Mats.build(&"rubble" if v.part.material == &"stone" else &"offcut")
 	b.add_child(m)
-	var c := CollisionShape3D.new()
-	var s := BoxShape3D.new()
-	s.size = v.stub_size()
-	c.shape = s
-	b.add_child(c)
+	var blocks := [[Vector3(), size]]
+	var curved: bool = cut.mode == &"curve"
+	if curved:                    # das Gegenstück zum Bogen: dünn in der Mitte, dick an den Enden
+		blocks = [[Vector3(0, size.y * 0.5 - 0.035, 0), Vector3(size.x, 0.07, size.z)]]
+		for x: float in [-1.0, 1.0]:
+			blocks.append([Vector3(x * size.x * 0.42, 0, 0), Vector3(size.x * 0.16, size.y, size.z)])
+	for q: Array in blocks:
+		var c := CollisionShape3D.new()
+		var s := BoxShape3D.new()
+		s.size = q[1]
+		c.shape = s
+		c.position = q[0]
+		b.add_child(c)
 	b.collision_layer = 0
-	b.collision_mask = 1
+	b.collision_mask = 0 if curved else 1
 	add_child(b)
-	b.global_transform = (v.global_transform * Transform3D(Basis(), v.stub_center())).orthonormalized()
+	b.global_transform = (v.global_transform * Transform3D(Basis(), Shapes.offcut_at(v.part, cut))).orthonormalized()
 	b.reset_physics_interpolation()
-	b.linear_velocity = v.global_basis * v.part.cut.dir * 0.9 + Vector3.UP * 0.8
+	b.linear_velocity = v.global_basis * cut.dir * 0.9 + Vector3.UP * 0.8
 	b.angular_velocity = Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
+	if curved:                    # kippt nach hinten vom Bogen herunter und stößt erst an, wenn es daran vorbei ist
+		var away := -signf(v.to_local(player.global_position).z)
+		b.linear_velocity = v.global_basis * Vector3(0, 0.6, away * 1.1)
+		b.angular_velocity = v.global_basis * Vector3(away * 1.2, 0, 0)
+		get_tree().create_timer(0.4, false).timeout.connect(func() -> void:
+			if is_instance_valid(b):
+				b.collision_mask = 1)
 	sounds.play("offcut")
 	var t := b.create_tween()
 	t.tween_interval(2.6)

@@ -115,6 +115,24 @@ func _ready() -> void:
 		check(s._one[key].pitch_scale == 1.0 and not Sounds.LIST[key][3], "%s bleibt gestimmt" % key)
 		await _wait(0.8)
 
+	# Jetpack: zünden, schweben, steigen, schweben, aus
+	for other in [false, true]:
+		var jet := JetSound.new()
+		jet.spatial = other
+		game.player.add_child(jet)
+		await _wait(0.3)
+		check(not jet._parts.jet_hover.playing, "Jetpack ist aus")
+		jet.fly(true, 1.0)
+		await _wait(1.6)
+		check(jet._parts.jet_hover.playing and jet._parts.jet_thrust.playing, "Steigt mit Brummen und Schub")
+		jet.fly(true, 0.0)
+		await _wait(3.0)
+		check(jet._parts.jet_hover.playing and not jet._parts.jet_thrust.playing, "Schwebt nur mit Brummen")
+		jet.fly(false)
+		await _wait(0.8)
+		check(not jet._parts.jet_hover.playing, "Geht wieder aus")
+		jet.queue_free()
+
 	# Fertiges Haus: Holzboden und Raumklang
 	for id in game.plan.parts.size():
 		game.site.done[id] = game.plan.parts[id].total()

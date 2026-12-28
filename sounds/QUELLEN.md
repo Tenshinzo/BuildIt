@@ -18,6 +18,9 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `glass/break` | [Broken glass](https://bigsoundbank.com/broken-glass-s0771.html) | BigSoundBank (bigsoundbank.com) |
 | `glass/break` | [Glass breaking_northern87](https://freesound.org/people/northern87/sounds/369987/) | northern87 |
 | `glass/tap` | [Glass Tap 2](https://freesound.org/people/CJspellsfish/sounds/668383) | CJspellsfish |
+| `fire/whoosh` | [Fire.ogg](https://freesound.org/people/egomassive/sounds/536783) | egomassive |
+| `fire/whoosh` | [ESE - WHOOSH - CALM - Fire Flame.wav](https://freesound.org/people/EpicSoundEffects/sounds/475879) | EpicSoundEffects |
+| `fire/whoosh` | [red whoosh gladiator 04.wav](https://freesound.org/people/martian/sounds/178886) | martian |
 | `hammer/drop` | [Hammer fall on concrete](https://bigsoundbank.com/hammer-fall-on-concrete-s1108.html) | BigSoundBank (bigsoundbank.com) |
 | `jackhammer/burst` | [Jackhammer on concrete #1](https://bigsoundbank.com/jackhammer-on-concrete-s0552.html) | BigSoundBank (bigsoundbank.com) |
 | `knock/hollow` | [Wood Knock](https://freesound.org/people/Mrguff/sounds/369710) | Mrguff |
@@ -48,6 +51,6 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `wind/trees` | [Wind in a cornfield](https://bigsoundbank.com/wind-in-a-cornfield-s1097.html) | Joseph Sardin (BigSoundBank.com) |
 | `note/harp` | [VCSL](https://github.com/sgossner/VCSL) | Versilian Studios |
 
-Rein berechnet, ohne Aufnahme: `break/glass`, `break/rock`, `coins/handful`, `forest/morning`, `glass/set`, `knock/wood`, `step/stone`, `whoosh_big/swell`. `done` und `stage` bestehen größtenteils aus eigenen Tönen in `tools/sound/bauen.py`.
+Rein berechnet, ohne Aufnahme: `break/glass`, `break/rock`, `coins/handful`, `forest/morning`, `glass/set`, `knock/wood`, `step/stone`, `whoosh_big/swell`. `done`, `stage`, `jet_hover` und `jet_thrust` bestehen größtenteils aus eigenen Tönen in `tools/sound/bauen.py`.
 
 Kommt ein Geräusch aus einer anderen Quelle dazu, zum Beispiel über Openverse, gehören Titel, Urheber, Link und Lizenz hier hinein. Erlaubt sind CC0 und CC BY, nicht NC, ND oder SA.

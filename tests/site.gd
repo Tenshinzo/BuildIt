@@ -22,7 +22,7 @@ func _init() -> void:
 			if s.act == Plan.SCREW:
 				check(not p.screws.is_empty(), "%s %d hat Schraubarbeit ohne Schrauben" % [p.label, p.id])
 			if s.act == Plan.SAW:
-				check(not p.cut.is_empty(), "%s %d hat Sägearbeit ohne Linie" % [p.label, p.id])
+				check(not p.cut_of(p.steps.find(s)).is_empty(), "%s %d hat Sägearbeit ohne Linie" % [p.label, p.id])
 		for n in p.need:
 			check(n < p.id and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
 	print("%d Teile, %.0f Punkte, Hammer/Säge/Schrauben %s" % [plan.parts.size(), plan.total_points(), by])

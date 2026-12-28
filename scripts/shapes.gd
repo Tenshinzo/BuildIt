@@ -8,7 +8,7 @@ static var _cache := {}
 ## holo: ohne den Mörtelkern, der im durchsichtigen Hologramm stören würde
 static func body(p: Plan.Part, holo := false) -> Mesh:
 	var varied := p.shape == &"stone" or p.shape == &"slates"
-	holo = holo and p.shape == &"stone"
+	holo = p.shape == &"stone" and (holo or not p.cuts.is_empty())      # an einer Schnittfläche steht kein Mörtel über
 	var key := "%s%s%d%s" % [p.shape, p.size, p.variant if varied else 0, holo]
 	if not _cache.has(key):
 		_cache[key] = _make(p, holo)
@@ -80,6 +80,63 @@ static func _arch(m: MeshKit, s: Vector3) -> void:
 	m.quad(Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, -h.y, h.z), Vector3(-h.x, -h.y, h.z), Vector3.DOWN, Vector2(-h.x, -h.z), Vector2(h.x, -h.z), Vector2(h.x, h.z), Vector2(-h.x, h.z))
 	for x: float in [-1.0, 1.0]:
 		m.quad(Vector3(x * h.x, -h.y, -h.z), Vector3(x * h.x, 0, -h.z), Vector3(x * h.x, 0, h.z), Vector3(x * h.x, -h.y, h.z), Vector3(x, 0, 0), Vector2(-h.y, -h.z), Vector2(0, -h.z), Vector2(0, h.z), Vector2(-h.y, h.z))
+
+
+## Was beim Sägen abfällt, um seine eigene Mitte herum gebaut. Beim Bogen das passende Gegenstück.
+static func offcut(p: Plan.Part, cut: Dictionary) -> Mesh:
+	if cut.mode == &"curve":
+		var key := "gegen%s" % p.size
+		if not _cache.has(key):
+			var m := MeshKit.new()
+			_counter_arch(m, p.size)
+			_cache[key] = m.mesh()
+		return _cache[key]
+	return box(offcut_size(p, cut))
+
+
+static func offcut_size(p: Plan.Part, cut: Dictionary) -> Vector3:
+	match cut.mode:
+		&"curve": return Vector3(p.size.x, p.size.y * 0.5 + OVER, p.size.z)
+		&"cross":
+			var size := p.size - Vector3.ONE * 0.004
+			size[cut.dir.abs().max_axis_index()] = cut.stub
+			return size
+	var strip := Vector3.ONE * 0.04
+	var axis: int = (cut.b - cut.a).abs().max_axis_index()
+	strip[axis] = p.size[axis] * 0.9
+	return strip
+
+
+## Mitte des Abschnitts, solange er noch am Teil hängt
+static func offcut_at(p: Plan.Part, cut: Dictionary) -> Vector3:
+	match cut.mode:
+		&"curve": return Vector3(0, (p.size.y * 0.5 + OVER) * 0.5, 0)
+		&"cross": return cut.dir * (p.size[cut.dir.abs().max_axis_index()] * 0.5 + cut.stub * 0.5 + 0.002)
+	return (cut.a + cut.b) * 0.5 + cut.dir * 0.08 + Vector3.UP * 0.03
+
+
+const OVER := 0.07        ## so viel Rohling steht über dem Scheitel des Bogens
+
+
+static func _counter_arch(m: MeshKit, s: Vector3) -> void:
+	var h := s * 0.5
+	var mid := (h.y + OVER) * 0.5
+	var top := h.y + OVER - mid
+	var n := 28
+	for i in n:
+		var a := Vector2(-h.x + s.x * i / n, 0)
+		var b := Vector2(-h.x + s.x * (i + 1) / n, 0)
+		a.y = h.y * (1.0 - a.x * a.x / (h.x * h.x)) - mid + 0.002
+		b.y = h.y * (1.0 - b.x * b.x / (h.x * h.x)) - mid + 0.002
+		for f: float in [-1.0, 1.0]:
+			m.quad(Vector3(a.x, a.y, h.z * f), Vector3(b.x, b.y, h.z * f), Vector3(b.x, top, h.z * f), Vector3(a.x, top, h.z * f), Vector3(0, 0, f), a, b, Vector2(b.x, top), Vector2(a.x, top))
+		var down := (b - a).orthogonal().normalized()
+		if down.y > 0.0:
+			down = -down
+		m.quad(Vector3(a.x, a.y, -h.z), Vector3(b.x, b.y, -h.z), Vector3(b.x, b.y, h.z), Vector3(a.x, a.y, h.z), Vector3(down.x, down.y, 0), Vector2(a.x, -h.z), Vector2(b.x, -h.z), Vector2(b.x, h.z), Vector2(a.x, h.z))
+	m.quad(Vector3(-h.x, top, -h.z), Vector3(h.x, top, -h.z), Vector3(h.x, top, h.z), Vector3(-h.x, top, h.z), Vector3.UP, Vector2(-h.x, -h.z), Vector2(h.x, -h.z), Vector2(h.x, h.z), Vector2(-h.x, h.z))
+	for x: float in [-1.0, 1.0]:
+		m.quad(Vector3(x * h.x, -mid, -h.z), Vector3(x * h.x, top, -h.z), Vector3(x * h.x, top, h.z), Vector3(x * h.x, -mid, h.z), Vector3(x, 0, 0), Vector2(-mid, -h.z), Vector2(top, -h.z), Vector2(top, h.z), Vector2(-mid, h.z))
 
 
 static func _frame(m: MeshKit, s: Vector3) -> void:

@@ -106,7 +106,7 @@ func bundle(pid: int, id: int) -> int:
 ## Sägeblätter für besondere Teile: Bögen und Stein
 func _blade(pid: int, id: int) -> float:
 	var p := plan.parts[id]
-	return (1.4 if p.cut.get("mode") == &"curve" and has(pid, "sb") else 1.0) * (1.5 if p.material == &"stone" and has(pid, "sd") else 1.0)
+	return (1.4 if p.cut_of(step(id)).get("mode") == &"curve" and has(pid, "sb") else 1.0) * (1.5 if p.material == &"stone" and has(pid, "sd") else 1.0)
 
 
 func _bits(pid: int, n: int) -> int:
@@ -180,9 +180,9 @@ func add(pid: int, material: int, count: int) -> void:
 	player_changed.emit(pid)
 
 
-## Beide Hände voll: Glas oder Schubkarre
+## Beide Hände voll: Glas, Schubkarre oder Kiste
 func busy(pid: int) -> bool:
-	return carrying(pid) >= 0 or field.pushing(pid) >= 0
+	return carrying(pid) >= 0 or field.pushing(pid) >= 0 or field.hauling(pid) >= 0
 
 
 ## Hat hier gerade jemand selbst Hand angelegt?
@@ -350,7 +350,7 @@ func twins(pid: int, id: int) -> Array[int]:
 	var me := plan.parts[id]
 	var found := []
 	for p in plan.parts:
-		if p.id != id and p.stage == me.stage and p.label == me.label and p.size.distance_to(me.size) < 0.02 and is_open(p.id) and act(p.id) == Plan.SAW:
+		if p.id != id and p.stage == me.stage and p.label == me.label and p.size.distance_to(me.size) < 0.02 and is_open(p.id) and step(p.id) == step(id) and act(p.id) == Plan.SAW:
 			var d := p.xform.origin.distance_to(me.xform.origin)
 			if d < 5.0:
 				found.append([d, p.id])
@@ -557,7 +557,7 @@ func _check_stage() -> void:
 
 
 func take(pid: int, material: int, count := 1) -> int:
-	var n := mini(count, space(pid)) if carrying(pid) < 0 else 0
+	var n := mini(count, space(pid)) if carrying(pid) < 0 and field.hauling(pid) < 0 else 0
 	if n > 0 and remote.is_valid():
 		remote.call(&"take", [material, n])
 	elif n > 0:
@@ -566,7 +566,7 @@ func take(pid: int, material: int, count := 1) -> int:
 
 
 func put_back(pid: int, material: int, count := 1) -> int:
-	var n := mini(count, stock(pid)[material])
+	var n := mini(count, stock(pid)[material]) if field.hauling(pid) < 0 else 0
 	if n > 0 and remote.is_valid():
 		remote.call(&"put_back", [material, n])
 	elif n > 0:
@@ -766,7 +766,7 @@ func request(pid: int, what: StringName, a: Array) -> void:
 		&"put_back": [TYPE_INT, TYPE_INT], &"give": [TYPE_INT, TYPE_INT, TYPE_INT], &"buy": [TYPE_STRING],
 		&"pane_take": [], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT],
 		&"coffee": [], &"run_on": [TYPE_INT]}
-	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"let_go": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
+	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
 		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}
 	kinds.merge(things)
 	if not kinds.has(what) or a.map(func(v: Variant) -> int: return typeof(v)) != kinds[what]:
@@ -829,12 +829,14 @@ func to_dict() -> Dictionary:
 
 
 func from_dict(d: Dictionary) -> bool:
-	if int(d.get("format", 0)) != FORMAT or int(d.get("plan", 0)) not in [1, Plan.VERSION] or str(d.get("kind", Plan.HOUSE)) != plan.kind or d.done.size() != done.size():
+	if int(d.get("format", 0)) != FORMAT or int(d.get("plan", 0)) not in range(1, Plan.VERSION + 1) or str(d.get("kind", Plan.HOUSE)) != plan.kind or d.done.size() != done.size():
 		return false
 	for i in done.size():
 		var points := float(d.done[i])
 		if int(d.plan) == 1 and plan.parts[i].shape == &"glass" and points > 0.0:
 			points += 1.0        # vor Version 2 gab es das Einsetzen noch nicht
+		if int(d.plan) < 3 and plan.parts[i].was > 0.0:      # Teile, die seit Version 3 länger dauern
+			points *= plan.parts[i].total() / plan.parts[i].was
 		done[i] = clampf(points, 0.0, plan.parts[i].total())
 	money = float(d.money)
 	clock = float(d.clock)
@@ -850,7 +852,10 @@ func from_dict(d: Dictionary) -> bool:
 		var p: Dictionary = d.players[key]
 		var up := {}
 		for u in p.up:
-			up[str(u)] = true
+			if Upgrades.find(str(u)).get("shared", false):       # der Kaffee gehörte früher einem allein
+				shared[str(u)] = true
+			else:
+				up[str(u)] = true
 		var me := _fresh()
 		me.up = up
 		me.bag = [int(p.bag[0]), int(p.bag[1]), int(p.bag[2])]
