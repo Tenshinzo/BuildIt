@@ -3,21 +3,6 @@ extends RefCounted
 ## Wo ein Werkzeug beim Arbeiten liegt. Eigene Ansicht und Mitspieler benutzen dieselbe Rechnung.
 
 
-## Griffmitte und Griffrichtung im Raum des Werkzeugs
-static func grip(tool: int, tier: int) -> Array[Vector3]:
-	match tool * 10 + tier:
-		0, 1: return [Vector3(0, -0.20, 0), Vector3.UP]
-		2: return [Vector3(0.150, -0.080, 0), Vector3(-0.16, 1.0, 0)]
-		3: return [Vector3(0.375, 0, 0), Vector3.BACK]
-		10: return [Vector3(-0.096, 0.062, 0), Vector3(-0.08, 1.0, 0)]
-		11: return [Vector3(-0.13, 0.045, 0), Vector3.RIGHT]
-		12: return [Vector3(-0.060, 0.150, 0), Vector3.RIGHT]
-		13: return [Vector3(-0.060, 0.160, -0.012), Vector3(1.0, -0.12, 0)]
-		22: return [Vector3(0, 0.172, 0.105), Vector3.BACK]
-		23: return [Vector3(0, 0.150, 0.105), Vector3.BACK]
-	return [Vector3(0, 0.215, 0), Vector3.UP]
-
-
 ## Haltung ohne Arbeit, die Werkzeugspitze nach vorn (-z)
 static func carried(tool: int, tier: int) -> Basis:
 	match tool * 10 + tier:
@@ -73,7 +58,7 @@ static func run(model: Node3D, tool: int, tier: int, stroke: float, spin: float)
 	var s: Node3D = model.get_node("Spin")
 	if tool == Plan.SCREW:
 		s.rotation.y = -spin
-	elif tool == Plan.SAW and tier == 2:
-		s.position.y = 0.008 * sin(stroke * 6.0)
+	elif tool == Plan.SAW and tier == 2:       # Hub der Stichsäge
+		s.position.y = ToolModels.hub(tool, tier).y + 0.008 * sin(stroke * 6.0)
 	elif tool == Plan.SAW:
 		s.rotation.z = -stroke * 4.0

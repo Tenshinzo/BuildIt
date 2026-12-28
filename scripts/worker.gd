@@ -568,7 +568,7 @@ func _rest_pose() -> Transform3D:
 		var at: Vector3 = [Vector3(0.27, -0.27, -0.44), Vector3(0.24, -0.20, -0.50), Vector3(0.25, -0.25, -0.50)][tool]
 		if tool == Plan.HAMMER and t == 3:
 			at = Vector3(0.27, -0.24, -0.34)
-		return c * Transform3D(hold, at + off - hold * ToolPose.grip(tool, t)[0])
+		return c * Transform3D(hold, at + off - hold * ToolModels.grip(tool, t)[0])
 	match tool:
 		Plan.HAMMER:
 			return c * Transform3D(Basis(Vector3.RIGHT, -0.42) * Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, 0.62), Vector3(0.29, -0.13, -0.56) + off)
@@ -622,7 +622,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	_models[tool].visible = site.carrying(player.pid) < 0
 	_arm.visible = _models[tool].visible
 	_models[tool].global_transform = Transform3D(_pose.basis.scaled(Vector3.ONE * _size), _pose.origin)
-	var g := ToolPose.grip(tool, tier())
+	var g := ToolModels.grip(tool, tier())
 	player.shade.tool = tool
 	player.hand = _models[tool].global_transform * g[0]
 	_arm.pose(cam_now * SHOULDER, player.hand, _pose.basis * g[1], cam_now.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _size, 0.5))

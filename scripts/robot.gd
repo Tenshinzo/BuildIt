@@ -565,7 +565,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		_arm.pose(from, grip_at, Vector3.UP, pole)
 		_started = true
 		return
-	var grip := ToolPose.grip(tool, tier)
+	var grip := ToolModels.grip(tool, tier)
 	free = Vector3(0.05, -0.34, -0.24 - sin(_phase + PI) * 0.08 * _walk)
 	free = free.lerp(Vector3(0.34, 0.10 + 0.08 * sin(_time * 14.0 + 2.0), -0.12), _air * 0.35).lerp(Vector3(0.16, -0.40, 0.24), _sit).lerp(Vector3(-0.02, 0.18, -0.42), _climb)
 	var hold := _hold()

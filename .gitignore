@@ -17,3 +17,7 @@ desktop.ini
 /_godot/
 /shots/
 /.venv-sound/
+
+# Sicherungskopien von Blender
+*.blend1
+*.blend2
