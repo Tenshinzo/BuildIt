@@ -89,6 +89,30 @@ static func paint(c: Color, rough := 0.5) -> StandardMaterial3D:
 	return m
 
 
+## Pulverbeschichtetes Blech und Kunststoff der Werkbank und der Lager
+static func coat(c: Color, rough := 0.42) -> StandardMaterial3D:
+	var key := "coat%s%s" % [rough, c]
+	if not _cache.has(key):
+		var m := paint(c, rough)
+		m.metallic = 0.12
+		m.clearcoat_enabled = true
+		m.clearcoat = 0.35
+		m.clearcoat_roughness = 0.35
+		m.normal_enabled = true
+		m.normal_texture = tex("plain_n")
+		m.normal_scale = 0.12
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * 3.0
+		_cache[key] = m
+	return _cache[key]
+
+
+static func graphite() -> StandardMaterial3D: return coat(Color(0.105, 0.115, 0.130))
+static func safety() -> StandardMaterial3D: return coat(Color(0.93, 0.40, 0.012), 0.40)
+static func shell() -> StandardMaterial3D: return coat(Color(0.80, 0.82, 0.83), 0.34)
+static func rubber() -> StandardMaterial3D: return coat(Color(0.035, 0.037, 0.042), 0.85)
+
+
 static func glowing(c: Color, energy := 3.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

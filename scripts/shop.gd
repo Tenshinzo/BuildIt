@@ -15,7 +15,9 @@ const HANDBOOK := [
 
 var site: Site
 var pid := 1
-var _money := UiKit.label("", 28, UiKit.BRASS)
+var _money := UiKit.title("", 38)
+var _rank := UiKit.label("", 16, UiKit.MUTED)      ## Ausbaustufe der Werkbank
+var crew: Array = []             ## wer gerade mitbaut, für den Durchschnitt
 var _list := VBoxContainer.new()
 var _book := VBoxContainer.new()
 var _side := VBoxContainer.new()
@@ -37,11 +39,15 @@ func setup(s: Site, p: int) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	rows.add_child(head)
-	var title := UiKit.label("Workbench", 30)
+	var title := UiKit.title("Workbench", 48)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
+	_rank.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(_rank)
 	head.add_child(_money)
 	var x := UiKit.button("Close  [E]", 17)
+	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x.pressed.connect(func() -> void: closed.emit())
 	head.add_child(x)
 	var halves := HBoxContainer.new()
@@ -62,7 +68,7 @@ func setup(s: Site, p: int) -> void:
 	both.add_child(_book)
 	for h in HANDBOOK:
 		var v := VBoxContainer.new()
-		v.add_child(UiKit.label(h[0], 22, Mats.TONES[h[1]].lerp(Color.WHITE, 0.25) if h[1] >= 0 else UiKit.BRASS))
+		v.add_child(UiKit.sign_label(h[0], 24, Mats.TONES[h[1]].lerp(Color.WHITE, 0.25) if h[1] >= 0 else UiKit.BRASS))
 		v.add_child(UiKit.wrap(h[2], 19, UiKit.PAPER, 730))
 		_book.add_child(v)
 	site.money_changed.connect(func(_m: float) -> void:
@@ -161,6 +167,7 @@ func _effect(id: String) -> String:
 func _fill() -> void:
 	_waiting = false
 	_money.text = UiKit.euro(site.money)
+	_rank.text = Bench.status(site, crew if crew else [pid])
 	_fill_side()
 	for c in _list.get_children():
 		_list.remove_child(c)
@@ -173,20 +180,24 @@ func _fill() -> void:
 			continue
 		if u.sub != sub:
 			sub = u.sub
-			_list.add_child(UiKit.label(sub, 17, UiKit.BRASS))
+			_list.add_child(UiKit.sign_label(sub, 19, UiKit.BRASS))
 		var pc := PanelContainer.new()
 		var owned := site.has(pid, u.id)
-		var b := UiKit.box(1.0, 11.0, 8)
-		b.bg_color = Color(0.10, 0.11, 0.135) if not owned else Color(0.09, 0.13, 0.10)
-		pc.add_theme_stylebox_override("panel", b)
+		pc.add_theme_stylebox_override("panel", UiKit.card(owned))
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 16)
 		pc.add_child(line)
+		var kind: int = Hud.ACTION.find(u.sub)
+		if kind >= 0:           # das Werkzeug selbst als Bild
+			var icon := ModelIcon.new(Vector2(104, 58))
+			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			icon.show_tool(kind, int(str(u.id).right(1)) - 1)
+			line.add_child(icon)
 		var texts := VBoxContainer.new()
 		texts.add_theme_constant_override("separation", 1)
 		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		texts.add_child(UiKit.label(u.name, 21))
-		texts.add_child(UiKit.wrap(_effect(u.id), 17, UiKit.MUTED, 510))
+		texts.add_child(UiKit.wrap(_effect(u.id), 17, UiKit.MUTED, 510 if kind < 0 else 390))
 		line.add_child(texts)
 		var buy := UiKit.button("", 19)
 		buy.custom_minimum_size.x = 170
@@ -206,7 +217,7 @@ func _fill() -> void:
 			buy.text = UiKit.euro(u.price)
 			buy.disabled = not site.can_buy(pid, u.id)
 			if not buy.disabled:
-				buy.add_theme_color_override("font_color", UiKit.BRASS)
+				UiKit.primary(buy)
 		buy.pressed.connect(_buy.bind(u.id))
 		line.add_child(buy)
 		_list.add_child(pc)

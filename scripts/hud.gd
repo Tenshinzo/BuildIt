@@ -9,16 +9,18 @@ var player: Player
 var worker: Worker
 var show_fps := false
 
-var _money := UiKit.label("", 34, UiKit.BRASS)
-var _stage := UiKit.label("", 20)
+var _money := UiKit.title("€0", 46)
+var _stage := UiKit.label("", 21)
 var _bar := ProgressBar.new()
 var _count := UiKit.label("", 16, UiKit.MUTED)
 var _prompt := UiKit.label("", 21)
 var _fps := UiKit.label("", 15, UiKit.MUTED)
 var _slots: Array = []
 var _cap := UiKit.label("", 17, UiKit.MUTED)
+var _bag := Control.new()       ## Füllstand der Tasche, je Material ein Abschnitt
 var _tools: Array[PanelContainer] = []
-var _banner := UiKit.label("", 46, UiKit.BRASS)
+var _sheets: Array[Sheet] = []
+var _banner := UiKit.title("", 64)
 var _banner_sub := UiKit.label("", 22)
 var _shown_money := 0.0
 var _pop := 0.0
@@ -46,25 +48,27 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	top.position = Vector2(24, 22)
 	add_child(top)
 	var rows := VBoxContainer.new()
-	rows.custom_minimum_size.x = 270
+	rows.custom_minimum_size.x = 280
 	rows.add_theme_constant_override("separation", 3)
 	top.add_child(rows)
 	rows.add_child(_money)
 	rows.add_child(_stage)
 	_bar.show_percentage = false
-	_bar.custom_minimum_size.y = 8
+	_bar.custom_minimum_size.y = 12
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color(1, 1, 1, 0.12)
-	back.set_corner_radius_all(4)
+	back.bg_color = Color(0, 0, 0, 0.30)
+	back.set_border_width_all(1)
+	back.border_color = Color(Sheet.LINE, 0.55)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = UiKit.BRASS
-	fill.set_corner_radius_all(4)
+	fill.border_color = Color(0, 0, 0, 0)
+	fill.set_border_width_all(2)
 	_bar.add_theme_stylebox_override("background", back)
 	_bar.add_theme_stylebox_override("fill", fill)
 	rows.add_child(_bar)
 	rows.add_child(_count)
 
-	_people.position = Vector2(30, 176)
+	_people.position = Vector2(30, 208)
 	_people.add_theme_constant_override("separation", 2)
 	add_child(_people)
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 26)
@@ -77,36 +81,7 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	_mic.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
 	add_child(_mic)
 
-	var low := VBoxContainer.new()
-	low.add_theme_constant_override("separation", 8)
-	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
-	low.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	low.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	add_child(low)
-	for i in 3:
-		var pc := PanelContainer.new()
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 12)
-		pc.add_child(line)
-		var key := UiKit.label(str(i + 1), 18, UiKit.MUTED)
-		var chip := ColorRect.new()
-		chip.color = Mats.TONES[i]
-		chip.custom_minimum_size = Vector2(6, 26)
-		var name_label := UiKit.label(ACTION[i], 20)
-		name_label.custom_minimum_size.x = 126
-		var mat := UiKit.label(Yard.NAMES[i], 17, UiKit.MUTED)
-		mat.custom_minimum_size.x = 58
-		var n := UiKit.label("0", 24)
-		n.custom_minimum_size.x = 34
-		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		for c: Control in [key, chip, name_label, mat, n]:
-			c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			line.add_child(c)
-		low.add_child(pc)
-		_tools.append(pc)
-		_slots.append([name_label, n])
-	_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	low.add_child(_cap)
+	_build_belt()
 
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -115,16 +90,17 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	_prompt.add_theme_constant_override("outline_size", 7)
 	_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
 	add_child(_prompt)
-	for q in [[_banner, -210.0], [_banner_sub, -150.0]]:
-		var l: Label = q[0]
+	_banner.align = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for q in [[_banner, -240.0], [_banner_sub, -150.0]]:
+		var l: Control = q[0]
 		l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		l.position.y += q[1]
-		l.add_theme_constant_override("outline_size", 10)
-		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 		l.modulate.a = 0.0
 		add_child(l)
+	_banner_sub.add_theme_constant_override("outline_size", 10)
+	_banner_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_fps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 20)
 	_fps.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -133,6 +109,70 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 		_pop = 1.0
 		_pop_good = good)
 	worker.empty.connect(func(m: int) -> void: _alarm[m] = 1.0)
+
+
+## Drei Fächer mit dem echten Werkzeug darin, darunter die Tasche
+func _build_belt() -> void:
+	var low := VBoxContainer.new()
+	low.add_theme_constant_override("separation", 7)
+	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
+	low.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	low.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(low)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	low.add_child(row)
+	for i in 3:
+		var pc := PanelContainer.new()
+		var sheet := UiKit.box(0.7, 9.0)
+		sheet.grid = 13.0
+		pc.add_theme_stylebox_override("panel", sheet)
+		_sheets.append(sheet)
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 0)
+		pc.add_child(cell)
+		var head := HBoxContainer.new()
+		cell.add_child(head)
+		var key := UiKit.sign_label(str(i + 1), 19, Mats.TONES[i].lerp(Color.WHITE, 0.35))
+		key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(key)
+		var n := UiKit.sign_label("0", 27)
+		head.add_child(n)
+		var icon := ModelIcon.new(Vector2(122, 62))
+		cell.add_child(icon)
+		var name_label := UiKit.label(ACTION[i], 16, UiKit.MUTED)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(name_label)
+		row.add_child(pc)
+		_tools.append(pc)
+		_slots.append([name_label, n, icon])
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	low.add_child(line)
+	_bag.custom_minimum_size.y = 14
+	_bag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bag.draw.connect(_draw_bag)
+	line.add_child(_bag)
+	_cap.add_theme_constant_override("outline_size", 6)
+	_cap.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	_cap.add_theme_color_override("font_color", UiKit.PAPER)
+	line.add_child(_cap)
+
+
+func _draw_bag() -> void:
+	var r := Rect2(Vector2(), _bag.size)
+	_bag.draw_rect(r, Color(UiKit.INK, 0.75))
+	var full := maxf(1.0, site.capacity(player.pid))
+	var x := 0.0
+	for i in 3:
+		var w: float = r.size.x * site.players[player.pid].bag[i] / full
+		_bag.draw_rect(Rect2(x, 0, w, r.size.y), Mats.TONES[i].lerp(Color.WHITE, 0.12))
+		x += w
+	var tens := int(full / 10.0)
+	for i in range(1, tens):
+		_bag.draw_line(Vector2(r.size.x * i * 10.0 / full, 0), Vector2(r.size.x * i * 10.0 / full, r.size.y), Color(UiKit.INK, 0.8), 2.0)
+	_bag.draw_rect(r, Color(Sheet.LINE, 0.7), false, 1.5)
 
 
 ## Wer mitbaut, mit Helmfarbe
@@ -197,7 +237,7 @@ func gift(who: String, material: int, count: int) -> void:
 func announce(title: String, sub: String, seconds := 5.0) -> void:
 	_banner.text = title
 	_banner_sub.text = sub
-	for l: Label in [_banner, _banner_sub]:
+	for l: Control in [_banner, _banner_sub]:
 		var t := create_tween()
 		t.tween_property(l, "modulate:a", 1.0, 0.4)
 		t.tween_interval(seconds)
@@ -226,19 +266,21 @@ func _process(delta: float) -> void:
 	for i in 3:
 		var on := i == worker.tool
 		_alarm[i] = move_toward(_alarm[i], 0.0, delta * 1.2)
-		var s := UiKit.box(0.80 if on else 0.45, 9.0, 8)
-		s.content_margin_left = 14
-		s.content_margin_right = 14
-		if on:
-			s.border_width_left = 4
-			s.border_color = Mats.TONES[i]
-		s.bg_color = s.bg_color.lerp(Color(0.7, 0.12, 0.08, 0.9), _alarm[i])
-		_tools[i].add_theme_stylebox_override("panel", s)
+		var sheet := _sheets[i]
+		if sheet.alpha != (0.92 if on else 0.55) or sheet.warn != _alarm[i]:
+			sheet.alpha = 0.92 if on else 0.55
+			sheet.accent = Mats.TONES[i] if on else Color.TRANSPARENT
+			sheet.warn = _alarm[i]
+			sheet.emit_changed()
+			_tools[i].queue_redraw()
+		_slots[i][2].modulate = Color.WHITE if on else Color(0.75, 0.82, 0.90, 0.80)
+		_slots[i][2].show_tool(i, int(site.has(pid, Site.TOOL_UPGRADE[i])))
 		var bag: int = site.players[pid].bag[i]
 		_slots[i][0].text = tool_name(i)
 		_slots[i][1].text = str(bag)
 		_slots[i][1].add_theme_color_override("font_color", UiKit.PAPER if site.supplied(pid, i) else UiKit.BAD)
 	_cap.text = "Bag  %d / %d" % [site.carried(pid), site.capacity(pid)]
+	_bag.queue_redraw()
 	_prompt.text = _hint()
 	_pop = move_toward(_pop, 0.0, delta * 3.0)
 	_voices()

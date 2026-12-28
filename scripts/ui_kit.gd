@@ -1,21 +1,45 @@
 class_name UiKit
 extends RefCounted
-## Gemeinsames Aussehen von Anzeige und Fenstern
+## Gemeinsames Aussehen von Anzeige und Fenstern: Blaupause als Papier, Warnband,
+## Überschriften aus gesägtem Holz, wichtige Knöpfe in Sicherheitsgelb.
 
-const INK := Color(0.045, 0.050, 0.065)
-const PAPER := Color(0.96, 0.94, 0.89)
-const MUTED := Color(0.70, 0.68, 0.64)
-const BRASS := Color(0.93, 0.71, 0.36)
-const GOOD := Color(0.50, 0.88, 0.56)
-const BAD := Color(1.0, 0.45, 0.36)
+const SIGN: Font = preload("res://fonts/LilitaOne-Regular.ttf")      ## gesägte Überschriften und Zahlen
+
+const INK := Color(0.030, 0.095, 0.175)
+const PAPER := Color(0.95, 0.97, 1.0)
+const MUTED := Color(0.66, 0.79, 0.90)
+const SAFETY := Color(1.0, 0.76, 0.10)
+const BRASS := SAFETY
+const GOOD := Color(0.47, 0.93, 0.62)
+const BAD := Color(1.0, 0.47, 0.38)
 
 
-static func box(alpha := 0.78, pad := 16.0, radius := 10) -> StyleBoxFlat:
-	var b := StyleBoxFlat.new()
-	b.bg_color = Color(INK, alpha)
-	b.set_corner_radius_all(radius)
+## Kleines Blatt für Anzeigen. Ab 24 Rand gilt es als großes Fenster und bekommt Warnband.
+static func box(alpha := 0.78, pad := 16.0, _radius := 0) -> Sheet:
+	var b := Sheet.new()
+	b.alpha = alpha
+	b.tape = pad >= 24.0
 	b.set_content_margin_all(pad)
+	if b.tape:
+		b.content_margin_top = pad + 14.0
+		b.alpha = 0.97
 	return b
+
+
+## Zeile oder Karte auf einem Blatt
+static func card(owned := false, pad := 11.0) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = Color(0.47, 0.93, 0.62, 0.13) if owned else Color(0.62, 0.84, 1.0, 0.08)
+	b.border_color = Color(GOOD if owned else Sheet.LINE, 0.38)
+	b.set_border_width_all(1)
+	b.set_corner_radius_all(3)
+	b.set_content_margin_all(pad)
+	b.content_margin_left = pad + 5.0
+	return b
+
+
+static func title(text: String, size := 40) -> WoodText:
+	return WoodText.new(text, size)
 
 
 static func label(text := "", size := 20, color := PAPER) -> Label:
@@ -26,6 +50,13 @@ static func label(text := "", size := 20, color := PAPER) -> Label:
 	return l
 
 
+## Zahl oder Kurztext in der kräftigen Schilderschrift
+static func sign_label(text := "", size := 26, color := PAPER) -> Label:
+	var l := label(text, size, color)
+	l.add_theme_font_override("font", SIGN)
+	return l
+
+
 static func wrap(text: String, size: int, color: Color, width: float) -> Label:
 	var l := label(text, size, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -33,22 +64,44 @@ static func wrap(text: String, size: int, color: Color, width: float) -> Label:
 	return l
 
 
+static func _plate(bg: Color, border: Color, width: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(width)
+	s.set_corner_radius_all(4)
+	s.content_margin_left = 16
+	s.content_margin_right = 16
+	s.content_margin_top = 8
+	s.content_margin_bottom = 8
+	return s
+
+
 static func button(text: String, size := 20) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", size)
-	for state: String in ["normal", "hover", "pressed", "disabled"]:
-		var s := StyleBoxFlat.new()
-		s.bg_color = {"normal": Color(0.17, 0.18, 0.22), "hover": Color(0.26, 0.27, 0.32), "pressed": Color(0.34, 0.28, 0.17), "disabled": Color(0.10, 0.105, 0.125)}[state]
-		s.set_corner_radius_all(7)
-		s.content_margin_left = 16
-		s.content_margin_right = 16
-		s.content_margin_top = 8
-		s.content_margin_bottom = 8
-		b.add_theme_stylebox_override(state, s)
+	b.add_theme_stylebox_override("normal", _plate(Color(0.62, 0.84, 1.0, 0.10), Color(Sheet.LINE, 0.45), 1))
+	b.add_theme_stylebox_override("hover", _plate(Color(0.62, 0.84, 1.0, 0.24), Color(Sheet.LINE, 0.95), 1))
+	b.add_theme_stylebox_override("pressed", _plate(Color(1.0, 0.76, 0.10, 0.22), Color(SAFETY, 0.95), 1))
+	b.add_theme_stylebox_override("disabled", _plate(Color(0, 0, 0, 0.10), Color(Sheet.LINE, 0.16), 1))
 	b.add_theme_color_override("font_color", PAPER)
-	b.add_theme_color_override("font_disabled_color", Color(0.45, 0.45, 0.47))
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", SAFETY)
+	b.add_theme_color_override("font_disabled_color", Color(0.62, 0.74, 0.84, 0.62))
+	return b
+
+
+## Macht einen Knopf zum wichtigsten im Fenster: gelbes Schild mit dunkler Schrift
+static func primary(b: Button) -> Button:
+	for q in [["normal", SAFETY], ["hover", Color(1.0, 0.86, 0.36)], ["pressed", Color(0.92, 0.62, 0.04)]]:
+		var s := _plate(q[1], Color(0.45, 0.27, 0.0), 0)
+		s.border_width_bottom = 4
+		b.add_theme_stylebox_override(q[0], s)
+	for k: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(k, Color(0.10, 0.075, 0.02))
+	b.add_theme_font_override("font", SIGN)
 	return b
 
 

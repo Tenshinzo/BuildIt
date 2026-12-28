@@ -16,8 +16,8 @@ var _known := {}
 var _file := ConfigFile.new()
 var _now := {}
 var _time := 0.0
-var _title := UiKit.label("", 19, UiKit.BRASS)
-var _text := UiKit.wrap("", 22, UiKit.PAPER, 700)
+var _title := UiKit.sign_label("", 21, UiKit.BRASS)
+var _text := UiKit.wrap("", 21, UiKit.PAPER, 590)
 var _check := UiKit.label("Done", 18, UiKit.GOOD)
 var _did := {"hits": 0, "bought": false, "took": {}, "good": 0, "empty": false, "gave": false}
 
@@ -28,8 +28,7 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	worker = w
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var b := UiKit.box(0.84, 18.0, 12)
-	b.border_width_left = 5
-	b.border_color = UiKit.BRASS
+	b.accent = UiKit.BRASS
 	b.content_margin_left = 24
 	b.content_margin_right = 24
 	add_theme_stylebox_override("panel", b)
