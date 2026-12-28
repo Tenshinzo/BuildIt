@@ -42,6 +42,8 @@ godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß errei
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
 godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
 godot --path . -- run=shots names=yard,room      Bilder und Bildrate, landen in shots/
+godot --headless --fixed-fps 97 --path . -- run=hold   Werkzeug liegt ruhig in der Hand
+godot --path . -- run=perf at=yard,room       Zeit je Bild auf der Grafikkarte, einzeln nach Merkmal
 ```
 
 Windows-Version bauen (Exportvorlagen für Godot 4.8 nötig, landet in `build/windows/`):

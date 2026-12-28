@@ -143,6 +143,14 @@ func _shot(name: String) -> void:
 		"dusk":
 			game.site.clock = 0.735
 			_stand(Vector3(3.4, 0, 9.4), Vector3(0, 1.8, 0))
+		"shadow":
+			game.site.clock = 0.60
+			_stand(Vector3(9.0, 0, 20.0), Vector3(9.0, 0, 20.0) - game.world.sun.global_basis.z * Vector3(2.6, 0, 2.6))
+			wait = 30
+		"walk":
+			_stand(Vector3(12.0, 0, 26.0), Vector3(6, 1.0, 10))
+			p.auto_move = Vector2(0, -1)
+			wait = 50
 		"shop":
 			game.site.money = 260.0
 			game.shop.open()
@@ -152,6 +160,8 @@ func _shot(name: String) -> void:
 			game.shop._show_tab(false)
 			p.active = false
 	p.active = name not in ["shop", "book"]
+	if name != "walk":
+		p.auto_move = Vector2.ZERO
 	if name not in ["shop", "book"]:
 		game.shop.visible = false
 	for i in 30:
