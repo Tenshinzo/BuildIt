@@ -45,6 +45,7 @@ var _buffer := false
 var _press := 0.0
 var _slack := 0.0                ## Arbeitszeit, die noch nicht gemeldet ist
 var _stroke := 0.0
+var _saw_half := -1
 var _spin := 0.0
 var _swap := 0.0
 var _fetch := 0.0
@@ -166,6 +167,7 @@ func release() -> void:
 	held = false
 	if tool == Plan.SCREW and working and target >= 0 and gauge >= SCREW_WINDOW.x and gauge <= SCREW_WINDOW.y:
 		site.snap_screw(player.pid, target)
+		sounds.play("screw_tight")
 		_celebrate()
 	working = false
 	_slack = 0.0
@@ -197,7 +199,7 @@ func _strike(perfect: bool) -> void:
 	var at := _hit
 	site.work(player.pid, target, tool, secs, 1.0 if perfect else 0.0)
 	stats.work += secs
-	sounds.play("stone", 1.06 if perfect else 0.95)
+	sounds.hammer(site.plan.parts[target].material, perfect)
 	_dust[0].global_transform = Transform3D(_up_basis(_normal), at)
 	_dust[0].amount_ratio = 1.0 if perfect else 0.6
 	_dust[0].restart()
@@ -300,12 +302,20 @@ func _process(delta: float) -> void:
 	working = sawing or driving
 	if not working:
 		accuracy = 0.0
-	sounds.saw_goal = 1.0 if sawing else 0.0
-	sounds.drive_goal = 1.0 if driving else 0.0
-	sounds.drive_pitch = 0.8 + gauge * 0.5
+	_saw_sound(sawing)
+	sounds.screw_goal = 1.0 if driving else 0.0
+	sounds.screw_pitch = 0.9 + gauge * 0.25
 	_dust[1].emitting = sawing
 	_carry(delta)
 	_move_tool(delta, sawing, driving)
+
+
+## Jeder Zug des Sägeblatts klingt einzeln, genau an den Umkehrpunkten der Bewegung.
+func _saw_sound(sawing: bool) -> void:
+	var half := floori(_stroke / PI + 0.5) if sawing else -1
+	if half != _saw_half and sawing:
+		sounds.play("saw_push" if half % 2 == 0 else "saw_pull")
+	_saw_half = half
 
 
 func _do_saw(delta: float) -> bool:
@@ -363,7 +373,7 @@ func _carry(delta: float) -> void:
 	var m: int = use.supply
 	var n := site.take(player.pid, m) if take_held else site.put_back(player.pid, m)
 	if n > 0:
-		sounds.play("pick%d" % m, 0.9 + 0.3 * site.carried(player.pid) / site.capacity(player.pid))
+		sounds.take(m, float(site.carried(player.pid)) / site.capacity(player.pid))
 		fetched.emit(m)
 
 

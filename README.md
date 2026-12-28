@@ -30,6 +30,7 @@ Godot 4.8, GDScript.
 - `scripts/plan.gd` ist der Bauplan als Liste von Bauteilen, `scripts/site.gd` der Bauzustand mit allen Regeln. Beide kennen weder Szene noch Eingabe. Für Online-Spiel und Speichern ruft später der Host dieselben Funktionen auf, `to_dict()` liefert den Spielstand.
 - `scripts/part_view.gd` zeigt ein Bauteil nur an, `scripts/worker.gd` übersetzt Eingaben in Arbeit.
 - Fertige Teile verlieren ihr Hologramm ganz, fertige Seitenwände verdecken beim Zeichnen, was dahinter liegt. Es gibt drei Grafikstufen.
+- `sounds/` enthält alle Geräusche. Wie sie entstehen, steht in `tools/sound/README.md`, Quellen und Lizenzen in `sounds/QUELLEN.md`.
 
 Prüfungen (mit der Konsolenversion von Godot):
 
@@ -37,5 +38,6 @@ Prüfungen (mit der Konsolenversion von Godot):
 godot --headless --path . -s tests/site.gd       Regeln, Spieldauer, Spielstand
 godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß erreichbar
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
+godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
 godot --path . -- run=shots names=yard,room      Bilder und Bildrate, landen in shots/
 ```

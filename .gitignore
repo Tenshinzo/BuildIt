@@ -16,3 +16,4 @@ desktop.ini
 # Heruntergeladenes Godot und Testbilder
 /_godot/
 /shots/
+/.venv-sound/

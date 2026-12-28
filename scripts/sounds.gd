@@ -1,57 +1,112 @@
 class_name Sounds
 extends Node
-## Alle Geräusche werden beim Start berechnet, es gibt keine Audiodateien.
+## Spielt alle Geräusche ab. Die Dateien in sounds/ entstehen mit tools/sound/bauen.py.
 
-const RATE := 22050
+## Name -> [Fassungen, Lautstärke in dB, gleichzeitige Stimmen, Tonhöhe streuen]
+const LIST := {
+	"hammer_stone": [6, -5.0, 4, true],
+	"hammer_panel": [4, -5.0, 4, true],
+	"hammer_slate": [4, -8.0, 4, true],
+	"saw_push": [4, -9.0, 2, true],
+	"saw_pull": [3, -15.0, 2, true],
+	"screw_tight": [3, -11.0, 2, true],
+	"take_stone": [3, -12.0, 4, true],
+	"take_wood": [3, -14.0, 4, true],
+	"take_screws": [4, -14.0, 4, true],
+	"step_grass": [4, -21.0, 3, true],
+	"step_path": [5, -21.0, 3, true],
+	"step_wood": [4, -15.0, 3, true],
+	"step_stone": [4, -20.0, 3, true],
+	"land": [2, -13.0, 2, true],
+	"offcut": [3, -9.0, 3, true],
+	"swap": [2, -17.0, 1, true],
+	"early": [2, -20.0, 2, true],
+	"deny": [1, -15.0, 1, false],
+	"perfect": [1, -21.0, 4, false],
+	"done": [1, -14.0, 3, false],
+	"stage": [1, -7.0, 1, false],
+	"buy": [1, -8.0, 2, false],
+	"bench": [1, -13.0, 1, false],
+}
+## Meldungen der Oberfläche hallen nicht im Raum.
+const FLAT: Array[String] = ["deny", "perfect", "done", "stage", "buy"]
+const MATERIALS: Array[String] = ["take_stone", "take_wood", "take_screws"]
+const SILENT := -80.0
 
 var _one := {}
-var _saw: AudioStreamPlayer
-var _drive: AudioStreamPlayer
-var _saw_mix := 0.0
-var _drive_mix := 0.0
-var saw_goal := 0.0
-var drive_goal := 0.0
-var drive_pitch := 1.0
+var _screw: AudioStreamPlayer
+var _beds := {}
+var _screw_mix := 0.0
+var _room := 0.0
+var _night := 0.0
+var _last_take := 0
+var _reverb := AudioEffectReverb.new()
+var _muffle := AudioEffectLowPassFilter.new()
+var screw_goal := 0.0
+var screw_pitch := 1.0
+var room := 0.0                 ## 0 im Freien, 1 im fertigen Raum
+var night := 0.0                ## 0 Tag, 1 Nacht
 
 
 func _ready() -> void:
-	seed(7)
-	_add("stone", _mix([_burst(0.22, 0.55, 26.0), _ring(0.22, [[2140.0, 0.30], [3270.0, 0.18], [4890.0, 0.08]], 34.0), _ring(0.22, [[150.0, 0.7]], 22.0)], 0.75), -6.0, 4)
-	_add("perfect", _ring(0.9, [[1318.5, 0.35], [1976.0, 0.22], [2637.0, 0.12]], 6.5), -14.0, 4)
-	_add("early", _burst(0.10, 0.2, 50.0), -14.0)
-	_add("done", _chime([659.3, 987.8], 0.09, 1.1), -13.0, 3)
-	_add("stage", _chime([392.0, 493.9, 587.3, 784.0, 987.8, 1174.7], 0.13, 2.8), -8.0)
-	_add("buy", _chime([1046.5, 1568.0], 0.06, 0.8), -12.0)
-	_add("deny", _ring(0.22, [[196.0, 0.6], [185.0, 0.6]], 16.0), -14.0)
-	_add("fall", _mix([_burst(0.18, 0.35, 28.0), _ring(0.18, [[310.0, 0.5], [470.0, 0.3]], 26.0)], 0.6), -9.0, 3)
-	_add("step", _burst(0.09, 0.18, 46.0), -21.0, 3)
-	_add("pick0", _mix([_burst(0.10, 0.4, 44.0), _ring(0.10, [[900.0, 0.4]], 50.0)], 0.6), -15.0, 4)
-	_add("pick1", _ring(0.12, [[420.0, 0.6], [610.0, 0.3]], 42.0), -14.0, 4)
-	_add("pick2", _ring(0.10, [[3100.0, 0.3], [4400.0, 0.25], [5230.0, 0.15]], 40.0), -18.0, 4)
-	_add("swap", _ring(0.12, [[720.0, 0.3], [1080.0, 0.2]], 38.0), -18.0)
-	_saw = _loop(_saw_noise())
-	_drive = _loop(_ratchet())
-	var wind := _loop(_wind())
-	wind.volume_db = -30.0
-	randomize()
-	if AudioServer.get_bus_effect_count(0) == 0:
-		var limit := AudioEffectHardLimiter.new()
-		limit.ceiling_db = -3.0
-		AudioServer.add_bus_effect(0, limit)
+	_buses()
+	for key: String in LIST:
+		var row: Array = LIST[key]
+		var mix := AudioStreamRandomizer.new()
+		mix.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+		for i: int in row[0]:
+			mix.add_stream(-1, load("res://sounds/%s_%d.wav" % [key, i]))
+		if row[3]:
+			mix.random_pitch = 1.05
+			mix.random_volume_offset_db = 1.5
+		var p := AudioStreamPlayer.new()
+		p.stream = mix
+		p.volume_db = row[1]
+		p.max_polyphony = row[2]
+		p.bus = &"Master" if FLAT.has(key) else &"Work"
+		add_child(p)
+		_one[key] = p
+	_screw = _loop("screw_loop", &"Work")
+	for key: String in ["day", "night", "wind"]:
+		_beds[key] = _loop(key, &"Outside")
 
 
-func play(name: String, pitch := 1.0) -> void:
-	var p: AudioStreamPlayer = _one[name]
-	p.pitch_scale = pitch * randf_range(0.96, 1.04)
+func play(key: String, pitch := 1.0) -> void:
+	var p: AudioStreamPlayer = _one[key]
+	p.pitch_scale = pitch
 	p.play()
 
 
+func hammer(material: StringName, perfect: bool) -> void:
+	var key := "hammer_stone"
+	if material == &"plaster":
+		key = "hammer_panel"
+	elif String(material).begins_with("slate"):
+		key = "hammer_slate"
+	play(key, 1.04 if perfect else 0.97)
+
+
+## Beim Beladen kommen bis zu 18 Stück in der Sekunde, hörbar bleibt etwa jedes zweite.
+func take(material: int, fill: float) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_take < 90:
+		return
+	_last_take = now
+	play(MATERIALS[material], 0.92 + 0.2 * fill)
+
+
 func _process(delta: float) -> void:
-	_saw_mix = move_toward(_saw_mix, saw_goal, delta * 9.0)
-	_drive_mix = move_toward(_drive_mix, drive_goal, delta * 12.0)
-	_saw.volume_db = linear_to_db(maxf(_saw_mix * 0.30, 0.0001))
-	_drive.volume_db = linear_to_db(maxf(_drive_mix * 0.22, 0.0001))
-	_drive.pitch_scale = drive_pitch
+	_screw_mix = move_toward(_screw_mix, screw_goal, delta * 12.0)
+	_screw.volume_db = _db(_screw_mix * 0.24)
+	_screw.pitch_scale = screw_pitch
+	_room = move_toward(_room, room, delta * 2.0)
+	_reverb.wet = _room * 0.20
+	_muffle.cutoff_hz = lerpf(16000.0, 1500.0, sqrt(_room))
+	_night = move_toward(_night, night, delta * 0.15)
+	var outside := 1.0 - 0.45 * _room
+	_beds.day.volume_db = _db(sqrt(1.0 - _night) * 0.16 * outside)
+	_beds.night.volume_db = _db(sqrt(_night) * 0.22 * outside)
+	_beds.wind.volume_db = _db(0.30 * outside)
 
 
 static func set_volume(value: float) -> void:
@@ -59,112 +114,36 @@ static func set_volume(value: float) -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(value * value, 0.0001)))
 
 
-func _add(name: String, data: PackedFloat32Array, db: float, voices := 1) -> void:
-	var p := AudioStreamPlayer.new()
-	p.stream = _wav(data, false)
-	p.volume_db = db
-	p.max_polyphony = voices
-	add_child(p)
-	_one[name] = p
+static func _db(gain: float) -> float:
+	return maxf(linear_to_db(maxf(gain, 0.0001)), SILENT)
 
 
-func _loop(data: PackedFloat32Array) -> AudioStreamPlayer:
+func _loop(key: String, bus: StringName) -> AudioStreamPlayer:
+	var s: AudioStreamOggVorbis = load("res://sounds/%s.ogg" % key)
+	s.loop = true
 	var p := AudioStreamPlayer.new()
-	p.stream = _wav(data, true)
-	p.volume_db = -80.0
+	p.stream = s
+	p.volume_db = SILENT
+	p.bus = bus
 	add_child(p)
 	p.play()
 	return p
 
 
-static func _wav(data: PackedFloat32Array, looped: bool) -> AudioStreamWAV:
-	var peak := 0.001
-	for v in data:
-		peak = maxf(peak, absf(v))
-	var bytes := PackedByteArray()
-	bytes.resize(data.size() * 2)
-	for i in data.size():
-		bytes.encode_s16(i * 2, int(data[i] / peak * 29000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.data = bytes
-	if looped:
-		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		w.loop_end = data.size()
-	return w
-
-
-static func _burst(length: float, tone: float, decay: float) -> PackedFloat32Array:
-	var d := PackedFloat32Array()
-	var low := 0.0
-	for i in int(length * RATE):
-		low = lerpf(low, randf_range(-1, 1), tone)
-		d.append(low * exp(-decay * i / RATE))
-	return d
-
-
-static func _ring(length: float, tones: Array, decay: float) -> PackedFloat32Array:
-	var d := PackedFloat32Array()
-	for i in int(length * RATE):
-		var t := float(i) / RATE
-		var v := 0.0
-		for q in tones:
-			v += sin(TAU * q[0] * t) * q[1] * exp(-decay * t * (0.6 + q[0] / 4000.0))
-		d.append(v * minf(1.0, t * 900.0))
-	return d
-
-
-static func _chime(notes: Array, gap: float, length: float) -> PackedFloat32Array:
-	var d := PackedFloat32Array()
-	d.resize(int(length * RATE))
-	for k in notes.size():
-		var start := int(gap * k * RATE)
-		for i in d.size() - start:
-			var t := float(i) / RATE
-			d[start + i] += (sin(TAU * notes[k] * t) + 0.35 * sin(TAU * notes[k] * 2.0 * t) + 0.12 * sin(TAU * notes[k] * 3.01 * t)) * exp(-3.2 * t) * minf(1.0, t * 400.0)
-	return d
-
-
-static func _mix(layers: Array, first: float) -> PackedFloat32Array:
-	var d: PackedFloat32Array = layers[0].duplicate()
-	for i in d.size():
-		d[i] *= first
-		for k in range(1, layers.size()):
-			if i < layers[k].size():
-				d[i] += layers[k][i] * 0.6
-	return d
-
-
-## Zwei Züge vor und zurück, eine Sekunde
-static func _saw_noise() -> PackedFloat32Array:
-	var d := PackedFloat32Array()
-	var a := 0.0
-	var b := 0.0
-	for i in RATE:
-		var t := float(i) / RATE
-		var stroke := absf(sin(TAU * t * 1.5))
-		a = lerpf(a, randf_range(-1, 1), 0.55)
-		b = lerpf(b, a, 0.12)
-		d.append((a - b) * pow(stroke, 0.7) * (0.75 + 0.25 * sin(TAU * t * 170.0)) * (1.0 if fmod(t * 3.0, 2.0) < 1.0 else 0.65))
-	return d
-
-
-static func _ratchet() -> PackedFloat32Array:
-	var d := PackedFloat32Array()
-	for i in RATE:
-		var t := fmod(float(i) / RATE, 1.0 / 14.0)
-		d.append((sin(TAU * 1900.0 * t) * 0.6 + randf_range(-1, 1) * 0.5) * exp(-t * 170.0) + sin(TAU * 84.0 * i / RATE) * 0.10)
-	return d
-
-
-static func _wind() -> PackedFloat32Array:
-	var n := RATE * 4
-	var d := PackedFloat32Array()
-	var low := 0.0
-	for i in n + RATE:
-		low = lerpf(low, randf_range(-1, 1), 0.035)
-		d.append(low * (0.7 + 0.3 * sin(TAU * i / (n * 0.5))))
-	for i in RATE:   # weiche Naht
-		d[i] = lerpf(d[n + i], d[i], float(i) / RATE)
-	return d.slice(0, n)
+func _buses() -> void:
+	if AudioServer.get_bus_index(&"Work") >= 0:
+		return
+	var limit := AudioEffectHardLimiter.new()
+	limit.ceiling_db = -1.0
+	AudioServer.add_bus_effect(0, limit)
+	_reverb.room_size = 0.32
+	_reverb.damping = 0.55
+	_reverb.hipass = 0.15
+	_reverb.dry = 1.0
+	_reverb.wet = 0.0
+	for q in [[&"Work", _reverb], [&"Outside", _muffle]]:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, q[0])
+		AudioServer.set_bus_send(i, &"Master")
+		AudioServer.add_bus_effect(i, q[1])

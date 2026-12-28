@@ -18,6 +18,7 @@ var pitch := 0.0
 var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
 signal stepped
+signal landed
 
 var _bob := 0.0
 var _eye_lag := 0.0
@@ -88,7 +89,11 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and want.length() > 0.5:
 		_climb(flat * delta)
 	var before := global_position
+	var fall := -velocity.y
+	var air := not is_on_floor()
 	move_and_slide()
+	if air and is_on_floor() and fall > 2.5:
+		landed.emit()
 	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
 	walked += moved
 	if is_on_floor():

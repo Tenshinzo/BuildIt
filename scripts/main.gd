@@ -72,13 +72,14 @@ func _ready() -> void:
 	site.part_changed.connect(_on_part_changed)
 	site.part_done.connect(_on_part_done)
 	site.stage_done.connect(_on_stage_done)
-	worker.bench_used.connect(func() -> void: shop.open(); _capture(false))
+	worker.bench_used.connect(func() -> void: sounds.play("bench"); shop.open(); _capture(false))
 	shop.closed.connect(func() -> void: shop.visible = false; _capture(true))
 	shop.bought.connect(func(_id: String) -> void: sounds.play("buy"); guide.bought())
 	menu.closed.connect(func() -> void: menu.visible = false; _capture(true))
 	menu.changed.connect(_settings)
 	menu.tips_again.connect(guide.forget)
-	player.stepped.connect(func() -> void: sounds.play("step"))
+	player.stepped.connect(func() -> void: sounds.play(_ground()))
+	player.landed.connect(func() -> void: sounds.play("land"); sounds.play(_ground()))
 	world.apply_time(site.clock)
 	_settings()
 	_capture(true)
@@ -105,6 +106,28 @@ func _capture(on: bool) -> void:
 	worker.take_held = false
 	worker.back_held = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
+## Untergrund unter den Füßen, für den Klang der Schritte
+func _ground() -> String:
+	var at := player.global_position
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.DOWN * 0.4, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit and hit.collider.has_meta("part"):
+		return "step_wood" if plan.parts[hit.collider.get_meta("part")].material == &"oak" else "step_stone"
+	if hit and yard.is_ancestor_of(hit.collider):
+		return "step_stone" if hit.collider.get_meta("supply", -1) == 0 else "step_wood"
+	var on_path := absf(at.x) < 1.3 and at.z > 3.6 and at.z < World.DEPOT.z
+	var by_house := Vector2(maxf(absf(at.x) - 3.0, 0.0), maxf(absf(at.z) - 3.6, 0.0)).length() < 2.0
+	return "step_path" if on_path or by_house or at.distance_to(World.DEPOT) < 5.0 else "step_grass"
+
+
+## Wie geschlossen der Raum um den Spieler ist: erst die Wände, dann das Dach
+func _enclosed() -> float:
+	var at := player.global_position
+	if absf(at.x) > Plan.HALF_X or absf(at.z) > Plan.HALF_Z or at.y > Plan.PLATE:
+		return 0.0
+	return [0.0, 0.0, 0.45, 1.0, 1.0][site.stage]
 
 
 func _on_part_changed(id: int) -> void:
@@ -174,7 +197,7 @@ func _drop_offcut(id: int) -> void:
 	b.reset_physics_interpolation()
 	b.linear_velocity = v.global_basis * v.part.cut.dir * 0.9 + Vector3.UP * 0.8
 	b.angular_velocity = Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
-	sounds.play("fall")
+	sounds.play("offcut")
 	var t := b.create_tween()
 	t.tween_interval(2.6)
 	t.tween_property(m, "scale", Vector3.ONE * 0.01, 0.35)
@@ -188,6 +211,8 @@ func _process(delta: float) -> void:
 	if _tick <= 0.0:
 		_tick = 0.1
 		world.apply_time(site.clock)
+		sounds.night = 1.0 if World.is_night(site.clock) else 0.0
+		sounds.room = _enclosed()
 		yard.lantern.light_energy = 2.6 if World.is_night(site.clock) else 0.7
 	if _scan > 0.0:
 		_scan -= delta
