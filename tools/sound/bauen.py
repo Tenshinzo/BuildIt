@@ -165,28 +165,72 @@ ONE = {
     ]],
     "deny": [[layer("knock/hollow", 0, pitch=-8), layer("knock/hollow", 1, pitch=-11, at=0.13)]],
     "early": [[layer("knock/wood", 0, pitch=2, highpass=300)], [layer("knock/wood", 1, pitch=4, highpass=300)]],
-    # Belohnungen auf echten Instrumenten, alle in C-Dur, damit sie sich überlagern dürfen.
-    # sounds.gd spielt sie immer in der Originaltonhöhe. Obertöne sind gedämpft, man hört sie sehr oft.
-    # Perfekt getroffen: ein trockener Zupfer. Fertig: zwei weiche Marimbatöne. Abschnitt: ein Akkord.
+    # Perfekt getroffen: ein trockener Zupfer. Liegt wie "done" und "stage" (siehe robot()) in C-Dur, damit sie
+    # sich überlagern dürfen. sounds.gd spielt alle drei immer in der Originaltonhöhe.
     "perfect": [[
         layer("note/harp", 0, pitch=7, cut=[0, 0.24], lowpass=2600, fade_out=0.14),
         layer("knock/wood", 0, pitch=-2, lowpass=1600, gain=-9),
     ]],
-    "done": [[
-        layer("note/marimba", 0, pitch=a, cut=[0, 0.42], lowpass=1500, fade_out=0.25, gain=-3),
-        layer("note/marimba", 1, pitch=b, at=0.12, cut=[0, 0.60], lowpass=1500, fade_out=0.40),
-    ] for a, b in [(-5, 0), (-8, -5), (-5, 4)]],
-    "stage": [[
-        layer("note/harp", i, pitch=p, at=0.13 * i, cut=[0, 1.9 - 0.13 * i], lowpass=2600, fade_out=0.9, gain=-3) for i, p in enumerate([-12, -5, 0, 4])
-    ] + [layer("note/marimba", i, pitch=p, at=0.13 * i, cut=[0, 1.2], lowpass=1500, fade_out=0.7, gain=-6) for i, p in enumerate([-12, -5, 0, 4])]],
 }
 
 BEDS = {"day": "forest/morning", "night": "night/crickets", "wind": "wind/trees"}
 
 
+def tone(hz, length, attack, decay, rich):
+    """Weicher elektronischer Ton, zwei leicht verstimmte Stimmen"""
+    t = np.arange(int(length * RATE)) / RATE
+    y = sum(np.sin(2 * np.pi * hz * d * t) + rich * np.sin(4 * np.pi * hz * d * t) * np.exp(-6 * t) for d in (0.9988, 1.0012))
+    return y * np.minimum(1, t / attack) * np.exp(-t / decay)
+
+
+def rise(hz, length):
+    """Gleitet um eine Oktave nach oben"""
+    t = np.arange(int(length * RATE)) / RATE
+    return np.sin(2 * np.pi * (hz * t + hz * 0.5 * t * t / length)), t / length
+
+
+def air(*layers):
+    x = render("air", list(layers))
+    return x / np.abs(x).max()
+
+
+def stack(length, parts):
+    y = np.zeros(int(length * RATE))
+    for at, x, gain in parts:
+        i = int(at * RATE)
+        x = x[:len(y) - i]
+        y[i:i + len(x)] += x * gain
+    return y
+
+
+def robot(job):
+    """Fertig: der Roboter rastet sanft ein. Abschnitt: er fährt hoch, dann ein warmer Akkord. Tristans Wahl."""
+    name, i = job
+    if name == "done":
+        root = [261.63, 293.66, 329.63][i]
+        slide, k = rise(root, 0.16)
+        x = stack(0.62, [
+            (0, slide * np.sin(np.pi * k), 0.45),
+            (0.13, tone(root * 2, 0.45, 0.012, 0.11, 0.12), 0.42),
+            (0.13, tone(root, 0.45, 0.012, 0.13, 0.25), 0.30),
+            (0, air(layer("whoosh/stick", i, cut=[0, 0.3], pitch=-6, lowpass=1500)), 0.12),
+        ])
+    else:
+        slide, k = rise(130.81, 0.7)
+        chord = [(130.81, 0.34), (196.0, 0.26), (329.63, 0.24), (493.88, 0.13), (587.33, 0.10)]
+        x = stack(2.4, [
+            (0, slide * k ** 1.6 * np.minimum(1, (1 - k) * 0.7 / 0.03), 0.35),
+            (0, air(layer("whoosh_big/swell", 0, pitch=-3, lowpass=900)), 0.12),
+            (0.68, air(layer("land/concrete", 0, pitch=-9, lowpass=300)), 0.35),
+        ] + [(0.68, tone(hz, 1.7, 0.03, 0.55, 0.18), gain) for hz, gain in chord])
+    loud = np.flatnonzero(np.abs(x) > 0.006 * np.abs(x).max())
+    sf.write(OUT / f"{name}_{i}.wav", level(fades(x[:loud[-1] + 1], 0.001, 0.05)), RATE, subtype="PCM_16")
+    return f"{name}_{i}  {loud[-1] / RATE:.2f} s"
+
+
 def one(job):
     name, i, layers = job
-    x = render(f"{name}_{i}", layers, "hall" if name == "stage" else "dry")
+    x = render(f"{name}_{i}", layers)
     loud = np.flatnonzero(np.abs(x) > 10 ** (-42 / 20) * np.abs(x).max())      # Stille am Ende abschneiden
     x = x[:min(len(x), loud[-1] + int(0.05 * RATE))]
     soft = name.startswith("saw_")
@@ -296,6 +340,7 @@ def main():
         jobs = [pool.submit(one, (n, i, v)) for n, takes in ONE.items() if not want or n in want for i, v in enumerate(takes)]
         if not want or "screw_loop" in want:
             jobs.append(pool.submit(screw_loop, None))
+        jobs += [pool.submit(robot, j) for j in [("done", 0), ("done", 1), ("done", 2), ("stage", 0)] if not want or j[0] in want]
         jobs += [pool.submit(motor_loop, n) for n in LOOPS if not want or n in want]
         jobs += [pool.submit(bed, b) for b in BEDS.items() if not want or b[0] in want]
         for j in jobs:

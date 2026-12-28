@@ -30,7 +30,7 @@ const LIST := {
 	"early": [2, -20.0, 2, true],
 	"deny": [1, -15.0, 1, false],
 	"perfect": [1, -22.0, 4, false],
-	"done": [3, -18.0, 3, false],
+	"done": [3, -17.0, 3, false],
 	"stage": [1, -12.0, 1, false],
 	"buy": [1, -12.0, 2, false],
 	"bench": [1, -13.0, 1, false],

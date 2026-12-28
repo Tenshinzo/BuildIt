@@ -373,6 +373,11 @@ func _robos() -> void:
 	check(shown, "Ein Robo hat gearbeitet")
 	check(done[0] > 0, "Robos haben ein Teil fertig: %d" % done[0])
 	check(game.gear._guests.size() == Gear.VISITORS, "Besucher sind da")
+	if DisplayServer.get_name() != "headless":       # Bildrate mit Robos und Besuchern, der Zeitraffer muss erst ausklingen
+		await _put(Vector3(0.5, 0, 12.0))
+		await aim(Vector3(0, 1.5, 3.0))
+		await _wait(4.0)
+		print("   %d Bilder je Sekunde bei %s" % [Engine.get_frames_per_second(), get_window().size])
 	await look("besucher", Vector3(6, 2.2, 14), Vector3(0, 1.2, 4))
 	await look("spende", World.DEPOT + Vector3(-1.4, 1.5, -5.4), World.DEPOT + Vector3(-1.9, 0.8, -3.4))
 

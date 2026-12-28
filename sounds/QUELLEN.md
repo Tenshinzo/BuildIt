@@ -40,9 +40,14 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `step/pebbles` | [Footsteps on Gravels #4](https://bigsoundbank.com/footsteps-on-gravels-4-s3216.html) | BigSoundBank (bigsoundbank.com) |
 | `vacuum/cleaner` | [Vacuum cleaner Bomann 1600 Watt](https://freesound.org/people/ohrpilot/sounds/182007/) | ohrpilot |
 | `vacuum/cleaner` | [Vacuum Cleaner](https://freesound.org/people/AO-SoundPawz/sounds/542149/) | AO-SoundPawz |
+| `whoosh/stick` | [SWOSH-01 44.1kHz.flac](https://freesound.org/people/qubodup/sounds/59988) | qubodup |
+| `whoosh/stick` | [Whoosh #10](https://bigsoundbank.com/whoosh-10-s1798.html) | BigSoundBank (bigsoundbank.com) |
+| `whoosh/stick` | [Fast whoosh, bamboo swoosh through air, version 2](https://freesound.org/people/zapsplat.com/sounds/719637) | zapsplat.com |
+| `whoosh/stick` | [Whoosh #5](https://bigsoundbank.com/whoosh-5-s1797.html) | BigSoundBank (bigsoundbank.com) |
+| `whoosh/stick` | [swosh-08.flac - 'stick cutting air'](https://freesound.org/people/qubodup/sounds/59995) | qubodup |
 | `wind/trees` | [Wind in a cornfield](https://bigsoundbank.com/wind-in-a-cornfield-s1097.html) | Joseph Sardin (BigSoundBank.com) |
-| `note/harp`, `note/marimba` | [VCSL](https://github.com/sgossner/VCSL) | Versilian Studios |
+| `note/harp` | [VCSL](https://github.com/sgossner/VCSL) | Versilian Studios |
 
-Rein berechnet, ohne Aufnahme: `break/glass`, `break/rock`, `coins/handful`, `forest/morning`, `glass/set`, `knock/wood`, `step/stone`.
+Rein berechnet, ohne Aufnahme: `break/glass`, `break/rock`, `coins/handful`, `forest/morning`, `glass/set`, `knock/wood`, `step/stone`, `whoosh_big/swell`. `done` und `stage` bestehen größtenteils aus eigenen Tönen in `tools/sound/bauen.py`.
 
 Kommt ein Geräusch aus einer anderen Quelle dazu, zum Beispiel über Openverse, gehören Titel, Urheber, Link und Lizenz hier hinein. Erlaubt sind CC0 und CC BY, nicht NC, ND oder SA.
