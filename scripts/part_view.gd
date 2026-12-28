@@ -18,6 +18,7 @@ var _hardware: MeshInstance3D
 var _stubs: Array[Dictionary] = []       ## Überstand, der erst in einem späteren Gang abgesägt wird: {step, real, holo}
 var _body := StaticBody3D.new()
 var _shape := CollisionShape3D.new()
+var _aim: Array[CollisionShape3D] = []   ## zusätzliche Flächen zum Anvisieren, nur beim Schrauben
 var _shown_step := -2
 var _was_open := false
 var _origin := Vector3.INF
@@ -156,7 +157,7 @@ func _rebuild(step: int, open: bool) -> void:
 	var finished := step >= part.steps.size()
 	var act: int = -1 if finished else part.steps[step].act
 	_body.collision_layer = (1 if part.solid and part.shape != &"frame" and part.shape != &"glass" else 0) if finished else ((2 << act) if open else 0)      # beim Einsetzen von Glas ist das Yard.USE_LAYER
-	_aim_box(step)
+	_aim_box(step, open)
 	if part.shape == &"glass":
 		_solid.material_override = Mats.glass()
 		_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -190,18 +191,36 @@ func _rebuild(step: int, open: bool) -> void:
 		_build_screws()
 
 
-## Beim Sägen zählt das überstehende Stück mit, sonst trifft das Fadenkreuz die Linie am Ende nicht.
-func _aim_box(step: int) -> void:
-	if not _shape.shape is BoxShape3D:
-		return
-	var size := part.size.max(Vector3.ONE * 0.02)
-	var at := Vector3()
-	var cut := part.cut_of(step)
-	if cut.get("mode") == &"cross":
-		size += cut.dir.abs() * cut.stub
-		at = cut.dir * cut.stub * 0.5
-	(_shape.shape as BoxShape3D).size = size
-	_shape.position = at
+## Woran man das Teil anvisieren kann: alles, was man von ihm sieht. Dazu gehören Überstände, die noch
+## abgesägt werden, und beim Schrauben die Schraubenköpfe und Winkel neben dem Holz.
+func _aim_box(step: int, open: bool) -> void:
+	for c in _aim:
+		c.queue_free()
+	_aim.clear()
+	if _shape.shape is BoxShape3D:
+		var box := AABB(-part.size * 0.5, part.size)
+		for i in range(step, part.steps.size()):
+			var cut := part.cut_of(i)
+			if cut.get("mode") == &"cross":
+				var end: Vector3 = cut.dir * ((part.size * 0.5).dot(cut.dir.abs()) + cut.stub)
+				box = box.expand(end)
+		(_shape.shape as BoxShape3D).size = box.size.max(Vector3.ONE * 0.02)
+		_shape.position = box.get_center()
+	if open and step < part.steps.size() and part.steps[step].act == Plan.SCREW:
+		for x in part.screws:
+			_add_aim(x.translated_local(Vector3.UP * 0.03), Vector3(0.07, 0.10, 0.07))
+		for q in part.plates:
+			_add_aim(q[0], q[1] + Vector3.ONE * 0.02)
+
+
+func _add_aim(at: Transform3D, size: Vector3) -> void:
+	var c := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = size
+	c.shape = b
+	c.transform = at
+	_body.add_child(c)
+	_aim.append(c)
 
 
 func _set_tone(m: MeshInstance3D, act: int, open: bool) -> void:
