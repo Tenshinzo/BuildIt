@@ -39,6 +39,7 @@ class Part:
 	var screws: Array[Transform3D] = []    ## Schraubenkopf zeigt nach +Y
 	var plates: Array = []                 ## [Transform3D, Größe] der Beschläge
 	var solid := true                      ## Spieler stößt dagegen
+	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
 
 	func total() -> float:
 		var sum := 0.0
@@ -65,6 +66,8 @@ func _init(what := HOUSE) -> void:
 	_walls()
 	_roof()
 	_interior()
+	for p in parts:
+		p.late = p.stage == 3
 
 
 func total_points() -> float:

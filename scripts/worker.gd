@@ -7,7 +7,9 @@ const REACH := 2.8                          ## ab Auge gemessen, tests/reach.gd 
 const BEAT := 0.72                          ## Takt der Hammerschläge in Sekunden
 const SWEET_BEFORE := 0.10
 const SWEET_AFTER := 0.17
-const SCREW_WINDOW := Vector2(0.80, 0.97)   ## hier loslassen
+const ZONE_END := 0.97                      ## der goldene Bereich beim Schrauben endet hier
+const ZONE_SECONDS := 0.26                  ## und dauert mit jedem Schrauber mindestens so lange
+const HOLD := REACH + 0.4                   ## angefangene Schnitte und Schrauben halten bis hier
 const GRIP: Array[Vector3] = [Vector3(0, -0.20, 0), Vector3(-0.09, 0.06, 0), Vector3(0, 0.22, 0)]
 const NAMES: Array[String] = ["Hammer", "Saw", "Screwdriver"]
 
@@ -33,6 +35,8 @@ var beat := 9.0                  ## Zeit seit dem letzten Schlag
 var gauge := 0.0                 ## Fortschritt der aktuellen Schraube
 var accuracy := 0.0              ## wie genau die Säge geführt wird, 0 bis 1
 var working := false
+var zone := Vector2(0.80, ZONE_END)          ## goldener Bereich der aktuellen Schraube
+var too_far := false
 var cut := {}
 var strikes := 0                 ## zählt die Schläge, damit Mitspieler sie sehen
 
@@ -58,7 +62,14 @@ var _dust: Array[GPUParticles3D] = []
 var _pose := Transform3D()
 var _posed := false
 var _last_cam := Transform3D()
-var _wait_release := false
+var _grab := -1                  ## Bauteil, auf dem die Maustaste gedrückt wurde. Nur dort läuft die Arbeit.
+var _chain := false              ## perfekt losgelassen: die nächste Schraube dreht von allein
+var _chain_left := 0.0           ## so lange darf die Reihe bis zum nächsten Bauteil unterbrochen sein
+var _screw := Vector2i(-1, -1)   ## Bauteil und Nummer der laufenden Schraube
+var _snapped := Vector2i(-1, -1) ## schon mit perfektem Timing gemeldet
+var _by_hand := 0.0              ## selbst gewähltes Werkzeug eine Weile nicht automatisch tauschen
+var _speed := 0.0                ## Tempo des Sägepunkts in m/s
+var _last_cut := Vector3.INF
 var _spark := OmniLight3D.new()
 
 
@@ -129,7 +140,7 @@ func _particles(color: Color, size: float, count: int, push: float) -> GPUPartic
 
 
 func _refresh_model(i: int) -> void:
-	var tier := 1 if site.has(player.pid, Site.TOOL_UPGRADE[i]) else 0
+	var tier := site.tier(player.pid, i)
 	if _tiers[i] == tier:
 		return
 	_tiers[i] = tier
@@ -145,8 +156,10 @@ func refresh_models() -> void:
 		_refresh_model(i)
 
 
-func select(i: int) -> void:
+func select(i: int, by_hand := true) -> void:
 	i = posmod(i, 3)
+	if by_hand:
+		_by_hand = 1.5
 	if i == tool:
 		return
 	_models[tool].visible = false
@@ -156,14 +169,19 @@ func select(i: int) -> void:
 	_posed = false
 	beat = 9.0
 	_buffer = false
-	_wait_release = held
+	_grab = -1
+	_chain = false
 	sounds.play("swap")
 
 
 func press() -> void:
 	held = true
 	_press = 0.0
-	_wait_release = false
+	_grab = target
+	if _chain and tool == Plan.SCREW and target >= 0:      # auch ein Klick im richtigen Moment zählt
+		_chain = _golden()
+		if _chain:
+			_snap()
 	if tool == Plan.HAMMER and target >= 0:
 		if beat >= BEAT - SWEET_BEFORE:
 			_strike(beat <= BEAT + SWEET_AFTER)
@@ -176,12 +194,34 @@ func press() -> void:
 
 func release() -> void:
 	held = false
-	if tool == Plan.SCREW and working and target >= 0 and gauge >= SCREW_WINDOW.x and gauge <= SCREW_WINDOW.y:
-		site.snap_screw(player.pid, target)
-		sounds.play("screw_tight")
-		_celebrate()
+	if _chain and _press < 0.25:         # kurzer Klick während die Reihe läuft
+		return
+	if tool == Plan.SCREW and working and target >= 0 and _golden():
+		_snap()
+		_chain = true
+		_chain_left = 1.5
+		return
+	_chain = false
 	working = false
 	_slack = 0.0
+
+
+func _golden() -> bool:
+	return gauge >= zone.x and gauge <= zone.y and _screw != _snapped
+
+
+func _snap() -> void:
+	_snapped = _screw
+	_slack = 0.0
+	site.snap_screw(player.pid, target)
+	sounds.play("screw_tight")
+	_celebrate()
+
+
+## Darf an diesem Bauteil gearbeitet werden? Die Taste muss hier gedrückt worden sein, sonst könnte
+## man sie einfach festhalten und nur noch umherschauen.
+func engaged() -> bool:
+	return target >= 0 and _grab == target
 
 
 func _complain() -> void:
@@ -243,6 +283,7 @@ func _physics_process(_delta: float) -> void:
 	other = -1
 	if not player.can_act():
 		_set_target(-1)
+		_chain = false
 		return
 	var u := _ray(1 | Yard.USE_LAYER, 3.2)
 	if u and u.collider.has_meta("bench"):
@@ -252,10 +293,10 @@ func _physics_process(_delta: float) -> void:
 	elif u and u.collider.has_meta("mate"):
 		use = {"mate": u.collider.get_meta("mate")}
 	# Angefangene Schnitte und Schrauben festhalten, solange gedrückt ist
-	if held and working and tool != Plan.HAMMER and target >= 0 and site.is_open(target) and site.act(target) == tool:
+	if (held or _chain) and working and tool != Plan.HAMMER and target >= 0 and site.is_open(target) and site.act(target) == tool:
 		var spot: Vector3 = views[target].cut_spot(player.cam.global_position).pos if tool == Plan.SAW else views[target].screw_spot().origin
 		var to := spot - player.cam.global_position
-		if to.length() < REACH + 0.8 and to.normalized().dot(-player.cam.global_basis.z) > 0.80:
+		if to.length() < HOLD and to.normalized().dot(-player.cam.global_basis.z) > 0.80:
 			return
 	var h := _ray(1 | (2 << tool))
 	if h and h.collider.has_meta("part") and h.collider.collision_layer == (2 << tool):
@@ -267,6 +308,8 @@ func _physics_process(_delta: float) -> void:
 	h = _ray(1 | 2 | 4 | 8)
 	if h and h.collider.has_meta("part") and h.collider.collision_layer > 1:
 		other = h.collider.get_meta("part")
+		if _by_hand <= 0.0 and not held and not _chain and beat > BEAT and site.act(other) >= 0 and site.has(player.pid, "ta"):
+			select(site.act(other), false)
 
 
 func _set_target(id: int) -> void:
@@ -286,6 +329,8 @@ func _process(delta: float) -> void:
 	beat += delta
 	_swing += delta
 	_press += delta
+	_by_hand -= delta
+	too_far = false
 	_swap = move_toward(_swap, 0.0, delta * 4.5)
 	_spark.light_energy = move_toward(_spark.light_energy, 0.0, delta * 14.0)
 	var near := player.global_position.distance_to(World.DEPOT) < 6.0
@@ -307,13 +352,19 @@ func _process(delta: float) -> void:
 			Plan.HAMMER:
 				if _buffer and beat >= BEAT:
 					_strike(false)
-				elif held and _press > 0.3 and beat >= BEAT * 1.15:
+				elif held and engaged() and _press > 0.3 and beat >= BEAT * 1.15:
 					_strike(false)
 			Plan.SAW:
 				sawing = _do_saw(delta)
 			Plan.SCREW:
 				driving = _do_screw(delta)
 	working = sawing or driving
+	if _chain and not driving:
+		_chain_left -= delta
+		_chain = _chain_left > 0.0
+	if not sawing:
+		_last_cut = Vector3.INF
+		_speed = 0.0
 	if not working:
 		accuracy = 0.0
 	_saw_sound(sawing)
@@ -336,33 +387,59 @@ func _do_saw(delta: float) -> bool:
 	cut = views[target].cut_spot(player.cam.global_position)
 	_dot.visible = true
 	_dot.global_position = cut.pos + cut.normal * 0.012
-	if not held:
+	if not held or not engaged():
+		return false
+	var to: Vector3 = cut.pos - player.cam.global_position
+	too_far = to.length() > HOLD
+	if too_far:
 		return false
 	if not site.supplied(player.pid, tool):
 		_complain()
 		held = false
 		return false
-	var to: Vector3 = cut.pos - player.cam.global_position
+	if _last_cut != Vector3.INF and delta > 0.0:
+		_speed = lerpf(_speed, minf(_last_cut.distance_to(cut.pos) / delta, 3.0), 1.0 - exp(-delta * 6.0))
+	_last_cut = cut.pos
 	var off := (-player.cam.global_basis.z).angle_to(to)
 	var miss := off * to.length()
-	accuracy = lerpf(accuracy, clampf(1.0 - (miss - 0.05) / 0.16, 0.0, 1.0), 1.0 - exp(-delta * 12.0))
+	accuracy = lerpf(accuracy, clampf(1.0 - (miss - slackness()) / 0.22, 0.0, 1.0), 1.0 - exp(-delta * 12.0))
 	_report(delta, accuracy)
 	_stroke += delta * 9.5
 	_dust[1].global_transform = Transform3D(_up_basis(cut.normal), cut.pos)
 	return true
 
 
+## So weit darf man neben dem Punkt liegen, ohne Tempo zu verlieren. Schnelle Schnitte verzeihen mehr.
+func slackness() -> float:
+	return (0.09 + 0.12 * _speed) * (2.0 if site.has(player.pid, "sl") else 1.0)
+
+
 func _do_screw(delta: float) -> bool:
 	gauge = site.screw_fraction(target)
-	if not held or _wait_release:
+	var now := Vector2i(target, views[target].screw_index())
+	var per := site.screw_points(target)
+	var long := ZONE_SECONDS * (1.3 if site.has(player.pid, "dg") else 1.0)
+	zone.x = ZONE_END - clampf(long * site.rate(player.pid, tool) / maxf(per, 0.1), 0.17, 0.5)
+	if _chain and _grab != target:       # die Reihe geht am nächsten Bauteil weiter
+		_grab = target
+		_screw = now
+	if now != _screw:
+		# Diese Schraube ging ohne gutes Timing hinein: erst loslassen, dann die nächste.
+		if working and _snapped != _screw and _screw.x == now.x:
+			_grab = -1
+			_chain = false
+		_screw = now
+	if not engaged() or not (held or _chain):
+		return false
+	too_far = views[target].screw_spot().origin.distance_to(player.cam.global_position) > HOLD
+	if too_far:
 		return false
 	if not site.supplied(player.pid, tool):
 		_complain()
 		held = false
+		_chain = false
 		return false
 	_report(delta, 0.0)
-	if target >= 0 and site.act(target) == tool:
-		gauge = site.screw_fraction(target)
 	_spin += delta * 13.0 * site.rate(player.pid, tool)
 	return true
 

@@ -16,8 +16,10 @@ signal bought(pid: int, id: String)
 signal given(from: int, to: int, material: int, count: int)
 
 const FORMAT := 1
-const RATE: Array[float] = [1.0, 2.5]          ## Punkte pro Sekunde je Werkzeugstufe
-const TOOL_UPGRADE: Array[String] = ["h2", "s2", "d2"]
+const RATE := [[1.0, 1.7, 2.8, 4.5], [0.65, 1.0, 1.5, 2.2], [0.65, 1.0, 1.5, 2.2]]     ## Punkte pro Sekunde je Tätigkeit und Stufe
+const TOOL_UPGRADE := [["h2", "h3", "h4"], ["s2", "s3", "s4"], ["d2", "d3", "d4"]]
+const PAY: Array[float] = [0.7, 1.6, 3.5, 7.0] ## Euro pro Punkt, spätere Abschnitte zahlen besser
+const HEAD_START := 0.35                       ## so weit ist die nächste Schraube nach perfektem Timing schon drin
 const UNIT_SECONDS := 5.0                      ## So lange reicht ein Stück Material
 const BONUS := 0.5                             ## Bestes Timing: 50 % mehr Tempo
 const BAG := 30
@@ -49,12 +51,28 @@ func has(pid: int, upgrade: String) -> bool:
 
 
 func rate(pid: int, act: int) -> float:
-	var r: float = RATE[1 if has(pid, TOOL_UPGRADE[act]) else 0]
-	return r * (1.05 if has(pid, "t0") else 1.0)
+	return RATE[act][tier(pid, act)] * (1.0 + Upgrades.sum(self, pid, {"t0": 0.05, "t1": 0.10, "t2": 0.15}))
+
+
+## Werkzeugstufe 0 bis 3
+func tier(pid: int, act: int) -> int:
+	for i in range(3, 0, -1):
+		if has(pid, TOOL_UPGRADE[act][i - 1]):
+			return i
+	return 0
+
+
+## Euro pro Punkt an diesem Bauteil
+func pay(pid: int, id: int) -> float:
+	return PAY[plan.parts[id].stage] * (1.0 + Upgrades.sum(self, pid, {"e1": 0.10, "e2": 0.15, "e3": 0.25}))
 
 
 func capacity(pid: int) -> int:
-	return 40 if has(pid, "v0") else BAG
+	return 65 if has(pid, "v2") else (50 if has(pid, "v1") else (40 if has(pid, "v0") else BAG))
+
+
+func unit_seconds(pid: int) -> float:
+	return UNIT_SECONDS * (1.2 if has(pid, "vz") else 1.0)
 
 
 func carried(pid: int) -> int:
@@ -138,7 +156,7 @@ func work(pid: int, id: int, tool: int, seconds: float, quality := 0.0) -> float
 		if me.bag[tool] <= 0:
 			return 0.0
 		me.bag[tool] -= 1
-		me.left[tool] += UNIT_SECONDS
+		me.left[tool] += unit_seconds(pid)
 		player_changed.emit(pid)
 	me.left[tool] -= seconds
 	return _apply(pid, id, seconds * rate(pid, tool) * (1.0 + BONUS * clampf(quality, 0.0, 1.0)))
@@ -153,7 +171,9 @@ func snap_screw(pid: int, id: int) -> float:
 		return 0.0
 	var per := screw_points(id)
 	var f := screw_fraction(id)
-	return _apply(pid, id, per * (1.0 - f) + per * 0.35)
+	# Bei schnellen Schraubern kleiner, sonst bliebe bis zum nächsten Loslassen keine Zeit.
+	var head := clampf(0.85 - 0.45 * rate(pid, Plan.SCREW) / per, 0.0, HEAD_START)
+	return _apply(pid, id, per * (1.0 - f + head))
 
 
 func screw_points(id: int) -> float:
@@ -177,7 +197,7 @@ func _apply(pid: int, id: int, points: float) -> float:
 	if room - points < 0.02:       # Rundungsreste nie stehen lassen
 		points = room
 	done[id] += points
-	money += points * (1.1 if has(pid, "e1") else 1.0)
+	money += points * pay(pid, id)
 	money_changed.emit(money)
 	part_changed.emit(id)
 	if is_done(id):

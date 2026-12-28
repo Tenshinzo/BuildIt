@@ -33,7 +33,7 @@ func _init() -> void:
 	check(site.work(1, 0, Plan.SAW, 1.0) == 0.0, "falsches Werkzeug")
 	check(is_equal_approx(site.work(1, 0, Plan.HAMMER, 1.0), 1.0), "1 Punkt pro Sekunde")
 	check(site.players[1].bag[0] == 29, "ein Stück verbraucht")
-	check(is_equal_approx(site.money, 1.0), "1 Euro pro Punkt")
+	check(is_equal_approx(site.money, Site.PAY[0]), "Lohn im ersten Abschnitt")
 	check(not site.buy(1, "h2"), "ohne Geld kein Kauf")
 	var wall := -1
 	for p in plan.parts:
@@ -54,14 +54,22 @@ func _init() -> void:
 	quit(1 if failed else 0)
 
 
+## Kauft wie ein vernünftiger Spieler der Reihe nach. So sieht man, ob das Geld zu knapp oder zu reichlich ist.
 func _playthrough(plan: Plan, quality: float) -> void:
 	var s := Site.new(plan)
 	s.join(1)
 	var t := 0.0
 	var working := 0.0
 	var trips := 0
-	var wish := ["m0", "h2", "s2", "d2", "v0", "t0", "e1", "m1"]
+	var wish := ["m0", "h2", "t0", "s2", "d2", "e1", "v0", "h3", "e2", "t1", "s3", "d3", "ta", "m1", "v1", "h4", "e3", "t2", "s4", "d4", "v2", "dg", "sl", "vz", "is", "il"]
+	var shopped := PackedStringArray()
+	var earned := 0.0
+	var ends := PackedStringArray()
+	var stage := 0
 	while not s.finished() and t < 20000.0:
+		if s.stage != stage:
+			stage = s.stage
+			ends.append("%.0f min mit %d Käufen" % [t / 60.0, shopped.size()])
 		var target := -1
 		for p in plan.parts:
 			if s.is_open(p.id) and s.supplied(1, s.act(p.id)):
@@ -75,14 +83,17 @@ func _playthrough(plan: Plan, quality: float) -> void:
 			for i in s.capacity(1):
 				s.take(1, i % 3)
 			while not wish.is_empty() and s.buy(1, wish[0]):
-				wish.pop_front()
+				shopped.append("%s %.0f" % [wish.pop_front(), t / 60.0])
 				t += 2.0
 			continue
 		t += 1.2       # zum nächsten Teil gehen und zielen
 		while s.is_open(target) and s.supplied(1, s.act(target)):
-			if s.work(1, target, s.act(target), 0.25, quality) <= 0.0:
+			if s.work(1, target, s.act(target), 0.1, quality) <= 0.0:
 				break
-			t += 0.25
-			working += 0.25
+			t += 0.1
+			working += 0.1
 	check(s.finished(), "Haus wird fertig")
+	check(shopped.size() >= 14 and shopped.size() < Upgrades.LIST.size(), "Geld reicht für vieles, aber nicht für alles: %d Käufe" % shopped.size())
 	print("Timing %.0f %%: %.1f min gesamt, %.1f min Arbeit, %d Wege zum Lager, %.0f Euro übrig" % [quality * 100, t / 60, working / 60, trips, s.money])
+	print("   Abschnitte: ", ", ".join(ends))
+	print("   Käufe mit Minute: ", ", ".join(shopped))
