@@ -53,6 +53,7 @@ godot --headless --path . -s tests/update.gd     Selbst-Update mit lokalem Serve
 godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß erreichbar
 godot --headless --path . -- run=bird kind=birdhouse    Testspieler baut das ganze Vogelhaus der Tutorial-Welt
 godot --headless --path . -- run=first user=neu fresh   erster Start: Sperre, Tutorial, Überspringen
+godot --headless --path . -- run=climb                 klettern auf Mauer, Balken und Dach, übers Geländer springen
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
 godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
 godot --headless --path . -- run=net user=host    Mehrspieler, gleichzeitig mit user=mia und user=tom starten
