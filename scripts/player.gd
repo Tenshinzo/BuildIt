@@ -45,6 +45,7 @@ var hovering := false
 var fuel := 1.0                ## Tank des Jetpacks, 0 bis 1
 var hook := Vector3.INF        ## dorthin zieht der Seilhaken gerade
 var flown := false             ## seit dem letzten Bodenkontakt mit dem Jetpack unterwegs
+var unroll := -1.0             ## rollt gerade die Karte aus oder ein, 0 bis 1, setzt chart.gd
 var sip := 0.0                 ## trinkt gerade Kaffee, Sekunden bis zum Ende
 var toss := 0.0                ## wirft gerade Material
 var auto_jet := false          ## für die Testläufe
@@ -104,7 +105,7 @@ func look(relative: Vector2) -> void:
 
 ## Darf gerade etwas tun: kein Fenster offen und nicht benommen
 func can_act() -> bool:
-	return active and stun <= 0.0
+	return active and stun <= 0.0 and unroll < 0.0
 
 
 func shake(amount: float) -> void:

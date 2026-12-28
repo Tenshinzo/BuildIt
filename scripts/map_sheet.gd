@@ -1,0 +1,136 @@
+class_name MapSheet
+extends Control
+## Die Zeichnung auf der Blaupausen-Karte: links der Grundriss je Ebene, rechts der Fortschritt je Bereich.
+## Liest nur plan.areas, plan.levels und die Bauteile. Ein neues Gebäude braucht deshalb nur neue Daten im Bauplan.
+
+const SIZE := Vector2(1500, 1000)
+const LIST_X := 1010.0
+const MOST_LEVELS := 2           ## so viele Ebenen passen nebeneinander, gezeigt werden die um den Spieler
+const LINE := Color(0.72, 0.89, 1.0)
+
+var game: Node
+var _bounds := Rect2()
+var _shapes: Array = []          ## je Bauteil die vier Ecken im Grundriss
+
+
+func _ready() -> void:
+	size = SIZE
+	for p: Plan.Part in game.plan.parts:
+		var x := p.xform
+		var h := p.size * 0.5
+		var a := x.basis.x * h.x
+		var b := x.basis.y * h.y
+		var c := x.basis.z * h.z
+		var half := Vector2(absf(a.x) + absf(b.x) + absf(c.x), absf(a.z) + absf(b.z) + absf(c.z))
+		var r := Rect2(Vector2(x.origin.x, x.origin.z) - half, half * 2.0)
+		_shapes.append(r)
+		_bounds = r if _shapes.size() == 1 else _bounds.merge(r)
+	_bounds = _bounds.grow(0.4)
+
+
+## Die Ebene, auf der jemand steht, und ihre Nachbarn
+func _levels() -> Array:
+	var all: Array = game.plan.levels
+	if all.size() <= MOST_LEVELS:
+		return all
+	var y: float = game.player.global_position.y + 0.5
+	var mine := 0
+	for i in all.size():
+		if y >= all[i].from:
+			mine = i
+	return all.slice(clampi(mine, 0, all.size() - MOST_LEVELS), clampi(mine, 0, all.size() - MOST_LEVELS) + MOST_LEVELS)
+
+
+func _text(at: Vector2, text: String, px: int, c := LINE, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT, sign := false) -> void:
+	draw_string(UiKit.SIGN if sign else get_theme_default_font(), at, text, align, width, px, c)
+
+
+func _draw() -> void:
+	var site: Site = game.site
+	var plan: Plan = game.plan
+	draw_rect(Rect2(Vector2(), SIZE), Color(0.035, 0.125, 0.235))
+	for i in range(1, 60):
+		var c := Color(LINE, 0.16 if i % 5 == 0 else 0.06)
+		draw_line(Vector2(i * 25, 0), Vector2(i * 25, SIZE.y), c)
+		draw_line(Vector2(0, i * 25), Vector2(SIZE.x, i * 25), c)
+	draw_rect(Rect2(Vector2(18, 18), SIZE - Vector2(36, 36)), LINE, false, 4.0)
+	_text(Vector2(50, 92), net_name(), 58, UiKit.BRASS, 900, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var total := 0.0
+	for d in site.done:
+		total += d
+	_text(Vector2(LIST_X, 92), "%d %% built" % floori(100.0 * total / plan.total_points() + 0.001), 50, LINE)
+
+	var levels := _levels()
+	var wide := (LIST_X - 80.0) / levels.size()
+	for i in levels.size():
+		_level(levels[i], Rect2(45 + i * wide, 130, wide - 20, 800))
+	_list(site, plan)
+
+
+func net_name() -> String:
+	return game.net.world_name if game.net.world_name else "Building site"
+
+
+func _level(level: Dictionary, room: Rect2) -> void:
+	var site: Site = game.site
+	_text(Vector2(room.position.x, room.position.y + 34), level.name, 34, LINE)
+	var box := Rect2(room.position + Vector2(0, 55), room.size - Vector2(0, 55))
+	draw_rect(box, Color(LINE, 0.35), false, 2.0)
+	var k := minf(box.size.x / _bounds.size.x, box.size.y / _bounds.size.y) * 0.94
+	var o := box.get_center() - _bounds.get_center() * k
+	for p: Plan.Part in game.plan.parts:
+		var y := p.xform.origin.y
+		if y < level.from or y >= level.to:
+			continue
+		var r: Rect2 = _shapes[p.id]
+		r = Rect2(o + r.position * k, (r.size * k).max(Vector2.ONE * 3.0))
+		if site.is_done(p.id):
+			draw_rect(r, Color(0.80, 0.92, 1.0, 0.50))
+			draw_rect(r, Color(LINE, 0.9), false, 1.5)
+		elif site.is_open(p.id):
+			var c := Mats.TONES[site.act(p.id)]
+			draw_rect(r, Color(c, 0.55))
+			draw_rect(r, c, false, 3.0)
+		else:
+			draw_rect(r, Color(LINE, 0.40 if p.stage == site.stage else 0.18), false, 1.5)
+	var who := {game.player.pid: game.player}
+	who.merge(game.net.mates)
+	for pid: int in who:
+		var at: Vector3 = who[pid].global_position
+		var q := o + Vector2(at.x, at.z) * k
+		if at.y + 0.5 < level.from or at.y + 0.5 >= level.to or not box.has_point(q):
+			continue
+		var c: Color = Robot.COLORS[game.net.people[pid].color] if game.net.people.has(pid) else UiKit.BRASS
+		draw_circle(q, 13, Color.BLACK)
+		draw_circle(q, 10, c)
+		if game.net.people.has(pid):
+			_text(q + Vector2(18, 9), str(game.net.people[pid].name), 26, Color.WHITE)
+
+
+## Bereiche mit Balken. Fertige rutschen nach unten, wenn nicht alle Platz haben.
+func _list(site: Site, plan: Plan) -> void:
+	var have := []
+	for i in plan.areas.size():
+		have.append([0.0, 0.0, i])
+	for p in plan.parts:
+		have[p.area][0] += site.done[p.id]
+		have[p.area][1] += p.total()
+	have = have.filter(func(a: Array) -> bool: return a[1] > 0.0)
+	if have.size() > 8:
+		have.sort_custom(func(a: Array, b: Array) -> bool:
+			var x: bool = a[0] >= a[1]
+			var y: bool = b[0] >= b[1]
+			return a[2] < b[2] if x == y else y)
+	for i in mini(have.size(), 8):
+		var a: Array = have[i]
+		var share: float = a[0] / a[1]
+		var y := 165.0 + i * 82.0
+		var ready: bool = share > 0.9999
+		_text(Vector2(LIST_X, y), plan.areas[a[2]], 32, UiKit.GOOD if ready else LINE, 350)
+		_text(Vector2(LIST_X, y), "Done" if ready else "%d %%" % floori(share * 100.0), 32, UiKit.GOOD if ready else LINE, 440, HORIZONTAL_ALIGNMENT_RIGHT)
+		draw_rect(Rect2(LIST_X, y + 14, 440, 16), Color(0, 0, 0, 0.35))
+		draw_rect(Rect2(LIST_X, y + 14, 440 * share, 16), UiKit.GOOD if ready else UiKit.BRASS)
+	for i in 4:
+		var at := Vector2(LIST_X + (i % 2) * 220, 880 + (i / 2) * 48)
+		draw_rect(Rect2(at - Vector2(0, 24), Vector2(28, 28)), Mats.TONES[i])
+		_text(at + Vector2(40, 2), ["Hammer", "Saw", "Screw", "Glass"][i], 28)

@@ -3,6 +3,7 @@ extends Node3D
 
 var plan := Plan.new(_kind())
 var tutorial := plan.kind == Plan.BIRDHOUSE
+var sandbox := plan.kind == Plan.TEST      ## Testwelt, gibt es nur beim Start aus dem Projektordner
 var site := Site.new(plan)
 var world := World.new()
 var yard := Yard.new()
@@ -23,6 +24,7 @@ var mic := Mic.new()
 var flow := Flow.new()
 var gear := Gear.new()
 var gadgets := Gadgets.new()
+var chart := Chart.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
 var views: Array[PartView] = []
 var glass := [-1, -1]
@@ -35,6 +37,8 @@ var _peer_kind := ""            ## wie Gäste gerade hereinkommen: "online" oder
 
 ## Welcher Bauplan geladen wird, steht schon fest, bevor die Szene entsteht.
 static func _kind() -> StringName:
+	if (Net.next.has("test") or "kind=test" in OS.get_cmdline_user_args()) and Plan.has_test_world():
+		return Plan.TEST
 	return Plan.BIRDHOUSE if Net.next.has("tutorial") or "kind=birdhouse" in OS.get_cmdline_user_args() else Plan.HOUSE
 
 
@@ -61,9 +65,15 @@ func _ready() -> void:
 	if tutorial:
 		world.spot = Vector4(plan.center.x, plan.center.z, 0.0, 0.0)
 		world.path = Vector4(plan.center.x, plan.center.z, World.DEPOT.x, World.DEPOT.z)
+	if sandbox:                    # Bauplatz um den Block in der Mitte und die Teile rechts daneben
+		world.spot = Vector4(7.5, 5.0, 11.0, 10.0)
+		site.money = load(Plan.TEST_WORLD).MONEY
+		add_child(load(Plan.TEST_WORLD).new())
+		yard.raise_scaffold.call_deferred()
 	menu.tutorial = tutorial
+	menu.sandbox = sandbox
 	add_child(world)
-	yard.glass = not tutorial
+	yard.glass = plan.kind == Plan.HOUSE
 	add_child(yard)
 	var house := Node3D.new()
 	house.name = "House"
@@ -127,6 +137,8 @@ func _ready() -> void:
 	gadgets.game = self
 	add_child(gadgets)
 	hud.gadgets = gadgets
+	chart.game = self
+	add_child(chart)
 	hud.mic = mic
 	start.setup(net, online, lan, mic)
 	ui.add_child(start)
@@ -166,6 +178,12 @@ func _ready() -> void:
 	menu.friends.connect(func() -> void: menu.visible = false; start.show_page("friends"))
 	menu.leave.connect(_go.bind({}))
 	menu.skip.connect(_skip)
+	menu.unlock.connect(func() -> void:
+		for u in Upgrades.LIST:
+			if not site.has(player.pid, u.id):
+				site._own(player.pid, u.id)
+		menu.closed.emit())
+	menu.restart.connect(func() -> void: _start_over(); menu.closed.emit())
 	start.skip.connect(_skip)
 	player.crashed.connect(func(_h: float) -> void:
 		worker.release()
@@ -199,6 +217,8 @@ func _ready() -> void:
 			start.show_page("main")
 		elif next.has("tutorial"):
 			_begin_tutorial.call_deferred()
+		elif next.has("test"):
+			_begin_test.call_deferred()
 		else:
 			_begin.call_deferred(next)
 	if args.is_empty():
@@ -217,7 +237,7 @@ func _go(what: Dictionary) -> void:
 	if not start.trained and (what.has("code") or what.has("address") or what.has("open")):
 		start.say("Finish the birdhouse first, or skip the tutorial")
 		return
-	if not playing and what and not tutorial and not what.has("tutorial"):
+	if not playing and what and plan.kind == Plan.HOUSE and not what.has("tutorial") and not what.has("test"):
 		_begin(what)
 		return
 	save()
@@ -235,6 +255,19 @@ func _begin_tutorial() -> void:
 	guide.forget()
 	_settings()
 	_enter(Vector3(0.2, 0, 28.5))
+
+
+## Auch die Testwelt wird nicht gespeichert und bleibt zu.
+func _begin_test() -> void:
+	site.join(player.pid)
+	_settings()
+	_enter(Vector3(0.2, 0, 28.5))
+
+
+func _start_over() -> void:
+	site.start_over()
+	for v in views:
+		v.refresh()
 
 
 func _trained() -> void:
@@ -421,7 +454,7 @@ func _wire_net() -> void:
 
 
 func _invite() -> void:
-	if tutorial or not start.trained:
+	if tutorial or sandbox or not start.trained:
 		return
 	if Online.available():
 		online.host(net.world_id)
@@ -453,7 +486,7 @@ func _settings() -> void:
 		world.set_quality(menu.quality)
 	Sounds.set_volume(menu.volume)
 	player.sensitivity = menu.sensitivity
-	guide.enabled = menu.tips or tutorial
+	guide.enabled = (menu.tips or tutorial) and not sandbox
 	hud.show_fps = menu.fps
 	Engine.max_fps = menu.limit
 
@@ -484,7 +517,7 @@ func _ground() -> String:
 ## Wie geschlossen der Raum um den Spieler ist: erst die Wände, dann das Dach
 func _enclosed() -> float:
 	var at := player.global_position
-	if tutorial or absf(at.x) > Plan.HALF_X or absf(at.z) > Plan.HALF_Z or at.y > Plan.PLATE:
+	if plan.kind != Plan.HOUSE or absf(at.x) > Plan.HALF_X or absf(at.z) > Plan.HALF_Z or at.y > Plan.PLATE:
 		return 0.0
 	return [0.0, 0.0, 0.45, 1.0, 1.0][site.stage]
 
@@ -519,6 +552,12 @@ func _on_stage_done(stage: int) -> void:
 	_stage_look(stage)
 	save.call_deferred()
 	world.rebuild_light()
+	if sandbox and site.finished():
+		hud.announce("Everything is built", "The parts start over in 10 seconds")
+		await get_tree().create_timer(10.0, false).timeout
+		if site.finished():
+			_start_over()
+		return
 	if site.finished():
 		var s: Dictionary = worker.stats
 		if tutorial:
@@ -543,6 +582,8 @@ func _stage_look(stage: int) -> void:
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			m.position = plan.center + Vector3(0, 1.50, 0)
 			add_child(m)
+		return
+	if sandbox:
 		return
 	if stage == 1:
 		yard.raise_scaffold()
@@ -570,7 +611,7 @@ func _drop_offcut(id: int) -> void:
 	var b := RigidBody3D.new()
 	var m := MeshInstance3D.new()
 	m.mesh = Shapes.box(v.stub_size())
-	m.material_override = Mats.build(&"offcut")
+	m.material_override = Mats.build(&"stone" if v.part.material == &"stone" else &"offcut")
 	b.add_child(m)
 	var c := CollisionShape3D.new()
 	var s := BoxShape3D.new()
@@ -690,6 +731,9 @@ func _key(key: Key, pressed: bool) -> void:
 					_scanner(true)
 					if site.has(player.pid, "iw"):
 						gear.lead(worker.tool, 12.0)
+			KEY_M:
+				if player.can_act() and site.has(player.pid, "ik"):
+					chart.toggle()
 			KEY_B:
 				gadgets.next()
 			KEY_G:

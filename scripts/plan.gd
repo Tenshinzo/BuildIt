@@ -14,6 +14,8 @@ const PANE := Vector3(0.75, 1.76, 0.02)      ## Maße einer Scheibe
 
 const HOUSE := &"house"
 const BIRDHOUSE := &"birdhouse"
+const TEST := &"test"
+const TEST_WORLD := "res://scripts/dev/test_world.gd"      ## fehlt in jedem Export, siehe export_presets.cfg
 
 # Maße in Metern. Boden oben bei FLOOR, Mauerkrone bei STONE_TOP, Balkenlage bei PLATE.
 const FLOOR := 0.30
@@ -41,6 +43,8 @@ class Part:
 	var screws: Array[Transform3D] = []    ## Schraubenkopf zeigt nach +Y
 	var plates: Array = []                 ## [Transform3D, Größe] der Beschläge
 	var solid := true                      ## Spieler stößt dagegen
+	var area := 0                          ## Bereich auf der Karte, siehe Plan.areas
+	var high := -1                         ## 1: Robos brauchen Kletterfüße, 2: Schwebemodul, -1: nach der Höhe im Haus
 	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
 
 	func total() -> float:
@@ -52,18 +56,30 @@ class Part:
 
 var kind: StringName
 var stages: Array[String] = []
+var areas: Array[String] = []              ## Räume oder Abschnitte, deren Fortschritt die Karte zeigt
+var levels: Array = []                     ## Ebenen der Karte: {name, from, to} in Metern Höhe
 var center := Vector3()                    ## Mitte der Baustelle
 var parts: Array[Part] = []
 ## Lohn in diesem Projekt, 1.0 ist das Tempo des Hauses. Für ein etwa zehnmal so großes Bauwerk ist rund 0.15 vorgesehen.
 var pay := 1.0
 
 
+## Die Testwelt gibt es nur beim Start aus dem Projektordner.
+static func has_test_world() -> bool:
+	return OS.has_feature("editor") and ResourceLoader.exists(TEST_WORLD)
+
+
 func _init(what := HOUSE) -> void:
 	kind = what
+	if kind == TEST:
+		load(TEST_WORLD).fill(self)
+		return
+	levels = [{"name": "Ground floor", "from": -1.0, "to": PLATE + 0.25}, {"name": "Roof", "from": PLATE + 0.25, "to": 30.0}]
 	if kind == BIRDHOUSE:
 		stages = ["Stand", "Walls", "Roof"]
 		center = Vector3(0, 0, 13.5)
 		_birdhouse()
+		_areas_by_stage()
 		return
 	stages = ["Foundation & floor", "Walls", "Roof", "Window, door & table"]
 	_foundation()
@@ -72,6 +88,13 @@ func _init(what := HOUSE) -> void:
 	_interior()
 	for p in parts:
 		p.late = p.stage == 3
+	_areas_by_stage()
+
+
+func _areas_by_stage() -> void:
+	areas = stages
+	for p in parts:
+		p.area = p.stage
 
 
 func total_points() -> float:
@@ -107,6 +130,12 @@ func _cross_cut(p: Part, dir: Vector3, stub := 0.22) -> void:
 ## Sägen längs an der Kante, für Dielen und Bretter
 func _long_cut(p: Part, a: Vector3, b: Vector3, stub_dir: Vector3) -> void:
 	p.cut = {"mode": &"long", "a": a, "b": b, "dir": stub_dir}
+
+
+## Sägen im Bogen, für die Form "arch": der Schnitt folgt der gewölbten Oberkante
+func _curve_cut(p: Part) -> void:
+	var a := Vector3(-p.size.x * 0.5, 0, p.size.z * 0.5 + 0.001)
+	p.cut = {"mode": &"curve", "a": a, "b": a * Vector3(-1, 1, 1), "rise": p.size.y * 0.5, "dir": Vector3.UP}
 
 
 static func _screw_at(pos: Vector3, normal: Vector3) -> Transform3D:

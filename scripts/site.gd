@@ -103,6 +103,12 @@ func bundle(pid: int, id: int) -> int:
 	return clampi(ceili(0.45 * calm_rate(pid, Plan.SCREW) * own / per), own, n)
 
 
+## Sägeblätter für besondere Teile: Bögen und Stein
+func _blade(pid: int, id: int) -> float:
+	var p := plan.parts[id]
+	return (1.4 if p.cut.get("mode") == &"curve" and has(pid, "sb") else 1.0) * (1.5 if p.material == &"stone" and has(pid, "sd") else 1.0)
+
+
 func _bits(pid: int, n: int) -> int:
 	return n if has(pid, "dm") else (mini(2, n) if has(pid, "dz") else 1)
 
@@ -277,6 +283,8 @@ func work(pid: int, id: int, tool: int, seconds: float, quality := 0.0) -> float
 	var points := seconds * rate(pid, tool) * (1.0 + bonus * quality)
 	if tool == Plan.SCREW:
 		points *= _bits(pid, maxi(1, plan.parts[id].screws.size()))
+	if tool == Plan.SAW:
+		points *= _blade(pid, id)
 	if tool == Plan.HAMMER and quality >= 1.0 and has(pid, "hd"):
 		me.hits += 1
 		if me.hits % 5 == 0:
@@ -381,7 +389,16 @@ func bot_work(pid: int, id: int, tool: int, seconds: float) -> float:
 				share *= 1.15
 				break
 	_hands[id]["bot"] = time
-	return _apply(pid, id, seconds * calm_rate(pid, tool) * share, 0.0, true)
+	return _apply(pid, id, seconds * calm_rate(pid, tool) * share * (_blade(pid, id) if tool == Plan.SAW else 1.0), 0.0, true)
+
+
+## Testwelt: alle Teile wieder offen, Geld und Upgrades bleiben
+func start_over() -> void:
+	done.fill(0.0)
+	stage = 0
+	_hands.clear()
+	for i in done.size():
+		part_changed.emit(i)
 
 
 ## Kaffee an der Werkbank
@@ -750,7 +767,7 @@ func request(pid: int, what: StringName, a: Array) -> void:
 		&"pane_take": [], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT],
 		&"coffee": [], &"run_on": [TYPE_INT]}
 	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"let_go": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
-		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT]}
+		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}
 	kinds.merge(things)
 	if not kinds.has(what) or a.map(func(v: Variant) -> int: return typeof(v)) != kinds[what]:
 		return

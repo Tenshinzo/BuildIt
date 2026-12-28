@@ -35,6 +35,7 @@ var zip: Array[Vector3] = []     ## beide Enden der Seilrutsche, oder leer
 var lifts := [false, false]      ## links und rechts: soll oben sein?
 var bots := {}                   ## Kennung -> {own, act, nr, state, path, t, part, load, step}
 var orders := {}                 ## Spieler -> Stelle, an der seine Robos zuerst arbeiten
+var maps := {}                   ## Spieler -> wo seine Karte ausgerollt liegt
 var drones := {}                 ## Nummer -> {to: Spieler, thing: Nummer oder -1, material, count, t}
 var _next := 1
 var _roster := 0.0
@@ -81,7 +82,7 @@ func pushing(pid: int) -> int:
 
 
 func lift_ready() -> bool:
-	return site.shared.has("ma") and site.stage >= 2 and site.plan.kind == Plan.HOUSE
+	return site.shared.has("ma") and (site.stage >= 2 and site.plan.kind == Plan.HOUSE or site.plan.kind == Plan.TEST)
 
 
 # --- Hinstellen und beladen ---
@@ -222,6 +223,30 @@ func order(pid: int, at: Vector3) -> bool:
 	for key: String in bots:          # wer unterwegs oder an der Arbeit ist, orientiert sich neu
 		if bots[key].own == pid and bots[key].state in [GO, WORK]:
 			_choose(bots[key])
+	changed.emit()
+	return true
+
+
+## Blaupausen-Karte ausrollen, alle in der Nähe können mitlesen
+func unroll(pid: int, at: Transform3D) -> bool:
+	if not site.has(pid, "ik") or not at.is_finite() or not _sane(at.origin):
+		return false
+	if site.remote.is_valid():
+		site.remote.call(&"unroll", [at])
+		return true
+	maps[pid] = at.orthonormalized()
+	changed.emit()
+	return true
+
+
+func roll_up(pid: int) -> bool:
+	if not maps.has(pid):
+		return false
+	if site.remote.is_valid():
+		site.remote.call(&"roll_up", [])
+		maps.erase(pid)          # gleich zeigen, der Host bestätigt es
+		return true
+	maps.erase(pid)
 	changed.emit()
 	return true
 
@@ -431,6 +456,8 @@ func _walk(b: Dictionary, state: int, to: Vector3) -> void:
 
 ## 0: vom Boden aus, 1: braucht Kletterfüße, 2: braucht das Schwebemodul
 static func height(p: Plan.Part) -> int:
+	if p.high >= 0:
+		return p.high
 	if p.stage == 2:
 		return 2
 	return 1 if p.stage == 1 and p.xform.origin.y > 1.4 else 0
@@ -450,7 +477,7 @@ func _inside(p: Plan.Part) -> bool:
 func spot(p: Plan.Part) -> Vector3:
 	var o := p.xform.origin
 	if site.plan.kind != Plan.HOUSE:
-		return Vector3(o.x, 0, o.z + 0.9)
+		return Vector3(o.x, 0.0 if p.high < 0 else floorf(o.y), o.z + 0.9)
 	if height(p) == 2:
 		return o + Vector3(signf(o.x) * 0.35, 0.75, 0.0)
 	if _inside(p):
@@ -514,7 +541,7 @@ static func _around(from: Vector3, to: Vector3) -> PackedVector3Array:
 
 ## Weg von einer Stelle zur anderen, außen ums Haus. part ist das Teil, zu dem es geht oder von dem der Robo kommt.
 func route(from: Vector3, to: Vector3, _part: Plan.Part = null) -> PackedVector3Array:
-	if site.plan.kind != Plan.HOUSE or from.distance_to(to) < 1.6:
+	if site.plan.kind == Plan.BIRDHOUSE or from.distance_to(to) < 1.6:
 		return PackedVector3Array([from, to])
 	var out := PackedVector3Array([from])
 	var leave := _exit(from)
@@ -558,7 +585,7 @@ func pack_moving() -> Array:
 	for id: int in drones:
 		var q: Dictionary = drones[id]
 		d.append([id, q.to, q.thing, q.material, q.count, q.t])
-	return [b, d, orders.duplicate()]
+	return [b, d, orders.duplicate(), maps.duplicate()]
 
 
 func unpack(a: Array, moving: Array = []) -> void:
@@ -578,7 +605,7 @@ func unpack(a: Array, moving: Array = []) -> void:
 				zip = [one, two]
 		if a[2].size() == 2:
 			lifts = [bool(a[2][0]), bool(a[2][1])]
-	if moving.size() == 3 and moving[0] is Array and moving[1] is Array and moving[2] is Dictionary:
+	if moving.size() == 4 and moving[3] is Dictionary and moving[0] is Array and moving[1] is Array and moving[2] is Dictionary:
 		var old := bots
 		bots = {}
 		for q: Variant in moving[0]:
@@ -595,6 +622,10 @@ func unpack(a: Array, moving: Array = []) -> void:
 		for pid: Variant in moving[2]:
 			if pid is int and moving[2][pid] is Vector3:
 				orders[pid] = moving[2][pid]
+		maps = {}
+		for pid: Variant in moving[3]:
+			if pid is int and moving[3][pid] is Transform3D and _sane(moving[3][pid].origin):
+				maps[pid] = moving[3][pid].orthonormalized()
 	changed.emit()
 
 
@@ -607,5 +638,6 @@ func forget_pushed() -> void:
 
 
 func drop_of(pid: int, at: Vector3) -> void:
+	maps.erase(pid)
 	if pushing(pid) >= 0:
 		let_go(pid, Transform3D(Basis(), at))

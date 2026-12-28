@@ -180,7 +180,7 @@ func _refresh() -> void:
 		if not _marks.has(pid):
 			_marks[pid] = _build_mark()
 		_marks[pid].position = f.orders[pid]
-	while site.shared.has("ef") and _guests.size() < VISITORS and site.plan.kind == Plan.HOUSE:
+	while site.shared.has("ef") and _guests.size() < VISITORS and site.plan.kind != Plan.BIRDHOUSE:
 		_invite(_guests.size())
 
 
@@ -602,7 +602,7 @@ func _move_guests(delta: float) -> void:
 			g.rest -= delta
 			if g.rest <= 0.0:
 				var spots := [Vector3(-4.9, 0, 6.2), Vector3(4.9, 0, 6.2), Vector3(5.0, 0, -5.2), Vector3(-5.0, 0, -5.2), Vector3(1.5, 0, 18.0), Vector3(-0.6, 0, 19.0)]
-				if site.stage >= 3:
+				if site.stage >= 3 and site.plan.kind == Plan.HOUSE:
 					spots.append_array([Vector3(0.0, Plan.FLOOR, 0.8), Vector3(-1.2, Plan.FLOOR, -1.6)])
 				g.path = site.field.route(before, spots[randi() % spots.size()] + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)))
 				g.far = 0.0

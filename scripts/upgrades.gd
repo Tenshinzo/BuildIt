@@ -1,7 +1,7 @@
 class_name Upgrades
 extends RefCounted
 ## Der Upgrade-Baum. Kennungen sind dieselben wie in der Planung, Preise und Wirkungen auf die Größe des Hauses abgestimmt.
-## Es fehlen nur sb (Kurvenblatt) und sd (Diamantblatt): Am Haus gibt es weder Bögen noch Teile aus Stein zum Sägen.
+## sb (Kurvenblatt) und sd (Diamantblatt) wirken erst am großen Gebäude und in der Testwelt: Am Haus gibt es weder Bögen noch Stein zum Sägen.
 ## "shared" gilt für alle auf der Baustelle, der Rest nur für den, der es kauft.
 
 ## Bereiche der Werkbank in dieser Reihenfolge. "sub" ist die Überschrift innerhalb des Bereichs.
@@ -30,6 +30,8 @@ const LIST: Array[Dictionary] = [
 	{"id": "s4", "sub": "Saw", "name": "Circular saw", "group": "Tools", "price": 400, "need": ["s3"], "text": "Sawing 3.4x as fast as the first saw."},
 	{"id": "sl", "sub": "Saw", "name": "Guide rail", "group": "Tools", "price": 80, "need": ["s2"], "text": "The saw forgives twice as much when your aim is off the line."},
 	{"id": "sp", "sub": "Saw", "name": "Stacked cut", "group": "Tools", "price": 240, "need": ["sl"], "text": "One cut also saws a second, equal board nearby."},
+	{"id": "sb", "sub": "Saw", "name": "Curve blade", "group": "Tools", "price": 270, "need": ["s3"], "text": "Curved cuts go 40 % faster. This house has none, the big building will."},
+	{"id": "sd", "sub": "Saw", "name": "Diamond blade", "group": "Tools", "price": 560, "need": ["s4"], "text": "Sawing stone goes 50 % faster. This house has no stone to saw, the big building will."},
 	{"id": "s5", "sub": "Saw", "name": "Laser saw", "group": "Tools", "price": 900, "need": ["s4"], "text": "Sawing 5.2x as fast as the first saw."},
 	{"id": "ss", "sub": "Saw", "name": "Beam splitter", "group": "Tools", "price": 1370, "need": ["s5"], "text": "Two more equal boards within 5 m are sawn along."},
 	{"id": "d2", "sub": "Screwdriver", "name": "Ratchet", "group": "Tools", "price": 60, "need": [], "text": "Screwing 1.5x as fast as the first screwdriver."},
@@ -92,6 +94,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "mh", "sub": "Jetpack", "name": "Hover jets", "group": "Moving", "price": 1050, "need": ["mt"], "text": "Let go of Space and you stay in the air, with both hands free to work. Ctrl brings you down."},
 	{"id": "mn", "sub": "Jetpack", "name": "Afterburner", "group": "Moving", "price": 800, "need": ["mj"], "text": "Shift in the air: a fast push forward."},
 	{"id": "mu", "sub": "Jetpack", "name": "Endless flight", "group": "Moving", "price": 1960, "need": ["mh"], "text": "The jetpack never has to recharge."},
+	{"id": "ik", "sub": "Finding work", "name": "Blueprint map", "group": "Insight", "price": 80, "need": [], "text": "Press M: roll out a blueprint on the ground. It shows what is finished in every section, and everyone nearby can read it."},
 	{"id": "is", "sub": "Finding work", "name": "Scanner", "group": "Insight", "price": 60, "need": [], "text": "Press C: open spots glow through walls."},
 	{"id": "ig", "sub": "Finding work", "name": "Far sight", "group": "Insight", "price": 190, "need": ["is"], "text": "The scanner reaches 30 m instead of 10."},
 	{"id": "iw", "sub": "Finding work", "name": "Signpost", "group": "Insight", "price": 330, "need": ["ig"], "text": "The scanner also lays a trail of light to the next part for your tool."},

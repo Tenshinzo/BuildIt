@@ -243,6 +243,8 @@ func _main() -> void:
 	_button("Building sites", show_page.bind("worlds"))
 	_button("Join friends", show_page.bind("join"))
 	_button("Tutorial", func() -> void: play.emit({"tutorial": true}))
+	if Plan.has_test_world():        # nie in einem Release, der Ordner scripts/dev fehlt dort
+		_button("Test world", func() -> void: play.emit({"test": true}))
 	_button("Settings", func() -> void: settings.emit())
 	_button("Quit", func() -> void: get_tree().quit())
 

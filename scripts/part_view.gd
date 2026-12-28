@@ -139,6 +139,9 @@ func _rebuild(step: int, open: bool) -> void:
 			_hardware.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(_hardware)
 		return
+	if _hardware:                 # in der Testwelt fangen fertige Teile wieder von vorn an
+		_hardware.queue_free()
+		_hardware = null
 	if not open:
 		return
 	_extra = Node3D.new()
@@ -218,21 +221,27 @@ func _set_front(m: MeshInstance3D) -> void:
 # --- Sägen ---
 
 func cut_axis() -> Vector3:
-	return (part.cut.b - part.cut.a).normalized() if part.cut.mode == &"long" else part.cut.dir
+	return part.cut.dir if part.cut.mode == &"cross" else (part.cut.b - part.cut.a).normalized()
+
+
+## Punkt der Sägelinie bei einem Schnitt entlang des Teils, t von 0 bis 1
+func _on_line(t: float) -> Vector3:
+	return (part.cut.a as Vector3).lerp(part.cut.b, t) + part.cut.dir * (float(part.cut.get("rise", 0.0)) * 4.0 * t * (1.0 - t))
 
 
 ## Wo die Säge gerade steht: {pos, normal, along} in Weltkoordinaten
 ## through: Schnitt entlang des Bretts, along zeigt dann dorthin, wo noch nicht gesägt ist
 func cut_spot(eye: Vector3) -> Dictionary:
 	var t := site.step_progress(part.id, 0)
-	if part.cut.mode == &"long":
-		var n := Vector3.BACK if part.shape in [&"door", &"frame", &"birdfront", &"birdback"] else Vector3.UP
+	if part.cut.mode != &"cross":
+		var n := Vector3.BACK if part.shape in [&"arch", &"door", &"frame", &"birdfront", &"birdback"] else Vector3.UP
 		if n == Vector3.BACK and to_local(eye).z < 0.0:
 			n = Vector3.FORWARD
-		var at: Vector3 = part.cut.a.lerp(part.cut.b, t)
+		var at := _on_line(t)
+		var on := (_on_line(minf(t + 0.01, 1.0)) - _on_line(minf(t, 0.99))).normalized()
 		if n == Vector3.FORWARD:
 			at.z = -at.z
-		return {"pos": to_global(at), "normal": global_basis * n, "along": (global_basis * (part.cut.b - part.cut.a)).normalized(), "through": true}
+		return {"pos": to_global(at), "normal": global_basis * n, "along": (global_basis * on).normalized(), "through": true}
 	# Quer: auf der Seite des Balkens, die zum Spieler zeigt, dreimal hin und her
 	var dir: Vector3 = part.cut.dir
 	var axis := dir.abs().max_axis_index()
@@ -263,6 +272,14 @@ func _build_cut() -> void:
 		size[(b - a).abs().max_axis_index()] = a.distance_to(b)
 		line.mesh = Shapes.box(size, 0.001)
 		line.position = (a + b) * 0.5
+	elif part.cut.mode == &"curve":
+		var k := MeshKit.new()
+		for z: float in [0.0, -2.0 * part.cut.a.z]:      # vorn und hinten
+			var p := PackedVector3Array()
+			for i in 29:
+				p.append(_on_line(i / 28.0) + Vector3(0, 0, z))
+			k.tube(p, 0.004, 6)
+		line.mesh = k.mesh()
 	else:
 		var dir: Vector3 = part.cut.dir
 		var axis := dir.abs().max_axis_index()
@@ -295,7 +312,7 @@ static func _line_material() -> StandardMaterial3D:
 
 
 func stub_size() -> Vector3:
-	if part.cut.mode == &"long":
+	if part.cut.mode != &"cross":
 		var s := Vector3.ONE * 0.04
 		var axis := cut_axis().abs().max_axis_index()
 		s[axis] = part.size[axis] * 0.9
@@ -307,7 +324,7 @@ func stub_size() -> Vector3:
 
 
 func stub_center() -> Vector3:
-	if part.cut.mode == &"long":
+	if part.cut.mode != &"cross":
 		return (part.cut.a + part.cut.b) * 0.5 + part.cut.dir * 0.08 + Vector3.UP * 0.03
 	var axis: int = part.cut.dir.abs().max_axis_index()
 	return part.cut.dir * (part.size[axis] * 0.5 + part.cut.stub * 0.5 + 0.004)

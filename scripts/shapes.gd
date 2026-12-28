@@ -36,6 +36,8 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 			m.prism(PackedVector2Array([Vector2(0, 0), Vector2(s.x, 0), Vector2(0, s.y)]), s.z)
 		&"birdfront", &"birdback":
 			_bird_wall(m, s, 0.085 if p.shape == &"birdfront" else 0.0)
+		&"arch":
+			_arch(m, s)
 		&"slates":
 			_slates(m, s, p.variant)
 		&"cap":
@@ -58,6 +60,26 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 				var h := s * 0.5
 				m.quad(Vector3(-h.x, -h.y, z * h.z), Vector3(h.x, -h.y, z * h.z), Vector3(h.x, h.y, z * h.z), Vector3(-h.x, h.y, z * h.z), Vector3(0, 0, z))
 	return m.mesh()
+
+
+## Brett oder Steinplatte mit gewölbter Oberkante. In der Mitte s.y hoch, an den Enden halb so hoch
+static func _arch(m: MeshKit, s: Vector3) -> void:
+	var h := s * 0.5
+	var n := 28
+	for i in n:
+		var a := Vector2(-h.x + s.x * i / n, 0)
+		var b := Vector2(-h.x + s.x * (i + 1) / n, 0)
+		a.y = h.y * (1.0 - a.x * a.x / (h.x * h.x))
+		b.y = h.y * (1.0 - b.x * b.x / (h.x * h.x))
+		for f: float in [-1.0, 1.0]:
+			m.quad(Vector3(a.x, -h.y, h.z * f), Vector3(b.x, -h.y, h.z * f), Vector3(b.x, b.y, h.z * f), Vector3(a.x, a.y, h.z * f), Vector3(0, 0, f), Vector2(a.x, -h.y), Vector2(b.x, -h.y), b, a)
+		var up := (b - a).orthogonal().normalized()
+		if up.y < 0.0:
+			up = -up
+		m.quad(Vector3(a.x, a.y, -h.z), Vector3(b.x, b.y, -h.z), Vector3(b.x, b.y, h.z), Vector3(a.x, a.y, h.z), Vector3(up.x, up.y, 0), Vector2(a.x, -h.z), Vector2(b.x, -h.z), Vector2(b.x, h.z), Vector2(a.x, h.z))
+	m.quad(Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, -h.y, h.z), Vector3(-h.x, -h.y, h.z), Vector3.DOWN, Vector2(-h.x, -h.z), Vector2(h.x, -h.z), Vector2(h.x, h.z), Vector2(-h.x, h.z))
+	for x: float in [-1.0, 1.0]:
+		m.quad(Vector3(x * h.x, -h.y, -h.z), Vector3(x * h.x, 0, -h.z), Vector3(x * h.x, 0, h.z), Vector3(x * h.x, -h.y, h.z), Vector3(x, 0, 0), Vector2(-h.y, -h.z), Vector2(0, -h.z), Vector2(0, h.z), Vector2(-h.y, h.z))
 
 
 static func _frame(m: MeshKit, s: Vector3) -> void:
