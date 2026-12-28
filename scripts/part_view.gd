@@ -319,24 +319,34 @@ static func _screw_glow() -> StandardMaterial3D:
 	return _glow_mat
 
 
+static var me := 0       ## Nummer des Spielers an diesem Bildschirm. Er sieht so viele Schrauben gleichzeitig, wie er eindreht.
+
+
+func _bundle() -> int:
+	return site.bundle(me, part.id) if site.players.has(me) else 1
+
+
 func screw_index() -> int:
 	var s := site.step(part.id)
 	if s >= part.steps.size():
 		return -1
-	return mini(int(site.step_progress(part.id, s) * part.screws.size() + 0.0001), part.screws.size() - 1)
+	var b := _bundle()
+	return mini(int(site.step_progress(part.id, s) * part.screws.size() / b + 0.0001) * b, part.screws.size() - 1)
 
 
 ## Kopf der aktuellen Schraube in Weltkoordinaten
 func screw_spot() -> Transform3D:
 	var i := maxi(screw_index(), 0)
-	var lift := 0.045 * (1.0 - site.screw_fraction(part.id))
+	var lift := 0.045 * (1.0 - site.screw_fraction(part.id, me if site.players.has(me) else 0))
 	return (global_transform * part.screws[i].translated_local(Vector3.UP * lift)).orthonormalized()
 
 
 func _refresh_screws(step: int) -> void:
 	var now := site.step_progress(part.id, step) * part.screws.size() + 0.0001
+	var b := _bundle()
 	for i in _screws.size():
-		var f := clampf(now - i, 0.0, 1.0)
+		var from := floori(i / float(b)) * b
+		var f := clampf((now - from) / minf(b, _screws.size() - from), 0.0, 1.0)
 		_screws[i][0].visible = f > 0.001
 		_screws[i][1].visible = f <= 0.001
 		if f > 0.0:

@@ -54,6 +54,8 @@ var kind: StringName
 var stages: Array[String] = []
 var center := Vector3()                    ## Mitte der Baustelle
 var parts: Array[Part] = []
+## Lohn in diesem Projekt, 1.0 ist das Tempo des Hauses. Für ein etwa zehnmal so großes Bauwerk ist rund 0.15 vorgesehen.
+var pay := 1.0
 
 
 func _init(what := HOUSE) -> void:

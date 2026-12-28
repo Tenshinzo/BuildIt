@@ -5,8 +5,8 @@ extends Node3D
 
 const TOP := 0.925
 const NAMES: Array[String] = ["Trestle table", "Steel bench", "Workstation", "Pro station", "Future lab"]
-## Ab welchem Anteil aller Upgrade-Preise die Stufe erreicht ist
-const SHARES: Array[float] = [0.0, 0.04, 0.20, 0.45, 0.80]
+## Ab so vielen investierten Euro ist die Stufe erreicht
+const GOALS: Array[float] = [0.0, 160.0, 810.0, 1820.0, 3240.0]
 
 var level := -1
 var _model: Node3D
@@ -26,16 +26,13 @@ static func invested(site: Site, crew: Array) -> float:
 
 
 static func goal(for_level: int) -> float:
-	var all := 0.0
-	for u in Upgrades.LIST:
-		all += u.price
-	return all * SHARES[for_level]
+	return GOALS[for_level]
 
 
 static func level_for(site: Site, crew: Array) -> int:
 	var spent := invested(site, crew)
 	var l := 0
-	while l < SHARES.size() - 1 and spent >= goal(l + 1) - 0.5:
+	while l < GOALS.size() - 1 and spent >= goal(l + 1) - 0.5:
 		l += 1
 	return l
 
@@ -43,7 +40,7 @@ static func level_for(site: Site, crew: Array) -> int:
 ## Eine Zeile für das Fenster der Werkbank
 static func status(site: Site, crew: Array) -> String:
 	var l := level_for(site, crew)
-	if l == SHARES.size() - 1:
+	if l == GOALS.size() - 1:
 		return "Level %d  %s" % [l + 1, NAMES[l]]
 	return "Level %d  %s\n%s %s of %s for the next" % [l + 1, NAMES[l], "Team average" if crew.size() > 1 else "Invested", UiKit.euro(invested(site, crew)), UiKit.euro(ceilf(goal(l + 1)))]
 
@@ -53,7 +50,7 @@ static func status(site: Site, crew: Array) -> String:
 ## Die Modelle stehen in blender/Baustelle/Werkbank.blend. Jede Stufe legt ihren Teil auf die vorigen dazu,
 ## nur die Klappböcke der ersten Stufe verschwinden wieder. Lampen und Werkzeuge kommen von hier.
 func show_level(l: int) -> void:
-	l = clampi(l, 0, SHARES.size() - 1)
+	l = clampi(l, 0, GOALS.size() - 1)
 	if l == level:
 		return
 	var grew := level >= 0 and l > level
