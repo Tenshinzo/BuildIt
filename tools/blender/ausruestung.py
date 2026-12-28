@@ -73,6 +73,11 @@ for x in (-1,1):
         vs=[t.P((x*.190+dx*r+nx*s,y,.160+dz*r+nz*s)) for s in (-.0045,.0045) for r,y in pts]
         t.add('Leitflosse',vs,[(0,1,2,3),(7,6,5,4)]+[(i,(i+1)%4,(i+1)%4+4,i+4) for i in range(4)],'Gehaeuse_orange',bevel=.003)
 
+part('Kartenrolle',hip)      # Blaupause quer hinten am Guertel
+t.lathe('Papier',[(.006,-.150),(.020,-.150),(.022,-.148),(.022,.148),(.020,.150),(.006,.150)],'Pappbecher',(0,-.050,.150),'a',40,.001)
+t.lathe('Blaudruck',[(.0215,-.060),(.0228,-.060),(.0228,.060),(.0215,.060)],'Gehaeuse_blau',(0,-.050,.150),'a',40,.0003)
+for x in (-1,1): t.lathe('Schlaufe',[(.0220,-.009),(.0265,-.009),(.0265,.009),(.0220,.009)],'Leder',(x*.095,-.050,.150),'a',40,.001); t.box('Schlaufenband',(x*.095,-.030,.128),(.018,.050,.008),'Leder',.002)
+
 part('Klettermanschette_links',el)
 t.lathe('Manschette',[(.026,-.205),(.036,-.205),(.038,-.200),(.036,-.150),(.033,-.146),(.026,-.146)],'Stoff_orange',(0,0,0),'d',40,.002)
 t.lathe('Riemen',[(.034,-.184),(.0400,-.184),(.0400,-.170),(.034,-.170)],'Gummi',(0,0,0),'d',40)
