@@ -17,7 +17,7 @@ var _near_cells: Array[MultiMeshInstance3D] = []
 var _mats: Array[ShaderMaterial] = []
 
 
-func setup(nz: FastNoiseLite) -> void:
+func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 3
 	var plain := _tuft(r, 4, 0.016, 0.24, 0.12, false)
@@ -34,7 +34,8 @@ func setup(nz: FastNoiseLite) -> void:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/grass.gdshader")
 		m.set_shader_parameter("reach", reach)
-		m.set_shader_parameter("path", Vector4(0, 3.6, World.DEPOT.x, World.DEPOT.z))
+		m.set_shader_parameter("spot", spot)
+		m.set_shader_parameter("path", path)
 		_mats.append(m)
 	var span := ceili(64.0 / CELL)
 	for i in range(-span, span + 1):

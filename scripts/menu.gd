@@ -5,6 +5,7 @@ extends PanelContainer
 signal closed
 signal changed
 signal tips_again
+signal skip
 signal friends
 signal leave
 
@@ -23,6 +24,11 @@ var _quality: Button
 var _tips: Button
 var _fps: Button
 var _limit: Button
+var _skip: Button
+var _away: Button
+var _note := UiKit.label("", 17, UiKit.MUTED)
+var tutorial := false       ## im Vogelhaus: überspringen statt Freunde
+var trained := false
 var _site: Array[Button] = []     ## nur auf einer Baustelle sinnvoll
 
 
@@ -47,13 +53,16 @@ func setup() -> void:
 	rows.custom_minimum_size.x = 440
 	add_child(rows)
 	rows.add_child(UiKit.label("BuildIt", 32, UiKit.BRASS))
-	rows.add_child(UiKit.label("Test build. Your site is saved automatically.", 17, UiKit.MUTED))
+	rows.add_child(_note)
 	var go := UiKit.button("Continue")
 	go.pressed.connect(func() -> void: closed.emit())
 	rows.add_child(go)
 	var f2 := UiKit.button("Friends")
 	f2.pressed.connect(func() -> void: friends.emit())
 	rows.add_child(f2)
+	_skip = UiKit.button("Skip tutorial")
+	_skip.pressed.connect(func() -> void: skip.emit())
+	rows.add_child(_skip)
 	_quality = UiKit.button("")
 	_quality.pressed.connect(func() -> void: quality = (quality + 1) % 3; _apply())
 	rows.add_child(_quality)
@@ -76,6 +85,7 @@ func setup() -> void:
 	away.pressed.connect(func() -> void: leave.emit())
 	rows.add_child(away)
 	_site = [f2, away]
+	_away = away
 	var quit := UiKit.button("Quit")
 	quit.pressed.connect(func() -> void: get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST); get_tree().quit())
 	rows.add_child(quit)
@@ -87,6 +97,10 @@ func open(on_site: bool) -> void:
 	visible = true
 	for b in _site:
 		b.visible = on_site
+	_site[0].visible = on_site and not tutorial
+	_skip.visible = on_site and tutorial and not trained
+	_away.text = "Back to the start screen" if tutorial else "Save and leave"
+	_note.text = "Tutorial. The birdhouse is not saved." if tutorial else "Test build. Your site is saved automatically."
 	reset_size()
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 

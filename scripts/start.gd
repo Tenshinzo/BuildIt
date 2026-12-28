@@ -9,6 +9,7 @@ signal settings
 signal invite                      ## Baustelle für Freunde öffnen
 signal close_site                  ## nicht mehr für Freunde offen
 signal kick(pid: int)
+signal skip                        ## Tutorial überspringen
 signal back                        ## zurück ins Spiel
 
 const PROFILE := "user://player.cfg"
@@ -16,6 +17,7 @@ const PROFILE := "user://player.cfg"
 var player_name := "Builder"
 var color := 0
 var key := ""
+var trained := false               ## Tutorial geschafft oder übersprungen, erst dann geht der Mehrspieler
 var last := ""                     ## zuletzt gespielte Baustelle
 var profile_path := PROFILE
 var page := ""
@@ -36,6 +38,7 @@ func load_profile() -> void:
 		color = clampi(int(f.get_value("player", "color", 0)), 0, Robot.COLORS.size() - 1)
 		key = str(f.get_value("player", "key", ""))
 		last = str(f.get_value("player", "last", ""))
+		trained = bool(f.get_value("player", "trained", false))
 	if player_name.is_empty():
 		player_name = "Builder"
 	if key.length() != 32:
@@ -44,8 +47,10 @@ func load_profile() -> void:
 
 
 func save_profile() -> void:
+	if key.is_empty():      # Testlauf ohne Profil
+		return
 	var f := ConfigFile.new()
-	for k: String in ["key", "color", "last"]:
+	for k: String in ["key", "color", "last", "trained"]:
 		f.set_value("player", k, get(k))
 	f.set_value("player", "name", player_name)
 	f.save(profile_path)
@@ -198,6 +203,15 @@ func _main() -> void:
 			profile_changed.emit())
 	paint.call()
 	var recent := _title_page_worlds()
+	if not trained:
+		_rows.add_child(UiKit.wrap("Start with a birdhouse. In about five minutes you learn every tool. After that you can build with friends.", 18, UiKit.PAPER, 520))
+		_button("Build the birdhouse", func() -> void: play.emit({"tutorial": true})).add_theme_color_override("font_color", UiKit.BRASS)
+		if recent:
+			_button("Continue  “%s”" % Net.clean(str(recent.name), 30), func() -> void: play.emit({"load": recent.id}))
+		_button("Skip tutorial", func() -> void: skip.emit())
+		_button("Settings", func() -> void: settings.emit())
+		_button("Quit", func() -> void: get_tree().quit())
+		return
 	if recent:
 		var b := _button("Continue  “%s”" % Net.clean(str(recent.name), 30), func() -> void: play.emit({"load": recent.id}))
 		b.add_theme_color_override("font_color", UiKit.BRASS)
@@ -205,6 +219,7 @@ func _main() -> void:
 		_button("Start building", func() -> void: play.emit({"new": "My first house"})).add_theme_color_override("font_color", UiKit.BRASS)
 	_button("Building sites", show_page.bind("worlds"))
 	_button("Join friends", show_page.bind("join"))
+	_button("Tutorial", func() -> void: play.emit({"tutorial": true}))
 	_button("Settings", func() -> void: settings.emit())
 	_button("Quit", func() -> void: get_tree().quit())
 
@@ -299,7 +314,19 @@ func _wait() -> void:
 		show_page("main"))
 
 
+## Nach dem Vogelhaus
+func _graduate() -> void:
+	_title("Well done!", "You know every tool now. The birdhouse was practice, so its money and upgrades stay here. You can host your own site or join your friends.")
+	_button("Build a house", func() -> void: play.emit({"new": "My first house" if Saves.all().is_empty() else "New site"})).add_theme_color_override("font_color", UiKit.BRASS)
+	_button("Start screen", func() -> void: play.emit({}))
+	_button("Look at the birdhouse a little longer", func() -> void: back.emit())
+
+
 func _friends() -> void:
+	if not trained:
+		_title("Friends", "Finish the birdhouse first, or skip it on the start screen. Then you can open your site for friends.")
+		_button("Back to the site", func() -> void: back.emit())
+		return
 	if net.state == Net.SOLO:
 		_title("Friends", "Open this site and up to %d friends can build with you. The money is shared, tools and upgrades belong to the player who buys them." % (Net.MAX_PLAYERS - 1))
 		_button("Open for friends", func() -> void:

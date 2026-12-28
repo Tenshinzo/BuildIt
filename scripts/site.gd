@@ -118,7 +118,7 @@ func stage_progress(s: int) -> Vector2i:
 
 
 func finished() -> bool:
-	return stage >= Plan.STAGES.size()
+	return stage >= plan.stages.size()
 
 
 # --- Änderungen ---
@@ -188,7 +188,7 @@ func _apply(pid: int, id: int, points: float) -> float:
 
 
 func _check_stage() -> void:
-	while stage < Plan.STAGES.size():
+	while stage < plan.stages.size():
 		var n := stage_progress(stage)
 		if n.x < n.y:
 			return
@@ -317,11 +317,11 @@ func to_dict() -> Dictionary:
 	for pid: int in players:
 		var p: Dictionary = players[pid]
 		who[str(pid)] = {"up": p.up.keys(), "bag": p.bag.duplicate(), "left": p.left.duplicate()}
-	return {"format": FORMAT, "plan": Plan.VERSION, "done": Array(done), "money": money, "clock": clock, "shared": shared.keys(), "players": who}
+	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "money": money, "clock": clock, "shared": shared.keys(), "players": who}
 
 
 func from_dict(d: Dictionary) -> bool:
-	if int(d.get("format", 0)) != FORMAT or int(d.get("plan", 0)) != Plan.VERSION or d.done.size() != done.size():
+	if int(d.get("format", 0)) != FORMAT or int(d.get("plan", 0)) != Plan.VERSION or str(d.get("kind", Plan.HOUSE)) != plan.kind or d.done.size() != done.size():
 		return false
 	for i in done.size():
 		done[i] = clampf(float(d.done[i]), 0.0, plan.parts[i].total())
@@ -338,6 +338,6 @@ func from_dict(d: Dictionary) -> bool:
 			up[str(u)] = true
 		players[int(key)] = {"up": up, "bag": [int(p.bag[0]), int(p.bag[1]), int(p.bag[2])], "left": [float(p.left[0]), float(p.left[1]), float(p.left[2])]}
 	stage = 0
-	while stage < Plan.STAGES.size() and stage_progress(stage).x == stage_progress(stage).y:
+	while stage < plan.stages.size() and stage_progress(stage).x == stage_progress(stage).y:
 		stage += 1
 	return true

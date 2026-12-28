@@ -1,9 +1,10 @@
 // Gemeinsam für Boden und Gras: wo Erde festgetreten ist und welche Farbe die Wiese hat.
 global uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform vec4 spot = vec4(0.0, 0.0, 3.0, 3.6);    // Bauplatz: Mitte xy, halbe Größe zw
 uniform vec4 path = vec4(0.0, 3.6, 0.0, 22.0);   // von xy nach zw in der Ebene
 
 float dirt_at(vec2 p, float n, float f) {
-	vec2 q = max(abs(p) - vec2(3.0, 3.6), 0.0);
+	vec2 q = max(abs(p - spot.xy) - spot.zw, 0.0);
 	float house = smoothstep(4.0, 0.6, length(q) + (n - 0.5) * 3.5 + (f - 0.5) * 1.5);
 	vec2 a = path.xy, b = path.zw;
 	float t = clamp(dot(p - a, b - a) / dot(b - a, b - a), 0.0, 1.0);

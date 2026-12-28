@@ -201,12 +201,13 @@ func _process(delta: float) -> void:
 		_shown_money = site.money
 	_money.text = UiKit.euro(_shown_money)
 	if site.finished():
-		_stage.text = "House finished"
+		var small := site.plan.kind == Plan.BIRDHOUSE
+		_stage.text = "Birdhouse finished" if small else "House finished"
 		_bar.value = 100
-		_count.text = "Walk around and enjoy the light"
+		_count.text = "Someone is moving in" if small else "Walk around and enjoy the light"
 	else:
 		var n := site.stage_progress(site.stage)
-		_stage.text = "%d/%d  %s" % [site.stage + 1, Plan.STAGES.size(), Plan.STAGES[site.stage]]
+		_stage.text = "%d/%d  %s" % [site.stage + 1, site.plan.stages.size(), site.plan.stages[site.stage]]
 		_bar.max_value = n.y
 		_bar.value = n.x
 		_count.text = "%d of %d parts" % [n.x, n.y]

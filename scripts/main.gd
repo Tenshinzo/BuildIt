@@ -1,7 +1,8 @@
 extends Node3D
 ## Verbindet Bauzustand, Darstellung, Spieler und Fenster.
 
-var plan := Plan.new()
+var plan := Plan.new(_kind())
+var tutorial := plan.kind == Plan.BIRDHOUSE
 var site := Site.new(plan)
 var world := World.new()
 var yard := Yard.new()
@@ -26,6 +27,11 @@ var _save_wait := 30.0
 var _peer_kind := ""            ## wie Gäste gerade hereinkommen: "online" oder "lan"
 
 
+## Welcher Bauplan geladen wird, steht schon fest, bevor die Szene entsteht.
+static func _kind() -> StringName:
+	return Plan.BIRDHOUSE if Net.next.has("tutorial") or "kind=birdhouse" in OS.get_cmdline_user_args() else Plan.HOUSE
+
+
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():        # Testläufe rühren die Einstellungen des Spielers nicht an
@@ -41,7 +47,13 @@ func _ready() -> void:
 	if not direct:
 		start.load_profile()
 		player.pid = Net.pid_of(start.key)
+		if test and "fresh" not in args:       # Mehrspieler-Prüfungen brauchen kein Tutorial
+			start.trained = true
 	site.join(player.pid)
+	if tutorial:
+		world.spot = Vector4(plan.center.x, plan.center.z, 0.0, 0.0)
+		world.path = Vector4(plan.center.x, plan.center.z, World.DEPOT.x, World.DEPOT.z)
+	menu.tutorial = tutorial
 	add_child(world)
 	add_child(yard)
 	var house := Node3D.new()
@@ -114,6 +126,8 @@ func _ready() -> void:
 			start.show_page("main"))
 	menu.friends.connect(func() -> void: menu.visible = false; start.show_page("friends"))
 	menu.leave.connect(_go.bind({}))
+	menu.skip.connect(_skip)
+	start.skip.connect(_skip)
 	player.crashed.connect(func(_h: float) -> void:
 		worker.release()
 		sounds.play("offcut", 0.7)
@@ -137,6 +151,8 @@ func _ready() -> void:
 			start.say(next.say)
 		elif next.is_empty():
 			start.show_page("main")
+		elif next.has("tutorial"):
+			_begin_tutorial.call_deferred()
 		else:
 			_begin.call_deferred(next)
 	for a in args:
@@ -150,7 +166,10 @@ func _ready() -> void:
 
 ## Neue Baustelle oder Startbildschirm. Eine schon benutzte Szene wird dafür frisch geladen.
 func _go(what: Dictionary) -> void:
-	if not playing and what:
+	if not start.trained and (what.has("code") or what.has("address") or what.has("open")):
+		start.say("Finish the birdhouse first, or skip the tutorial")
+		return
+	if not playing and what and not tutorial and not what.has("tutorial"):
 		_begin(what)
 		return
 	save()
@@ -160,6 +179,39 @@ func _go(what: Dictionary) -> void:
 	Net.next = what
 	playing = false
 	get_tree().reload_current_scene()
+
+
+## Die Tutorial-Welt wird nicht gespeichert und bleibt für Mitspieler zu.
+func _begin_tutorial() -> void:
+	site.join(player.pid)
+	guide.forget()
+	_settings()
+	_enter(Vector3(0.2, 0, 28.5))
+
+
+func _trained() -> void:
+	start.trained = true
+	menu.trained = true
+	start.save_profile()
+
+
+func _skip() -> void:
+	_trained()
+	if playing:
+		_go({})
+	else:
+		start.show_page("main")
+
+
+## Nach dem Einzug des Vogels fragen, wie es weitergeht
+func _graduate() -> void:
+	await get_tree().create_timer(12.0, false).timeout
+	if not playing:
+		return
+	menu.visible = false
+	shop.visible = false
+	_capture(false)
+	start.show_page("graduate")
 
 
 func _begin(what: Dictionary) -> void:
@@ -213,7 +265,8 @@ func _enter(at: Vector3) -> void:
 	hud.visible = true
 	menu.visible = false
 	start.close()
-	start.last = net.world_id
+	if net.world_id:
+		start.last = net.world_id
 	start.save_profile()
 	_capture(true)
 
@@ -290,6 +343,8 @@ func _wire_net() -> void:
 
 
 func _invite() -> void:
+	if tutorial or not start.trained:
+		return
 	if Online.available():
 		online.host(net.world_id)
 	else:
@@ -320,7 +375,7 @@ func _settings() -> void:
 		world.set_quality(menu.quality)
 	Sounds.set_volume(menu.volume)
 	player.sensitivity = menu.sensitivity
-	guide.enabled = menu.tips
+	guide.enabled = menu.tips or tutorial
 	hud.show_fps = menu.fps
 	Engine.max_fps = menu.limit
 
@@ -342,15 +397,16 @@ func _ground() -> String:
 		return "step_wood" if plan.parts[hit.collider.get_meta("part")].material == &"oak" else "step_stone"
 	if hit and yard.is_ancestor_of(hit.collider):
 		return "step_stone" if hit.collider.get_meta("supply", -1) == 0 else "step_wood"
-	var on_path := absf(at.x) < 1.3 and at.z > 3.6 and at.z < World.DEPOT.z
-	var by_house := Vector2(maxf(absf(at.x) - 3.0, 0.0), maxf(absf(at.z) - 3.6, 0.0)).length() < 2.0
+	var q2 := world.spot
+	var on_path := absf(at.x) < 1.3 and at.z > world.path.y and at.z < World.DEPOT.z
+	var by_house := Vector2(maxf(absf(at.x - q2.x) - q2.z, 0.0), maxf(absf(at.z - q2.y) - q2.w, 0.0)).length() < 2.0
 	return "step_path" if on_path or by_house or at.distance_to(World.DEPOT) < 5.0 else "step_grass"
 
 
 ## Wie geschlossen der Raum um den Spieler ist: erst die Wände, dann das Dach
 func _enclosed() -> float:
 	var at := player.global_position
-	if absf(at.x) > Plan.HALF_X or absf(at.z) > Plan.HALF_Z or at.y > Plan.PLATE:
+	if tutorial or absf(at.x) > Plan.HALF_X or absf(at.z) > Plan.HALF_Z or at.y > Plan.PLATE:
 		return 0.0
 	return [0.0, 0.0, 0.45, 1.0, 1.0][site.stage]
 
@@ -365,6 +421,8 @@ func _on_part_changed(id: int) -> void:
 
 
 func _on_glass() -> void:
+	if glass[0] < 0:
+		return
 	RenderingServer.global_shader_parameter_set("glass_on", Vector2(site.step_progress(glass[0], 0), site.step_progress(glass[1], 0)))
 
 
@@ -385,13 +443,29 @@ func _on_stage_done(stage: int) -> void:
 	world.rebuild_light()
 	if site.finished():
 		var s: Dictionary = worker.stats
-		hud.announce("The house is finished!", "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 25.0)
+		if tutorial:
+			var bird := Bird.new()
+			var perch: Transform3D = plan.parts.filter(func(p: Plan.Part) -> bool: return p.label == "Perch")[0].xform
+			bird.perch = perch.origin + Vector3(0, 0.018, 0.05)
+			add_child(bird)
+			_trained()
+			_graduate()
+		hud.announce("The birdhouse is finished!" if tutorial else "The house is finished!", "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 25.0)
 	else:
-		hud.announce("%s finished" % Plan.STAGES[stage], "Next: %s" % Plan.STAGES[stage + 1])
+		hud.announce("%s finished" % plan.stages[stage], "Next: %s" % plan.stages[stage + 1])
 
 
 ## Was ein fertiger Abschnitt an der Umgebung ändert
 func _stage_look(stage: int) -> void:
+	if tutorial:
+		if stage == 1:       # durch das Loch schaut man ins Dunkle
+			var m := MeshInstance3D.new()
+			m.mesh = Shapes.box(Vector3(0.56, 0.44, 0.55))
+			m.material_override = Mats.glowing(Color(0.010, 0.008, 0.006), 1.0)
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.position = plan.center + Vector3(0, 1.50, 0)
+			add_child(m)
+		return
 	if stage == 1:
 		yard.raise_scaffold()
 	if stage >= 2:

@@ -13,7 +13,9 @@ Fertig für Windows: `BuildIt-…-windows.zip` aus den [Releases](https://github
 
 Aus dem Quellcode: `Spielen.bat` doppelklicken. Beim ersten Mal lädt sie Godot 4.8 (etwa 70 MB) und bereitet das Projekt vor, danach startet das Spiel direkt. Liegt der Ordner `TrueSpeed` daneben, wird dessen Godot mitbenutzt.
 
-Gebaut wird ein kleines Testhaus mit einem Raum. Jede Baustelle wird automatisch gespeichert, mehrere liegen nebeneinander.
+Beim ersten Start gibt es eine kleine Tutorial-Welt: ein Vogelhaus aus 16 Teilen, das alle drei Werkzeuge zeigt. Mehrspieler geht erst, wenn es fertig oder übersprungen ist.
+
+Gebaut wird danach ein kleines Testhaus mit einem Raum. Jede Baustelle wird automatisch gespeichert, mehrere liegen nebeneinander.
 
 Mit Freunden (bis zu 8): Einer öffnet im Menü unter **Friends** seine Baustelle, die anderen wählen im Startbildschirm **Join friends**. Im selben Netz erscheint sie dort von selbst. Übers Internet geht es mit einem Einladungscode, sobald die Vermittlung eingerichtet ist (`server/README.md`).
 
@@ -44,6 +46,8 @@ Prüfungen (mit der Konsolenversion von Godot):
 ```
 godot --headless --path . -s tests/site.gd       Regeln, Spieldauer, Spielstand
 godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß erreichbar
+godot --headless --path . -- run=bird kind=birdhouse    Testspieler baut das ganze Vogelhaus der Tutorial-Welt
+godot --headless --path . -- run=first user=neu fresh   erster Start: Sperre, Tutorial, Überspringen
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
 godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
 godot --headless --path . -- run=net user=host    Mehrspieler, gleichzeitig mit user=mia und user=tom starten

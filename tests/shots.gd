@@ -143,6 +143,21 @@ func _shot(name: String) -> void:
 		"dusk":
 			game.site.clock = 0.735
 			_stand(Vector3(3.4, 0, 9.4), Vector3(0, 1.8, 0))
+		"bird0", "bird1", "bird2", "bird3", "birdnear":       # mit kind=birdhouse
+			if name in ["bird3", "birdnear"]:
+				_build(3)
+				wait = 700
+				game.start.trained = true
+				game.guide.visible = false
+			elif name != "bird0":
+				_build(int(name.right(1)), 2)
+			var c: Vector3 = game.plan.center
+			if name == "bird0":
+				_stand(Vector3(0.4, 0, 27.5), c + Vector3(0, 1.4, 0))
+			elif name == "birdnear":
+				_stand(c + Vector3(0.75, 0, 1.55), c + Vector3(0.0, 1.55, 0.3))
+			else:
+				_stand(c + Vector3(1.5, 0, 2.3), c + Vector3(0, 1.35, 0))
 		"shadow":
 			game.site.clock = 0.60
 			_stand(Vector3(9.0, 0, 20.0), Vector3(9.0, 0, 20.0) - game.world.sun.global_basis.z * Vector3(2.6, 0, 2.6))
@@ -172,6 +187,8 @@ func _shot(name: String) -> void:
 		await get_tree().process_frame
 		if name in ["saw", "plank"] and w.target >= 0 and w.cut:
 			p.face(w.cut.pos)
+	if name == "birdnear":
+		game.start.close()
 	# Bildrate über eine Sekunde
 	var a := Time.get_ticks_usec()
 	var n := 0

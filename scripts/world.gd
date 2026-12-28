@@ -8,6 +8,8 @@ const RADIUS := 46.0
 
 var env := Environment.new()
 var sun := DirectionalLight3D.new()
+var spot := Vector4(0, 0, 3.0, 3.6)     ## Bauplatz: Mitte und halbe Größe in der Ebene
+var path := Vector4(0, 3.6, DEPOT.x, DEPOT.z)
 var camera_attributes := CameraAttributesPractical.new()
 var quality := 2
 
@@ -126,7 +128,8 @@ func _ground() -> void:
 	mat.shader = load("res://shaders/ground.gdshader")
 	mat.set_shader_parameter("tex_albedo", Mats.tex("plain_a"))
 	mat.set_shader_parameter("tex_normal", Mats.tex("plain_n"))
-	mat.set_shader_parameter("path", Vector4(0, 3.6, DEPOT.x, DEPOT.z))
+	mat.set_shader_parameter("spot", spot)
+	mat.set_shader_parameter("path", path)
 	g.material_override = mat
 	add_child(g)
 	var body := StaticBody3D.new()
@@ -135,7 +138,7 @@ func _ground() -> void:
 	body.add_child(shape)
 	add_child(body)
 
-	grass.setup(nz)
+	grass.setup(nz, spot, path)
 	add_child(grass)
 
 

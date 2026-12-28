@@ -1,6 +1,6 @@
 class_name Plan
 extends RefCounted
-## Der Bauplan des Testhauses: eine reine Liste von Bauteilen, ohne Szene und ohne Spielstand.
+## Der Bauplan, das Testhaus oder das Vogelhaus der Tutorial-Welt: eine reine Liste von Bauteilen, ohne Szene und ohne Spielstand.
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
@@ -10,7 +10,8 @@ const HAMMER := 0
 const SAW := 1
 const SCREW := 2
 
-const STAGES: Array[String] = ["Foundation & floor", "Walls", "Roof", "Window, door & table"]
+const HOUSE := &"house"
+const BIRDHOUSE := &"birdhouse"
 
 # Maße in Metern. Boden oben bei FLOOR, Mauerkrone bei STONE_TOP, Balkenlage bei PLATE.
 const FLOOR := 0.30
@@ -46,10 +47,20 @@ class Part:
 		return sum
 
 
+var kind: StringName
+var stages: Array[String] = []
+var center := Vector3()                    ## Mitte der Baustelle
 var parts: Array[Part] = []
 
 
-func _init() -> void:
+func _init(what := HOUSE) -> void:
+	kind = what
+	if kind == BIRDHOUSE:
+		stages = ["Stand", "Walls", "Roof"]
+		center = Vector3(0, 0, 13.5)
+		_birdhouse()
+		return
+	stages = ["Foundation & floor", "Walls", "Roof", "Window, door & table"]
 	_foundation()
 	_walls()
 	_roof()
@@ -305,3 +316,55 @@ func _interior() -> void:
 		for x: float in [-0.07, 0.07]:
 			for z: float in [-0.72, 0.72]:
 				t.screws.append(_screw_at(Vector3(x, 0.025, z), Vector3.UP))
+
+
+## Das Vogelhaus der Tutorial-Welt: dieselben Handgriffe und Materialien wie am großen Bau, nur klein.
+## Die Vorderseite mit dem Loch zeigt nach +Z, also zum Lager.
+func _birdhouse() -> void:
+	var c := center
+	var stones: Array[Part] = []
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			stones.append(_add("Base stone", 0, &"stone", Vector3(0.36, 0.22, 0.36), c + Vector3(sx * 0.19, 0.11, sz * 0.19), &"stone", [[HAMMER, 4]]))
+	var post := _add("Post", 0, &"beam", Vector3(0.14, 1.0, 0.14), c + Vector3(0, 0.72, 0), &"oak", [[SAW, 4], [SCREW, 4]], stones)
+	_cross_cut(post, Vector3.UP, 0.14)
+	for e: float in [-1.0, 1.0]:
+		_bracket(post, Vector3(0, e * 0.36, 0.07), Vector3.BACK, Vector3.UP, 0.20, 2, 0.07)
+	var base := _add("Base board", 0, &"plank", Vector3(0.86, 0.05, 0.78), c + Vector3(0, 1.245, 0), &"oak", [[SAW, 5], [SCREW, 4]], [post])
+	_long_cut(base, Vector3(0.36, 0.026, 0.36), Vector3(0.36, 0.026, -0.36), Vector3.RIGHT)
+	for x: float in [-0.24, 0.24]:
+		for z: float in [-0.18, 0.18]:
+			base.screws.append(_screw_at(Vector3(x, 0.025, z), Vector3.UP))
+
+	var floor_y := 1.27
+	var half := 0.35
+	var rise := half * tan(PITCH)
+	var side_h := 0.46
+	var sides: Array[Part] = []
+	for s: float in [-1.0, 1.0]:
+		sides.append(_add("Side panel", 1, &"panel", Vector3(0.06, side_h, 0.56), c + Vector3(s * 0.32, floor_y + side_h * 0.5, 0), &"plaster", [[HAMMER, 5]], [base]))
+	var h := side_h + rise
+	for s: float in [1.0, -1.0]:
+		var w := _add("Front wall" if s > 0.0 else "Back wall", 1, &"birdfront" if s > 0.0 else &"birdback", Vector3(half * 2.0, h, 0.05), c + Vector3(0, floor_y + h * 0.5, s * 0.305), &"oak", [[SAW, 5], [SCREW, 4]], sides, Basis(Vector3.UP, 0.0 if s > 0.0 else PI))
+		_long_cut(w, Vector3(0.31, 0.06, 0.026), Vector3(0.31, -0.33, 0.026), Vector3.RIGHT)
+		for x: float in [-0.25, 0.25]:
+			for y: float in [0.03, -0.31]:
+				w.screws.append(_screw_at(Vector3(x, y, 0.025), Vector3.BACK))
+		if s > 0.0:
+			var perch := _add("Perch", 1, &"beam", Vector3(0.036, 0.036, 0.22), c + Vector3(0, floor_y + 0.17, 0.44), &"oak", [[SAW, 3], [SCREW, 2]], [w])
+			_cross_cut(perch, Vector3.BACK, 0.10)
+			_bracket(perch, Vector3(0, 0, -0.11), Vector3.BACK, Vector3.RIGHT, 0.16, 2, 0.05)
+
+	var slope := (half + 0.12) / cos(PITCH)
+	var top := c + Vector3(0, floor_y + h, 0)
+	var tiles: Array[Part] = []
+	for s: float in [-1.0, 1.0]:
+		var b := Basis(Vector3(s * cos(PITCH), -sin(PITCH), 0), Vector3(s * sin(PITCH), cos(PITCH), 0), Vector3(0, 0, s))
+		var board := _add("Roof board", 2, &"plank", Vector3(slope, 0.03, 0.86), top + b.x * slope * 0.5 + b.y * 0.016, &"oak", [[SAW, 5], [SCREW, 4]], [], b)
+		_long_cut(board, Vector3(slope * 0.5 - 0.05, 0.016, -0.40), Vector3(slope * 0.5 - 0.05, 0.016, 0.40), Vector3.RIGHT)
+		for z: float in [-0.305, 0.305]:
+			for x: float in [-0.12, 0.10]:
+				board.screws.append(_screw_at(Vector3(x, 0.015, z), Vector3.UP))
+		for z: float in [-0.22, 0.22]:
+			tiles.append(_add("Slate tiles", 2, &"slates", Vector3(slope + 0.03, 0.04, 0.44), top + b.x * (slope * 0.5 + 0.015) + b.y * 0.052 + Vector3(0, 0, z), &"slate", [[HAMMER, 4]], [board], b))
+	_add("Ridge cap", 2, &"cap", Vector3(0.46, 0.20, 0.90), top + Vector3(0, 0.062, 0), &"slate_plain", [[HAMMER, 4]], tiles)
