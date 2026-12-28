@@ -20,7 +20,7 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 	var s := p.size
 	match p.shape:
 		&"stone":
-			m.stone(s, p.variant * 17 + 3)
+			m.box(Vector3(), s, Basis(), 0.014)
 			if not holo:      # Mörtel, der die Fugen zum Nachbarn schließt
 				var core := s + Vector3.ONE * 0.05
 				core.y = s.y + 0.012
@@ -40,17 +40,19 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 			_slates(m, s, p.variant)
 		&"cap":
 			var tilt := Plan.PITCH
-			for side: float in [-1.0, 1.0]:
-				m.box(Vector3(side * 0.10, -0.03, 0), Vector3(0.27, 0.025, s.z), Basis(Vector3.BACK, -side * tilt), 0.006)
-			m.tube(MeshKit.seg(Vector3(0, 0.045, -s.z * 0.5), Vector3(0, 0.045, s.z * 0.5)), 0.035, 12)
+			for side: float in [-1.0, 1.0]:      # gekantetes Blech
+				m.box(Vector3(side * 0.115, -0.055, 0), Vector3(0.31, 0.018, s.z), Basis(Vector3.BACK, -side * tilt), 0.004)
+			m.box(Vector3(0, 0.038, 0), Vector3(0.05, 0.03, s.z), Basis(), 0.004)
 		&"frame":
 			_frame(m, s)
 		&"door":
-			for i in 5:
-				m.box(Vector3(-s.x * 0.5 + s.x * (i + 0.5) / 5.0, 0, 0), Vector3(s.x / 5.0 - 0.004, s.y, 0.045), Basis(), 0.006, Vector2(i * 0.7, i * 0.3))
-			for y: float in [-0.72, 0.72]:
-				m.box(Vector3(0, y, 0.034), Vector3(s.x - 0.08, 0.16, 0.028), Basis(), 0.006)
-			m.box(Vector3(0, 0, 0.034), Vector3(0.12, 1.55, 0.026), Basis(Vector3.BACK, 0.52), 0.006)
+			for i in 8:      # schmale Lamellen mit Schattenfuge
+				m.box(Vector3(-s.x * 0.5 + s.x * (i + 0.5) / 8.0, 0, 0), Vector3(s.x / 8.0 - 0.008, s.y, 0.045), Basis(), 0.004, Vector2(i * 0.7, i * 0.3))
+			m.box(Vector3(), Vector3(s.x - 0.02, s.y - 0.02, 0.030), Basis(), 0.004)
+			for z: float in [-1.0, 1.0]:      # Griffleiste
+				m.box(Vector3(s.x * 0.5 - 0.13, 0, z * 0.052), Vector3(0.035, 1.10, 0.024), Basis(), 0.006)
+				for y: float in [-0.45, 0.45]:
+					m.box(Vector3(s.x * 0.5 - 0.13, y, z * 0.032), Vector3(0.022, 0.03, 0.03), Basis(), 0.003)
 		&"glass":
 			for z: float in [-1.0, 1.0]:
 				var h := s * 0.5
@@ -65,8 +67,6 @@ static func _frame(m: MeshKit, s: Vector3) -> void:
 	for y: float in [-1.0, 1.0]:
 		m.box(Vector3(0, y * (s.y - w) * 0.5, 0), Vector3(s.x - w * 2.0, w, s.z))
 	m.box(Vector3(), Vector3(0.05, s.y - w * 2.0, 0.09))
-	for x: float in [-1.0, 1.0]:
-		m.box(Vector3(x * 0.40, 0.18, 0), Vector3(0.74, 0.035, 0.06))
 
 
 ## Giebelwand des Vogelhauses, mit rundem Loch oder ohne
@@ -111,26 +111,17 @@ static func _bird_wall(m: MeshKit, s: Vector3, hole: float) -> void:
 			m.quad(Vector3(p.x, p.y, -z), Vector3(q.x, q.y, -z), Vector3(q.x, q.y, z), Vector3(p.x, p.y, z), Vector3(o.x, o.y, 0), p, q, q + Vector2(0, 0.05), p + Vector2(0, 0.05))
 
 
-## Drei überlappende Reihen Schiefer, jeder Schindel ein eigenes Feld der Textur
+## Drei überlappende Reihen großer, ebener Platten, von Reihe zu Reihe halb versetzt
 static func _slates(m: MeshKit, s: Vector3, variant: int) -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = variant * 31 + 5
+	var l := s.x / 3.0
 	for row in 3:
-		for i in 4:
-			var w := s.z / 4.0
-			var l := s.x / 3.0
-			var c := Vector3(s.x * 0.5 - (row + 0.5) * l, 0.006 + r.randf() * 0.005, -s.z * 0.5 + (i + 0.5) * w)
-			var b := Basis(Vector3.BACK, -0.055 + r.randf_range(-0.008, 0.008)) * Basis(Vector3.UP, r.randf_range(-0.012, 0.012))
-			var h := Vector3((l + 0.05) * 0.5, 0.007, (w - 0.006) * 0.5)
-			var u := Vector2(r.randi_range(0, 7) * 0.125 + 0.006, r.randi_range(0, 3) * 0.25 + 0.006)
-			var d := 0.113
-			var at := func(x: float, y: float, z: float) -> Vector3: return c + b * Vector3(x * h.x, y * h.y, z * h.z)
-			m.quad(at.call(-1, 1, -1), at.call(1, 1, -1), at.call(1, 1, 1), at.call(-1, 1, 1), b.y, u, u + Vector2(0, d), u + Vector2(d, d), u + Vector2(d, 0))
-			m.quad(at.call(-1, -1, -1), at.call(1, -1, -1), at.call(1, -1, 1), at.call(-1, -1, 1), -b.y, u, u + Vector2(0, d), u + Vector2(d, d), u + Vector2(d, 0))
-			var e := Vector2(0.02, 0.02)
-			m.quad(at.call(1, -1, -1), at.call(1, 1, -1), at.call(1, 1, 1), at.call(1, -1, 1), b.x, u, u + e, u + e, u)
-			for z: float in [-1.0, 1.0]:
-				m.quad(at.call(-1, -1, z), at.call(1, -1, z), at.call(1, 1, z), at.call(-1, 1, z), b.z * z, u, u + e, u + e, u)
+		var edges: Array[float] = [0.0, 0.5, 1.0]
+		if row % 2 == 1:
+			edges = [0.0, 0.25, 0.75, 1.0]
+		for i in edges.size() - 1:
+			var a := -s.z * 0.5 + edges[i] * s.z
+			var b := -s.z * 0.5 + edges[i + 1] * s.z
+			m.box(Vector3(s.x * 0.5 - (row + 0.5) * l, 0.008, (a + b) * 0.5), Vector3(l + 0.045, 0.014, b - a - 0.006), Basis(Vector3.BACK, -0.055), 0.003, Vector2(variant * 0.37 + i * 0.61, row * 0.43))
 
 
 static func screw() -> Mesh:

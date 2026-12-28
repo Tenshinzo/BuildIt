@@ -108,7 +108,7 @@ func _rebuild(step: int, open: bool) -> void:
 		if not part.screws.is_empty() and _hardware == null:
 			_hardware = MeshInstance3D.new()
 			_hardware.mesh = Shapes.hardware(part)
-			_hardware.material_override = Mats.iron()
+			_hardware.material_override = Mats.graphite()
 			_hardware.visibility_range_end = 25.0
 			_hardware.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(_hardware)
@@ -305,7 +305,7 @@ func _build_screws() -> void:
 		var m := MeshInstance3D.new()
 		m.mesh = Shapes.plate(q[1])
 		m.transform = q[0]
-		m.material_override = Mats.iron()
+		m.material_override = Mats.graphite()
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_extra.add_child(m)
 

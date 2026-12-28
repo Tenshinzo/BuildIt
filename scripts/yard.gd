@@ -6,6 +6,7 @@ const NAMES: Array[String] = ["Stone", "Wood", "Screws"]
 const USE_LAYER := 16
 
 var bench: StaticBody3D
+var station: Bench               ## das Modell der Werkbank, wird mit den Investitionen schöner
 var glass := true               ## Gestell mit Scheiben, nur beim Haus
 var lantern: OmniLight3D
 var _scaffold: Node3D
@@ -46,69 +47,46 @@ func _usable(at: Transform3D, size: Vector3, key: String, value: int, layer := U
 	return b
 
 
+## Anzeigetafel: dunkler Bildschirm im Stahlrahmen, die Schrift leuchtet in der Farbe des Materials
 func _sign(at: Vector3, text: String, color: Color, turn := -PI * 0.5) -> void:
 	var x := Transform3D(Basis(Vector3.UP, turn), at)
-	var wide := 0.34 + text.length() * 0.098
+	var wide := 0.36 + text.length() * 0.098
 	var post := MeshKit.new()
-	post.box(Vector3(0, 0.75, 0.03), Vector3(0.07, 1.5, 0.07))
-	post.box(Vector3(0, 1.62, 0), Vector3(wide, 0.30, 0.04), Basis(), 0.01)
-	_put(post.mesh(), Mats.build(&"oak"), x)
+	post.box(Vector3(0, 0.80, 0), Vector3(0.055, 1.6, 0.045), Basis(), 0.008)
+	post.box(Vector3(0, 0.04, 0), Vector3(0.26, 0.02, 0.26), Basis(), 0.005)
+	post.box(Vector3(0, 1.72, 0), Vector3(wide, 0.34, 0.055), Basis(), 0.014)
+	_put(post.mesh(), Mats.graphite(), x)
+	var face := MeshKit.new()
 	var bar := MeshKit.new()
-	bar.box(Vector3(0, 1.485, 0), Vector3(wide - 0.06, 0.022, 0.05), Basis(), 0.002)
-	_put(bar.mesh(), Mats.glowing(color, 1.6), x)
+	for side: float in [-1.0, 1.0]:
+		face.box(Vector3(0, 1.735, side * 0.028), Vector3(wide - 0.04, 0.27, 0.004), Basis(), 0.001)
+		bar.box(Vector3(0, 1.578, side * 0.028), Vector3(wide - 0.04, 0.016, 0.006), Basis(), 0.002)
+	_put(face.mesh(), Mats.glowing(Color(0.012, 0.045, 0.085), 1.0), x).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_put(bar.mesh(), Mats.glowing(color, 2.6), x).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side: float in [-1.0, 1.0]:
 		var l := Label3D.new()
 		l.text = text
+		l.font = UiKit.SIGN
 		l.font_size = 88
 		l.pixel_size = 0.0021
 		l.outline_size = 0
-		l.modulate = Color(0.98, 0.93, 0.82)
-		l.transform = x * Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(0, 1.635, side * 0.024))
+		l.shaded = false
+		l.modulate = color.lerp(Color.WHITE, 0.72)
+		l.transform = x * Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(0, 1.735, side * 0.032))
 		add_child(l)
 
 
 func _bench(x: Transform3D) -> void:
-	var o := MeshKit.new()
-	for i in 5:
-		o.box(Vector3(0, 0.89, -0.34 + i * 0.17), Vector3(2.2, 0.07, 0.165), Basis(), 0.008, Vector2(i * 0.7, i * 1.3))
-	for sx: float in [-0.95, 0.95]:
-		for sz: float in [-0.30, 0.30]:
-			o.box(Vector3(sx, 0.43, sz), Vector3(0.10, 0.86, 0.10))
-	for sz: float in [-0.30, 0.30]:
-		o.box(Vector3(0, 0.25, sz), Vector3(1.9, 0.09, 0.05))
-	for i in 3:
-		o.box(Vector3(0, 0.30, -0.22 + i * 0.22), Vector3(1.9, 0.03, 0.19), Basis(), 0.005, Vector2(i, i * 0.4))
-	for sx: float in [-0.95, 0.95]:   # Rückwand für die Werkzeuge
-		o.box(Vector3(sx, 1.45, 0.38), Vector3(0.08, 1.15, 0.06))
-	for i in 4:
-		o.box(Vector3(0, 1.18 + i * 0.20, 0.38), Vector3(1.9, 0.19, 0.03), Basis(), 0.005, Vector2(i * 0.3, i * 2.1))
-	_put(o.mesh(), Mats.build(&"oak"), x)
-	var show := [[Plan.HAMMER, Transform3D(Basis(Vector3.UP, 0.0), Vector3(-0.62, 1.72, 0.33))], [Plan.SAW, Transform3D(Basis(Vector3.BACK, -0.12), Vector3(-0.20, 1.40, 0.345))], [Plan.SCREW, Transform3D(Basis(), Vector3(0.62, 1.40, 0.335))]]
-	for q in show:
-		var t := ToolModels.make(q[0], 1)
-		t.transform = x * q[1]
-		add_child(t)
-	var v := MeshKit.new()             # Schraubstock
-	v.box(Vector3(-0.78, 0.99, -0.30), Vector3(0.16, 0.13, 0.10), Basis(), 0.012)
-	v.box(Vector3(-0.78, 1.00, -0.43), Vector3(0.16, 0.12, 0.05), Basis(), 0.012)
-	v.tube(MeshKit.seg(Vector3(-0.78, 0.97, -0.62), Vector3(-0.78, 0.97, -0.25)), 0.014, 10)
-	v.tube(MeshKit.seg(Vector3(-0.88, 0.97, -0.60), Vector3(-0.68, 0.97, -0.60)), 0.008, 8)
-	_put(v.mesh(), Mats.dark(), x)
-	var lamp := MeshKit.new()
-	lamp.lathe(Vector3(0.80, 0.925, -0.12), [Vector2(0.075, 0), Vector2(0.075, 0.03), Vector2(0.055, 0.04)], 20)
-	lamp.lathe(Vector3(0.80, 1.10, -0.12), [Vector2(0.062, 0), Vector2(0.075, 0.012), Vector2(0.03, 0.06), Vector2(0, 0.065)], 20)
-	for i in 4:
-		var a := TAU * i / 4.0 + 0.4
-		lamp.tube(MeshKit.seg(Vector3(0.80 + cos(a) * 0.055, 0.96, -0.12 + sin(a) * 0.055), Vector3(0.80 + cos(a) * 0.055, 1.105, -0.12 + sin(a) * 0.055)), 0.004, 6)
-	_put(lamp.mesh(), Mats.brass(), x)
-	var flame := MeshKit.new()
-	flame.lathe(Vector3(0.80, 0.97, -0.12), [Vector2(0.004, 0), Vector2(0.018, 0.025), Vector2(0.010, 0.06), Vector2(0, 0.09)], 12)
-	_put(flame.mesh(), Mats.glowing(Color(1.0, 0.55, 0.18), 6.0), x).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	station = Bench.new()
+	station.transform = x
+	add_child(station)
+	station.show_level(0)
 	lantern = OmniLight3D.new()
-	lantern.position = x * Vector3(0.80, 1.35, -0.35)
-	lantern.light_color = Color(1.0, 0.70, 0.40)
+	lantern.position = x * Vector3(0.55, 1.75, -0.55)
+	lantern.light_color = Color(1.0, 0.84, 0.64)
 	lantern.omni_range = 9.0
 	lantern.light_energy = 2.0
+	lantern.light_specular = 0.2
 	lantern.shadow_enabled = true
 	lantern.light_volumetric_fog_energy = 0.3
 	add_child(lantern)
@@ -116,68 +94,113 @@ func _bench(x: Transform3D) -> void:
 	_sign(x * Vector3(-1.75, 0, 0.1), "Workbench", Color(1.0, 0.75, 0.30), -PI * 0.5 + 0.35 + PI)
 
 
-func _stones(at: Vector3) -> void:
+## Betonplatte mit Stahlkante, auf der jedes Lager steht
+func _pad(at: Vector3, size: Vector2) -> void:
 	var m := MeshKit.new()
-	var r := RandomNumberGenerator.new()
-	r.seed = 9
-	for q in [[-0.42, 0.15, 0.0], [0.10, 0.15, 0.08], [0.58, 0.15, -0.02], [-0.20, 0.15, -0.42], [0.34, 0.15, -0.38], [-0.15, 0.44, 0.0], [0.32, 0.44, 0.02], [0.10, 0.44, -0.30], [0.08, 0.73, -0.05]]:
-		m.xf = Transform3D(Basis(Vector3.UP, r.randf_range(-0.25, 0.25)), at + Vector3(q[0], q[1], q[2]))
-		m.stone(Vector3(0.46, 0.29, 0.34), r.randi() % 100, 0.016, 0.035, 0.09)
+	m.box(at + Vector3(0, 0.0, 0), Vector3(size.x, 0.07, size.y), Basis(), 0.012)
 	_put(m.mesh(), Mats.build(&"stone"))
-	_usable(Transform3D(Basis(), at + Vector3(0.08, 0.45, -0.15)), Vector3(1.6, 0.9, 0.95), "supply", 0)
-	_sign(at + Vector3(0.95, 0, 0.0), "Stone", Mats.TONES[0])
 
 
+## Saubere Blöcke auf einer Stahlpalette, gesichert von einem Bügel
+func _stones(at: Vector3) -> void:
+	_pad(at + Vector3(0.10, 0, -0.10), Vector2(1.95, 1.45))
+	var f := MeshKit.new()
+	for z: float in [-0.52, -0.12, 0.28]:
+		f.box(at + Vector3(0.08, 0.085, z), Vector3(1.60, 0.10, 0.08), Basis(), 0.008)
+	f.box(at + Vector3(0.08, 0.145, -0.12), Vector3(1.62, 0.02, 0.96), Basis(), 0.004)
+	_put(f.mesh(), Mats.graphite())
+	var g := MeshKit.new()
+	for x: float in [-0.70, 0.86]:
+		g.tube(PackedVector3Array([at + Vector3(x, 0.10, -0.62), at + Vector3(x, 1.02, -0.62), at + Vector3(x, 1.10, -0.54), at + Vector3(x, 1.10, 0.10), at + Vector3(x, 1.02, 0.20), at + Vector3(x, 0.10, 0.38)]), 0.022, 12)
+	_put(g.mesh(), Mats.safety())
+	var m := MeshKit.new()
+	for q in [[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 0, 1], [1, 0, 1], [2, 0, 1], [0, 1, 0], [1, 1, 0], [2, 1, 0], [0, 1, 1], [1, 1, 1], [0, 2, 0], [1, 2, 0]]:
+		m.box(at + Vector3(-0.42 + q[0] * 0.50, 0.285 + q[1] * 0.262, -0.34 + q[2] * 0.40), Vector3(0.485, 0.25, 0.385), Basis(), 0.012)
+	_put(m.mesh(), Mats.build(&"stone"))
+	_usable(Transform3D(Basis(), at + Vector3(0.08, 0.50, -0.13)), Vector3(1.6, 1.0, 1.0), "supply", 0)
+	_sign(at + Vector3(1.18, 0, 0.0), "Stone", Mats.TONES[0])
+
+
+## Kragarmregal mit geraden Balken und Dielen
 func _wood(at: Vector3) -> void:
+	_pad(at + Vector3(0.06, 0, 0), Vector2(1.35, 2.25))
+	var f := MeshKit.new()
+	var arms := MeshKit.new()
+	for z: float in [-0.62, 0.62]:
+		f.box(at + Vector3(0.40, 0.66, z), Vector3(0.09, 1.28, 0.09), Basis(), 0.008)
+		f.box(at + Vector3(0.02, 0.075, z), Vector3(0.92, 0.09, 0.10), Basis(), 0.008)
+		arms.box(at + Vector3(-0.03, 0.66, z), Vector3(0.80, 0.05, 0.06), Basis(), 0.008)
+		arms.box(at + Vector3(-0.41, 0.705, z), Vector3(0.03, 0.10, 0.06), Basis(), 0.006)
+		arms.box(at + Vector3(-0.41, 0.155, z), Vector3(0.03, 0.10, 0.06), Basis(), 0.006)
+	f.box(at + Vector3(0.42, 1.20, 0), Vector3(0.05, 0.08, 1.24), Basis(), 0.006)
+	_put(f.mesh(), Mats.graphite())
+	_put(arms.mesh(), Mats.safety())
 	var m := MeshKit.new()
-	for layer in 5:
+	for layer in 3:         # unten Balken
 		for i in 4:
-			m.box(at + Vector3(sin(layer * 7.0 + i) * 0.02 - 0.30 + i * 0.21, 0.13 + layer * 0.085, sin(i * 5.0 + layer * 3.0) * 0.05), Vector3(0.195, 0.07, 1.9), Basis(Vector3.UP, sin(layer * 3.0 + i * 2.0) * 0.012), 0.005, Vector2(layer * 0.9 + i, i * 0.7))
-	for z: float in [-0.6, 0.6]:
-		m.box(at + Vector3(0, 0.045, z), Vector3(0.95, 0.09, 0.09))
+			m.box(at + Vector3(-0.29 + i * 0.178, 0.195 + layer * 0.145, sin(i * 5.0 + layer * 3.0) * 0.035), Vector3(0.168, 0.137, 1.95), Basis(), 0.007, Vector2(layer * 0.9 + i, i * 0.7))
+	for layer in 5:         # oben Dielen
+		for i in 3:
+			m.box(at + Vector3(-0.26 + i * 0.235, 0.710 + layer * 0.047, sin(i * 4.0 + layer * 2.0) * 0.03), Vector3(0.225, 0.042, 1.95), Basis(), 0.004, Vector2(layer * 0.6 + i, i * 1.3 + 0.4))
 	_put(m.mesh(), Mats.build(&"oak"))
-	_usable(Transform3D(Basis(), at + Vector3(0, 0.27, 0)), Vector3(0.95, 0.60, 2.0), "supply", 1)
-	_sign(at + Vector3(0.75, 0, 0.0), "Wood", Mats.TONES[1])
+	_usable(Transform3D(Basis(), at + Vector3(0, 0.60, 0)), Vector3(0.98, 1.20, 2.0), "supply", 1)
+	_sign(at + Vector3(0.95, 0, 0.0), "Wood", Mats.TONES[1])
 
 
+## Schrank mit schrägen Sichtkästen voller Schrauben
 func _screw_crate(at: Vector3) -> void:
-	var m := MeshKit.new()
-	for sx: float in [-1.0, 1.0]:
-		for i in 3:
-			m.box(at + Vector3(sx * 0.40, 0.42 + i * 0.13, 0), Vector3(0.03, 0.12, 0.60), Basis(), 0.004, Vector2(i, sx))
-	for sz: float in [-1.0, 1.0]:
-		for i in 3:
-			m.box(at + Vector3(0, 0.42 + i * 0.13, sz * 0.30), Vector3(0.83, 0.12, 0.03), Basis(), 0.004, Vector2(i * 0.4, sz))
-	m.box(at + Vector3(0, 0.36, 0), Vector3(0.78, 0.03, 0.58))
-	for sx: float in [-0.33, 0.33]:
-		for sz: float in [-0.24, 0.24]:
-			m.box(at + Vector3(sx, 0.18, sz), Vector3(0.07, 0.36, 0.07))
-	_put(m.mesh(), Mats.build(&"oak"))
+	_pad(at + Vector3(0.05, 0, 0), Vector2(1.45, 1.05))
+	var f := MeshKit.new()
+	f.box(at + Vector3(0.14, 0.32, 0), Vector3(0.58, 0.52, 0.78), Basis(), 0.012)
+	f.box(at + Vector3(0.40, 0.74, 0), Vector3(0.05, 1.36, 0.80), Basis(), 0.010)
+	_put(f.mesh(), Mats.graphite())
+	var d := MeshKit.new()
+	for i in 2:
+		d.box(at + Vector3(-0.158, 0.20 + i * 0.245, 0), Vector3(0.02, 0.232, 0.74), Basis(), 0.006)
+	_put(d.mesh(), Mats.shell())
+	var h := MeshKit.new()
+	for i in 2:
+		h.box(at + Vector3(-0.176, 0.28 + i * 0.245, 0), Vector3(0.02, 0.014, 0.40), Basis(), 0.005)
+	_put(h.mesh(), Mats.bright())
+	# Kästen: Reihe, Tiefe nach hinten, Höhe
+	var bins := MeshKit.new()
 	var st := SurfaceTool.new()
 	var r := RandomNumberGenerator.new()
 	r.seed = 5
-	for i in 420:
-		var b := Basis(Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1)).normalized(), r.randf() * TAU)
-		var x := r.randf_range(-0.35, 0.35)
-		var z := r.randf_range(-0.25, 0.25)
-		st.append_from(Shapes.screw(), 0, Transform3D(b, at + Vector3(x, 0.66 + 0.07 * (1.0 - absf(x) * 2.0) + r.randf() * 0.02, z)))
+	for q in [[0.04, 0.60, 2], [0.24, 0.88, 3], [0.27, 1.14, 3]]:
+		var n: int = q[2]
+		var w := 0.76 / n
+		for i in n:
+			var c := at + Vector3(q[0], q[1], -0.38 + w * (i + 0.5))
+			var dx := 0.17 if n == 2 else 0.12
+			bins.box(c, Vector3(dx * 2.0, 0.015, w - 0.02), Basis(), 0.003)
+			bins.box(c + Vector3(-dx, 0.045, 0), Vector3(0.014, 0.09, w - 0.02), Basis(), 0.004)
+			bins.box(c + Vector3(dx, 0.075, 0), Vector3(0.014, 0.15, w - 0.02), Basis(), 0.004)
+			for s: float in [-1.0, 1.0]:
+				bins.box(c + Vector3(0, 0.055, s * (w * 0.5 - 0.014)), Vector3(dx * 2.0, 0.11, 0.012), Basis(), 0.004)
+			for k in 70 if n == 2 else 34:
+				var b := Basis(Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1)).normalized(), r.randf() * TAU)
+				st.append_from(Shapes.screw(), 0, Transform3D(b, c + Vector3(r.randf_range(-dx, dx) * 0.82, 0.045 + r.randf() * 0.035, r.randf_range(-0.5, 0.5) * (w - 0.075))))
+	_put(bins.mesh(), Mats.coat(Color(0.40, 0.16, 0.62)))
 	_put(st.commit(), Mats.brass())
-	var fill := MeshKit.new()
-	fill.box(at + Vector3(0, 0.62, 0), Vector3(0.76, 0.06, 0.56))
-	_put(fill.mesh(), Mats.dark())
-	_usable(Transform3D(Basis(), at + Vector3(0, 0.42, 0)), Vector3(0.9, 0.85, 0.7), "supply", 2)
-	_sign(at + Vector3(0.70, 0, 0.0), "Screws", Mats.TONES[2])
+	_usable(Transform3D(Basis(), at + Vector3(0.10, 0.65, 0)), Vector3(0.75, 1.30, 0.82), "supply", 2)
+	_sign(at + Vector3(0.92, 0, 0.0), "Screws", Mats.TONES[2])
 
 
 ## Gestell mit Glasscheiben, je Griff nimmt man eine
 func _glass_rack(at: Vector3) -> void:
+	_pad(at + Vector3(0, 0, 0.05), Vector2(1.15, 1.35))
 	var m := MeshKit.new()
+	var soft := MeshKit.new()
 	for z: float in [-0.42, 0.42]:
-		m.box(at + Vector3(0, 0.06, z), Vector3(0.75, 0.10, 0.08))
-		m.box(at + Vector3(-0.28, 0.95, z), Vector3(0.07, 1.8, 0.07))
-	m.box(at + Vector3(-0.28, 1.80, 0), Vector3(0.07, 0.08, 0.92))
-	m.box(at + Vector3(-0.28, 0.90, 0), Vector3(0.05, 0.08, 0.92))
-	_put(m.mesh(), Mats.build(&"oak"))
+		m.box(at + Vector3(0, 0.07, z), Vector3(0.75, 0.08, 0.08), Basis(), 0.008)
+		m.box(at + Vector3(-0.28, 0.95, z), Vector3(0.07, 1.8, 0.07), Basis(), 0.008)
+		soft.box(at + Vector3(0.02, 0.112, z), Vector3(0.62, 0.012, 0.07), Basis(), 0.004)
+		soft.box(at + Vector3(0.35, 0.16, z), Vector3(0.035, 0.12, 0.07), Basis(), 0.008)
+	m.box(at + Vector3(-0.28, 1.80, 0), Vector3(0.07, 0.08, 0.92), Basis(), 0.008)
+	m.box(at + Vector3(-0.28, 0.90, 0), Vector3(0.05, 0.08, 0.92), Basis(), 0.008)
+	_put(m.mesh(), Mats.graphite())
+	_put(soft.mesh(), Mats.safety())
 	for i in 4:
 		var x := Transform3D(Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, PI * 0.5), at + Vector3(-0.12 + i * 0.09, 0.12, 0))
 		_put(Panes.mesh(), Panes.material(), x).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -224,7 +247,7 @@ func raise_scaffold() -> void:
 		_wall(Vector3(s * (a + b) * 0.5, y + 0.55, -3.15), Vector3(1.16, 1.1, 0.05), Basis(), true)
 		_wall(Vector3(s * (a + b) * 0.5, y * 0.5, 3.2 + run * 0.5), Vector3(0.90, 0.05, sqrt(y * y + run * run) + 0.1), Basis(Vector3.RIGHT, pitch))
 	_put(wood.mesh(), Mats.build(&"oak"), Transform3D(), _scaffold)
-	_put(steel.mesh(), Mats.iron(), Transform3D(), _scaffold)
+	_put(steel.mesh(), Mats.bright(), Transform3D(), _scaffold)
 
 
 func _wall(at: Vector3, size: Vector3, b := Basis(), railing := false) -> void:

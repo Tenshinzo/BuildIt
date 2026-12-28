@@ -133,7 +133,8 @@ func _ready() -> void:
 	site.bought.connect(func(pid: int, _id: String) -> void:
 		if pid == player.pid:
 			sounds.play("buy")
-			guide.bought())
+			guide.bought()
+		_grow_bench())
 	menu.closed.connect(func() -> void:
 		menu.visible = false
 		if playing:
@@ -239,6 +240,12 @@ func _graduate() -> void:
 	start.show_page("graduate")
 
 
+## Die Werkbank zeigt, wie viel die Mitspieler im Schnitt schon investiert haben
+func _grow_bench() -> void:
+	shop.crew = net.people.keys() if net.people else [player.pid]
+	yard.station.show_level(Bench.level_for(site, shop.crew))
+
+
 func _begin(what: Dictionary) -> void:
 	net.key = start.key
 	net.my_name = start.player_name
@@ -281,6 +288,7 @@ func _enter(at: Vector3) -> void:
 		v.refresh()
 	panes.refresh_all()
 	_on_glass()
+	_grow_bench()
 	for s in site.stage:
 		_stage_look(s)
 	world.apply_time(site.clock)
@@ -333,6 +341,7 @@ func _wire_net() -> void:
 			net.speak(data))
 	net.changed.connect(func() -> void:
 		hud.show_people(net)
+		_grow_bench()
 		if not net.active() and mic.enabled:
 			mic.set_enabled(false))
 	net.received.connect(func(who: String, material: int, count: int) -> void:
