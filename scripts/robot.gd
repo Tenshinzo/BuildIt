@@ -459,10 +459,11 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	goal.y = maxf(goal.y, 0.05)
 	_hand[0] = goal if not _started else (_hand[0] as Vector3).lerp(goal, ease_hand)
 	var pole := Vector3(-0.55, -0.6, 0.6)
-	var q := _reach(from, _hand[0], UPPER, LOWER, pole)
+	var lower := maxf(LOWER, from.distance_to(_hand[0]) - UPPER * 0.98) if hang else LOWER      # beim Hängen streckt sich der Arm
+	var q := _reach(from, _hand[0], UPPER, lower, pole)
 	var front := aim.lerp(Vector3.FORWARD, 0.5)
 	_p.upper0.transform = _bone(from, q[0], front)
-	_p.lower0.transform = _bone(q[0], q[1], front)
+	_p.lower0.transform = _bone(q[0], q[1], front) * Transform3D(Basis().scaled(Vector3(1, lower / LOWER, 1)), Vector3.ZERO)
 	if _shadow_layer and _carried != carry:      # eigene Figur: beim Tragen zeichnet panes.gd auch den linken Arm
 		_carried = carry
 		for m: GeometryInstance3D in _p.upper0.find_children("*", "MeshInstance3D", true, false) + _p.lower0.find_children("*", "MeshInstance3D", true, false):
