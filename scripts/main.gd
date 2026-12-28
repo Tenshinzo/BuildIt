@@ -21,6 +21,8 @@ var lan := Lan.new()
 var start := Start.new()
 var mic := Mic.new()
 var flow := Flow.new()
+var gear := Gear.new()
+var gadgets := Gadgets.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
 var views: Array[PartView] = []
 var glass := [-1, -1]
@@ -54,6 +56,8 @@ func _ready() -> void:
 		if test and "fresh" not in args:       # Mehrspieler-Prüfungen brauchen kein Tutorial
 			start.trained = true
 	site.join(player.pid)
+	PartView.me = player.pid
+	PartView.filter = -1
 	if tutorial:
 		world.spot = Vector4(plan.center.x, plan.center.z, 0.0, 0.0)
 		world.path = Vector4(plan.center.x, plan.center.z, World.DEPOT.x, World.DEPOT.z)
@@ -118,6 +122,11 @@ func _ready() -> void:
 	flow.net = net
 	flow.yard = yard
 	add_child(flow)
+	gear.game = self
+	add_child(gear)
+	gadgets.game = self
+	add_child(gadgets)
+	hud.gadgets = gadgets
 	hud.mic = mic
 	start.setup(net, online, lan, mic)
 	ui.add_child(start)
@@ -134,7 +143,20 @@ func _ready() -> void:
 		if pid == player.pid:
 			sounds.play("buy")
 			guide.bought()
+		_light()
 		_grow_bench())
+	shop.coffee.connect(func() -> void:
+		if site.coffee(player.pid):
+			player.sip = Player.SIP
+			sounds.play("take_screws")
+			shop.closed.emit())
+	site.paid.connect(func(kind: String, amount: float) -> void:
+		hud.earn({"donation": "Visitors donated", "section": "Section bonus"}.get(kind, "Extra"), amount)
+		sounds.play("buy", 1.25))
+	player.jetted.connect(func(on: bool) -> void:
+		if on:
+			sounds.play("swap", 0.6))
+	player.hooked.connect(func() -> void: sounds.play("swap", 1.5))
 	menu.closed.connect(func() -> void:
 		menu.visible = false
 		if playing:
@@ -246,6 +268,14 @@ func _grow_bench() -> void:
 	yard.station.show_level(Bench.level_for(site, shop.crew))
 
 
+## Die Stirnlampe mit "Breiter Strahl"
+func _light() -> void:
+	var wide := site.has(player.pid, "ib")
+	player.lamp.spot_angle = 48.0 if wide else 27.0
+	player.lamp.spot_range = 36.0 if wide else 24.0
+	player.lamp.light_energy = 12.0 if wide else 9.0
+
+
 func _begin(what: Dictionary) -> void:
 	net.key = start.key
 	net.my_name = start.player_name
@@ -284,11 +314,15 @@ func _begin(what: Dictionary) -> void:
 func _enter(at: Vector3) -> void:
 	playing = true
 	shop.pid = player.pid
+	PartView.me = player.pid
 	for v in views:
 		v.refresh()
 	panes.refresh_all()
 	_on_glass()
 	_grow_bench()
+	_light()
+	gear.reset()
+	site.crew = net.people.keys()
 	for s in site.stage:
 		_stage_look(s)
 	world.apply_time(site.clock)
@@ -341,6 +375,7 @@ func _wire_net() -> void:
 			net.speak(data))
 	net.changed.connect(func() -> void:
 		hud.show_people(net)
+		site.crew = net.people.keys()
 		_grow_bench()
 		if not net.active() and mic.enabled:
 			mic.set_enabled(false))
@@ -561,6 +596,8 @@ func _process(delta: float) -> void:
 		_save_wait -= delta
 		if _save_wait <= 0.0:
 			save()
+	if playing:
+		site.tick(delta)
 	# Die Nacht vergeht doppelt so schnell.
 	site.clock = fmod(site.clock + delta / World.DAY_SECONDS * (2.0 if World.is_night(site.clock) else 1.0), 1.0)
 	world.grass.walk(player.global_position)
@@ -581,7 +618,7 @@ func _scanner(on: bool) -> void:
 	for v in views:
 		if v.done():
 			continue
-		var here := on and site.is_open(v.part.id) and site.act(v.part.id) == worker.tool and v.global_position.distance_to(player.global_position) < 10.0
+		var here := on and site.is_open(v.part.id) and site.act(v.part.id) == worker.tool and v.global_position.distance_to(player.global_position) < (30.0 if site.has(player.pid, "ig") else 10.0)
 		v.set_scan(here)
 
 
@@ -651,6 +688,13 @@ func _key(key: Key, pressed: bool) -> void:
 				if site.has(player.pid, "is"):
 					_scan = 6.0
 					_scanner(true)
+					if site.has(player.pid, "iw"):
+						gear.lead(worker.tool, 12.0)
+			KEY_B:
+				gadgets.next()
+			KEY_G:
+				if player.can_act():
+					gadgets.use()
 			KEY_V:
 				if net.active():
 					mic.set_enabled(not mic.enabled)

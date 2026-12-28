@@ -4,6 +4,7 @@ extends PanelContainer
 
 signal closed
 signal bought(id: String)
+signal coffee
 
 const HANDBOOK := [
 	["Hammer", 0, "For blocks, wall panels and slate. Uses stone. Click in rhythm: a blow in the right moment counts 50 % more. Holding the button hits steadily, but without the bonus."],
@@ -11,7 +12,10 @@ const HANDBOOK := [
 	["Screwdriver", 2, "For brackets, boards and glass. Uses screws. Hold to turn, let go in the golden zone: the screw sits at once and the next one starts by itself. Click or let go in its golden zone to keep the streak going. Miss it and you have to press again for every screw."],
 	["Material", -1, "One piece lasts for 5 seconds of work, no matter how good the tool is. Better tools get more done with each piece. Supplies are free and never run out, the price is the walk."],
 	["Glass", 3, "Panes come from the glass rack, one at a time. Carrying one fills both hands. Take it to the frame and press E, then screw it in. It breaks if you drop more than 1.2 metres. You can set panes down for later, up to 20 at once."],
-	["Money", -1, "Later sections pay better: €0.70 for each point of work on the first one, then €1.60, €3.50 and €7. In multiplayer all players earn into one shared purse, while tools and upgrades belong to the player who buys them. You can not do anything wrong: missed timing only costs the bonus."],
+	["Gadgets", -1, "Crates, lamps, the grappling hook and other devices share one slot. Press B to choose one and G to use it. At crates and at the wheelbarrow, hold E to take material for the tool in your hand and Q to put it in. While you push the wheelbarrow, E at a supply pile loads it directly."],
+	["Jetpack", -1, "Jump, let go of Space, then press and hold it again. The tank refills on the ground. With hover jets you stay in the air when you let go, and Ctrl brings you down. Shift gives a push forward with the afterburner."],
+	["Robots", -1, "Every robot does one job and belongs to the player who bought it. It fetches its own material, stays out of the way of parts you are working on and earns for the shared purse. Without climbing feet it only reaches what can be done from the ground or the floor."],
+	["Money", -1, "Later sections pay better: €0.70 for each point of work on the first one, then €1.60, €3.50 and €7. In multiplayer all players earn into one shared purse. Most upgrades belong to the player who buys them, those marked \"for everybody\" work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
 ]
 
 var site: Site
@@ -146,6 +150,11 @@ func _side_button(text: String, count: String, ready: bool, group: String) -> vo
 ## Was sich für diesen Spieler gerade ändert, mit echten Zahlen
 func _effect(id: String) -> String:
 	match id:
+		"h5", "s5", "d5":
+			var act := "hsd".find(id[0])
+			return "%s → %s points of work per second%s." % [Site.RATE[act][3], Site.RATE[act][4], ", several screws at once" if act == Plan.SCREW else ""]
+		"eg":
+			return "%s You have it %d times." % [Upgrades.find(id).text, site.players[pid].gold]
 		"h2", "h3", "h4", "s2", "s3", "s4", "d2", "d3", "d4":
 			var act := "hsd".find(id[0])
 			var t := int(id[1]) - 1
@@ -193,17 +202,32 @@ func _fill() -> void:
 		var texts := VBoxContainer.new()
 		texts.add_theme_constant_override("separation", 1)
 		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		texts.add_child(UiKit.label(u.name, 21))
+		var name_line := HBoxContainer.new()
+		name_line.add_theme_constant_override("separation", 12)
+		name_line.add_child(UiKit.label(u.name, 21))
+		if u.get("shared", false):
+			var all := UiKit.label("for everybody", 15, UiKit.GOOD)
+			all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			name_line.add_child(all)
+		texts.add_child(name_line)
 		texts.add_child(UiKit.wrap(_effect(u.id), 17, UiKit.MUTED, 510 if kind < 0 else 390))
 		line.add_child(texts)
 		var buy := UiKit.button("", 19)
 		buy.custom_minimum_size.x = 170
 		buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var again: bool = u.id == "eg"
 		var missing := ""
 		for n: String in u.need:
 			if not site.has(pid, n):
 				missing = Upgrades.find(n).name
-		if owned:
+		if owned and u.id == "tk":
+			buy.text = "Drink a coffee"
+			UiKit.primary(buy)
+			buy.pressed.connect(func() -> void: coffee.emit())
+			line.add_child(buy)
+			_list.add_child(pc)
+			continue
+		if owned and not again:
 			buy.text = "Owned"
 			buy.disabled = true
 		elif missing:
@@ -211,7 +235,7 @@ func _fill() -> void:
 			buy.add_theme_font_size_override("font_size", 15)
 			buy.disabled = true
 		else:
-			buy.text = UiKit.euro(u.price)
+			buy.text = UiKit.euro(site.price(pid, u.id))
 			buy.disabled = not site.can_buy(pid, u.id)
 			if not buy.disabled:
 				UiKit.primary(buy)

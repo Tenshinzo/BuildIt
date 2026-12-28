@@ -3,7 +3,7 @@ extends Node3D
 ## Ein Mitspieler. Es kommen 20 Zustände je Sekunde an. Gezeigt wird er eine Zehntelsekunde später,
 ## dann liegt fast immer schon der nächste Zustand vor und die Bewegung ist glatt.
 
-const BYTES := 42
+const BYTES := 49
 const DELAY := 0.11
 const FORGET := 4.0             ## Sekunden ohne Nachricht, bis die Figur verschwindet
 
@@ -27,6 +27,10 @@ var _lamp := SpotLight3D.new()
 var _body := AnimatableBody3D.new()
 var _ear := {}
 var _running := ""
+var _swap := 0.0
+var _drink := 0.0
+var _throw := 0.0
+var _more := 0
 
 
 static func _now() -> float:
@@ -91,7 +95,7 @@ static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
 	b.encode_half(17, wrapf(p.yaw, -PI, PI))
 	b.encode_half(19, p.pitch)
 	b[27] = int(p.is_on_floor()) | int(p.stun > 0.0) << 1 | int(p.lamp.visible) << 2 | int(p.climbing > 0.0) << 3 | int(w.tool == Plan.SAW and w.cut.get("through", false)) << 4
-	b[28] = w.tool | w.tier() << 2 | (w.action() + 1) << 4
+	b[28] = w.tool | w.tier() << 2 | (w.action() + 1) << 5
 	b[29] = w.strikes & 255
 	var s := w.spot()            # Arbeitsstelle, damit das Werkzeug auch bei anderen genau dort aufliegt
 	if s.size() == 3:
@@ -99,6 +103,10 @@ static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
 			b.encode_half(30 + i * 2, s[0][i] - p.global_position[i])
 			b.encode_s8(36 + i, roundi(s[1][i] * 127.0))
 			b.encode_s8(39 + i, roundi(s[2][i] * 127.0))
+	b[42] = int(p.jet > 0.0) | int(p.hovering) << 1 | int(p.pushing) << 2 | int(p.riding() and p.hook == Vector3.INF) << 3 | int(p.sip > 0.0) << 4 | int(p.toss > 0.0) << 5 | int(p.hook != Vector3.INF) << 6
+	if p.hook != Vector3.INF:
+		for i in 3:
+			b.encode_half(43 + i * 2, p.hook[i] - p.global_position[i])
 	return b
 
 
@@ -118,6 +126,8 @@ func receive(b: PackedByteArray) -> void:
 	var along := Vector3(b.decode_s8(39), b.decode_s8(40), b.decode_s8(41))
 	if off.is_finite() and off.length() < 6.0 and n.length() > 60.0 and along.length() > 60.0 and absf(n.normalized().dot(along.normalized())) < 0.99:
 		spot = [at + off, n.normalized(), along.normalized()]
+	var hook := Vector3(b.decode_half(43), b.decode_half(45), b.decode_half(47))
+	hook = at + hook if b[42] & 64 and hook.is_finite() and hook.length() < 30.0 else Vector3.INF
 	var t := b.decode_u32(1) * 0.001
 	if not _log.is_empty() and t <= _log[-1].t and _log[-1].t - t < 5.0:
 		return
@@ -127,7 +137,7 @@ func receive(b: PackedByteArray) -> void:
 	if absf(_heard - t - _offset) > 3.0 or not _log.is_empty() and t < _log[-1].t:
 		_offset = _heard - t
 		_log.clear()
-	_log.append({"t": t, "at": at, "v": v, "yaw": yaw, "pitch": pitch, "flags": b[27], "tool": b[28], "strikes": b[29], "spot": spot})
+	_log.append({"t": t, "at": at, "v": v, "yaw": yaw, "pitch": pitch, "flags": b[27], "tool": b[28], "strikes": b[29], "spot": spot, "more": b[42], "hook": hook})
 	if _log.size() > 20:
 		_log.pop_front()
 
@@ -160,11 +170,14 @@ func _process(delta: float) -> void:
 	robot.grounded = s.flags & 1
 	robot.stunned = s.flags & 2
 	robot.climbing = s.flags & 8
-	if s.tool >> 4 > 0:
+	if s.tool >> 5 > 0:
 		robot.through = s.flags & 16
+	if robot.tool != s.tool & 3:
+		_swap = 0.0 if site and site.players.has(pid) and site.has(pid, "tg") else 1.0
 	robot.tool = s.tool & 3
-	robot.tier = s.tool >> 2 & 3
-	robot.action = (s.tool >> 4) - 1
+	robot.tier = mini(s.tool >> 2 & 7, 4)
+	robot.action = (s.tool >> 5) - 1
+	_moves(s, delta)
 	if not s.spot.is_empty():       # beim Loslassen bleibt die letzte Stelle, bis der Arm zurück ist
 		robot.spot = s.spot
 	robot.swing += delta
@@ -195,6 +208,29 @@ func _process(delta: float) -> void:
 		_stroke += delta * 9.5
 		if floori(_stroke / PI) != half:
 			_play(Sounds.stroke_of(robot.tier, half % 2 == 0))
+
+
+## Bewegungen, die mit den späteren Upgrades kommen. set() übergeht, was die Figur noch nicht kennt.
+func _moves(s: Dictionary, delta: float) -> void:
+	_swap = move_toward(_swap, 0.0, delta / Worker.SWAP)
+	if s.more & 16 and not _more & 16:
+		_drink = 0.001
+	if s.more & 32 and not _more & 32:
+		_throw = 1.0
+	_more = s.more
+	if _drink > 0.0:
+		_drink += delta / Player.SIP
+		if _drink >= 1.0:
+			_drink = 0.0
+	_throw = move_toward(_throw, 0.0, delta / Player.TOSS)
+	robot.set("swap", _swap)
+	robot.set("jet", 1.0 if s.more & 1 else 0.0)
+	robot.set("hover", bool(s.more & 2))
+	robot.set("push", bool(s.more & 4))
+	robot.set("hang", bool(s.more & 8))
+	robot.set("drink", _drink)
+	robot.set("throwing", _throw)
+	robot.set("hook", s.hook)
 
 
 ## Laufendes Werkzeug an- und abstellen

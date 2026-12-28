@@ -9,6 +9,8 @@ const SWEET_BEFORE := 0.10
 const SWEET_AFTER := 0.17
 const ZONE_END := 0.97                      ## der goldene Bereich beim Schrauben endet hier
 const ZONE_SECONDS := 0.26                  ## und dauert mit jedem Schrauber mindestens so lange
+const SWAP := 0.55                          ## so lange dauert ein Werkzeugwechsel ohne Gürtel
+const THROW := 15.0                         ## so weit kann man Material zuwerfen
 const HOLD := REACH + 0.4                   ## angefangene Schnitte und Schrauben halten bis hier
 const NAMES: Array[String] = ["Hammer", "Saw", "Screwdriver"]
 
@@ -37,6 +39,7 @@ var working := false
 var zone := Vector2(0.80, ZONE_END)          ## goldener Bereich der aktuellen Schraube
 var too_far := false
 var cut := {}
+var swapping := 0.0              ## 1 bis 0, während das Werkzeug gewechselt wird
 var strikes := 0                 ## zählt die Schläge, damit Mitspieler sie sehen
 
 # Zahlen für die Auswertung am Ende
@@ -54,6 +57,9 @@ var _stroke := 0.0
 var _saw_half := -1
 var _spin := 0.0
 var _swap := 0.0
+var _from := 0                   ## das Werkzeug, das gerade weggesteckt wird
+var _series := 0.0               ## Serienlauf: so lange darf das nächste Teil mit Vorsprung beginnen
+var _series_part := -1
 var _fetch := 0.0
 var _at_depot := false
 var _dot := MeshInstance3D.new()
@@ -170,10 +176,13 @@ func select(i: int, by_hand := true) -> void:
 		_by_hand = 1.5
 	if i == tool:
 		return
-	_models[tool].visible = false
+	_from = tool if swapping <= 0.5 else _from
 	tool = i
-	_models[tool].visible = true
-	_swap = 1.0
+	if site.has(player.pid, "tg"):
+		_from = tool
+		_swap = 1.0
+	else:
+		swapping = 1.0
 	_posed = false
 	beat = 9.0
 	_buffer = false
@@ -183,7 +192,7 @@ func select(i: int, by_hand := true) -> void:
 
 
 func press() -> void:
-	if site.carrying(player.pid) >= 0:
+	if site.busy(player.pid):
 		if use.has("slot"):
 			_glass_pressed()
 		return
@@ -194,8 +203,13 @@ func press() -> void:
 		_chain = _golden()
 		if _chain:
 			_snap()
+	if tool == Plan.SCREW and target >= 0 and _series > 0.0 and target != _series_part and site.has(player.pid, "ds"):
+		site.run_on(player.pid, target)
+		_series = 0.0
 	if tool == Plan.HAMMER and target >= 0:
-		if beat >= BEAT - SWEET_BEFORE:
+		if swapping > 0.0:
+			_buffer = true
+		elif beat >= BEAT - SWEET_BEFORE:
 			_strike(beat <= BEAT + SWEET_AFTER)
 		else:
 			_buffer = true
@@ -225,6 +239,8 @@ func _golden() -> bool:
 func _snap() -> void:
 	_snapped = _screw
 	_slack = 0.0
+	_series = Site.SERIES
+	_series_part = target
 	site.snap_screw(player.pid, target)
 	sounds.play("screw_tight")
 	_celebrate()
@@ -298,7 +314,17 @@ func _physics_process(_delta: float) -> void:
 		_chain = false
 		return
 	var u := _ray(1 | Yard.USE_LAYER, 3.2)
-	if u and u.collider.has_meta("bench"):
+	if not u and site.has(player.pid, "vg"):       # weit weg zählen nur Mitspieler
+		u = _ray(1 | Yard.USE_LAYER, THROW)
+		if u and not u.collider.has_meta("mate"):
+			u = {}
+	if u and u.collider.has_meta("thing"):
+		use = {"thing": u.collider.get_meta("thing")}
+	elif u and u.collider.has_meta("lift"):
+		use = {"lift": u.collider.get_meta("lift")}
+	elif u and u.collider.has_meta("zip"):
+		use = {"zip": u.collider.get_meta("zip")}
+	elif u and u.collider.has_meta("bench"):
 		use = {"bench": true}
 	elif u and u.collider.has_meta("supply"):
 		use = {"supply": u.collider.get_meta("supply")}
@@ -310,7 +336,7 @@ func _physics_process(_delta: float) -> void:
 		use = {"pane": u.collider.get_meta("pane")}
 	elif u and u.collider.has_meta("part") and u.collider.collision_layer == Yard.USE_LAYER:
 		use = {"slot": u.collider.get_meta("part")}
-	if site.carrying(player.pid) >= 0:      # beide Hände voll
+	if site.busy(player.pid):      # beide Hände voll
 		_set_target(-1)
 		_chain = false
 		return
@@ -354,6 +380,8 @@ func _process(delta: float) -> void:
 	_by_hand -= delta
 	too_far = false
 	_swap = move_toward(_swap, 0.0, delta * 4.5)
+	swapping = move_toward(swapping, 0.0, delta / SWAP)
+	_series -= delta
 	_spark.light_energy = move_toward(_spark.light_energy, 0.0, delta * 14.0)
 	var near := player.global_position.distance_to(World.DEPOT) < 6.0
 	if near:
@@ -369,7 +397,7 @@ func _process(delta: float) -> void:
 	_dot.visible = false
 	if not player.can_act():
 		held = false
-	if target >= 0:
+	if target >= 0 and swapping <= 0.0:
 		match tool:
 			Plan.HAMMER:
 				if _buffer and beat >= BEAT:
@@ -439,11 +467,11 @@ func slackness() -> float:
 
 
 func _do_screw(delta: float) -> bool:
-	gauge = site.screw_fraction(target)
+	gauge = site.screw_fraction(target, player.pid)
 	var now := Vector2i(target, views[target].screw_index())
-	var per := site.screw_points(target)
+	var per := site.screw_points(target, player.pid)
 	var long := ZONE_SECONDS * (1.3 if site.has(player.pid, "dg") else 1.0)
-	zone.x = ZONE_END - clampf(long * site.rate(player.pid, tool) / maxf(per, 0.1), 0.17, 0.5)
+	zone.x = ZONE_END - clampf(long * site.rate(player.pid, tool) * site._bits(player.pid, maxi(1, site.plan.parts[target].screws.size())) / maxf(per, 0.1), 0.17, 0.5)
 	if _chain and _grab != target:       # die Reihe endet mit dem Bauteil, das nächste braucht einen neuen Klick
 		_chain = false
 	if now != _screw:
@@ -485,15 +513,28 @@ func _carry(delta: float) -> void:
 		_fetch = 0.09
 		if site.give(player.pid, use.mate, tool) > 0:
 			sounds.take(tool, 0.6)
+			if player.toss <= 0.0:
+				player.toss = Player.TOSS
 			gave.emit()
+		return
+	if use.has("thing") and site.field.things.has(use.thing):
+		_fetch = 0.055
+		var got := 0
+		# Für das Werkzeug in der Hand. Wer eine Karre schiebt, lädt alles um, was da ist.
+		var order := [tool, (tool + 1) % 3, (tool + 2) % 3] if site.field.pushing(player.pid) >= 0 else [tool]
+		for i: int in order:
+			if got == 0:
+				got = site.field.unload(player.pid, use.thing, i) if take_held else site.field.fill(player.pid, use.thing, i)
+				if got > 0:
+					sounds.take(i, 0.5)
 		return
 	if not use.has("supply"):
 		return
-	_fetch = 0.055
+	_fetch = 0.055 if site.field.pushing(player.pid) < 0 else 0.03
 	var m: int = use.supply
 	var n := site.take(player.pid, m) if take_held else site.put_back(player.pid, m)
 	if n > 0:
-		sounds.take(m, float(site.carried(player.pid)) / site.capacity(player.pid))
+		sounds.take(m, clampf(1.0 - site.space(player.pid) / 60.0, 0.0, 1.0))
 		fetched.emit(m)
 
 
@@ -533,7 +574,16 @@ func use_pressed() -> void:
 		return
 	if use.has("bench"):
 		bench_used.emit()
-	elif use.has("supply") and site.carried(player.pid) >= site.capacity(player.pid):
+	elif use.has("lift"):
+		site.field.call_lift(player.pid, use.lift)
+		sounds.play("bench")
+	elif use.has("zip"):
+		if site.busy(player.pid):
+			sounds.play("deny")
+		else:
+			player.ride(site.field.zip, use.zip)
+			sounds.play("swap")
+	elif use.has("supply") and site.space(player.pid) <= 0:
 		sounds.play("deny")
 
 
@@ -564,14 +614,14 @@ func spot() -> Array[Vector3]:
 const SHOULDER := Vector3(0.27, -0.33, 0.10)     ## vom Auge aus
 
 
-func _rest_pose() -> Transform3D:
+func _rest_pose(tool: int) -> Transform3D:
 	var c := player.cam.global_transform
-	var off := Vector3(cos(player._bob) * 0.006, sin(player._bob * 2.0) * 0.006 - 0.30 * _swap * _swap - 0.45 * player.lying, 0)
-	var t := tier()
+	var off := Vector3(cos(player._bob) * 0.006, sin(player._bob * 2.0) * 0.006 - 0.30 * _swap * _swap - 0.42 * smoothstep(0.0, 1.0, 1.0 - absf(swapping * 2.0 - 1.0)) - 0.45 * player.lying, 0)
+	var t := tier(tool)
 	if t > 1:            # elektrische Werkzeuge liegen am Griff in der Hand
 		var hold := Basis(Vector3.UP, 0.14) * Basis(Vector3.RIGHT, 0.10) * ToolPose.carried(tool, t)
 		var at: Vector3 = [Vector3(0.27, -0.27, -0.44), Vector3(0.24, -0.20, -0.50), Vector3(0.25, -0.25, -0.50)][tool]
-		if tool == Plan.HAMMER and t == 3:
+		if tool == Plan.HAMMER and t >= 3:
 			at = Vector3(0.27, -0.24, -0.34)
 		return c * Transform3D(hold, at + off - hold * ToolModels.grip(tool, t)[0])
 	match tool:
@@ -584,7 +634,8 @@ func _rest_pose() -> Transform3D:
 
 ## Das Werkzeug arbeitet direkt an der Stelle, der Arm fährt dafür aus. So sieht man auch in der Höhe, was passiert.
 func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
-	var goal := _rest_pose()
+	var shown := _from if swapping > 0.5 else tool
+	var goal := _rest_pose(shown)
 	var size := 1.0
 	var quick := 16.0
 	var eye := player.cam.global_position
@@ -607,6 +658,8 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 		quick = 34.0
 		goal = ToolPose.screw(tier(), s.origin, s.basis.y, eye, side, _spin, size)
 	goal.basis = goal.basis.orthonormalized()
+	if swapping > 0.0:                # Wegstecken und Ziehen laufen ohne Verzögerung
+		quick = 60.0
 	ToolPose.run(_models[tool], tool, tier(), _stroke, _spin)
 	# Bei weiter Arbeit lehnt man sich ein wenig vor.
 	player.lean = lerpf(player.lean, clampf((away - 1.1) * 0.10, 0.0, 0.16), 1.0 - exp(-delta * 7.0))
@@ -624,13 +677,14 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
 	_size = lerpf(_size, size, k)
-	var full := player.loaded or site.carrying(player.pid) >= 0      # das Glas halten die Arme in panes.gd
+	var full := player.loaded or player.pushing or player.riding() or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
 	if full:
 		_swap = 1.0
-	_models[tool].visible = not full
-	_arm.visible = _models[tool].visible
-	_models[tool].global_transform = Transform3D(_pose.basis.scaled(Vector3.ONE * _size), _pose.origin)
-	var g := ToolModels.grip(tool, tier())
-	player.shade.tool = tool
-	player.hand = _models[tool].global_transform * g[0]
+	for i in 3:
+		_models[i].visible = i == shown and not full
+	_arm.visible = not full
+	_models[shown].global_transform = Transform3D(_pose.basis.scaled(Vector3.ONE * _size), _pose.origin)
+	var g := ToolModels.grip(shown, tier(shown))
+	player.shade.tool = shown
+	player.hand = _models[shown].global_transform * g[0]
 	_arm.pose(cam_now * SHOULDER, player.hand, _pose.basis * g[1], cam_now.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _size, 0.5))

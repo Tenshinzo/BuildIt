@@ -65,10 +65,18 @@ func refresh() -> void:
 	var step := site.step(part.id)
 	var open := site.is_open(part.id)
 	visible = not part.late or part.stage <= site.stage
+	if preview and step < part.steps.size():
+		_solid.visible = true
+		_holo.visible = false
+		_solid.set_instance_shader_parameter("progress", 1.0)
+		if _extra:
+			_extra.visible = false
+		return
 	if step != _shown_step or open != _was_open:
 		_was_open = open
 		_shown_step = step
 		_rebuild(step, open)
+		refilter()
 	var steps := part.steps.size()
 	var body_done := step > 0
 	var amount := 1.0 if body_done else site.step_progress(part.id, 0)
@@ -77,6 +85,24 @@ func refresh() -> void:
 	_holo.set_instance_shader_parameter("progress", amount)
 	if step < steps and part.steps[step].act == Plan.SCREW and open:
 		_refresh_screws(step)
+
+
+## Vorschau des fertigen Zustands an- oder abschalten
+func set_preview(on: bool) -> void:
+	if on == preview or done():
+		return
+	preview = on
+	refresh()
+	refilter()
+
+
+func refilter() -> void:
+	if preview or done():
+		return
+	var show := filter < 0 or site.act(part.id) == filter
+	_holo.visible = show and _shown_step == 0
+	if _extra:
+		_extra.visible = show
 
 
 func done() -> bool:
@@ -168,6 +194,8 @@ func set_scan(on: bool) -> void:
 
 
 static var _scan_mats: Array[StandardMaterial3D] = []
+static var filter := -1  ## Farbfilter: nur Hologramme dieser Tätigkeit zeigen, -1 zeigt alle
+var preview := false     ## zeigt sich schon fertig
 
 
 func _set_front(m: MeshInstance3D) -> void:

@@ -8,6 +8,9 @@ const EYE := 1.66
 const STEP := 0.36
 const GRAVITY := 12.5
 const FALL := 2.5 * JUMP * JUMP / (2.0 * GRAVITY)    ## tiefer als zweieinhalb Sprunghöhen tut weh, etwa 2,1 m
+const SIP := 1.6
+const TOSS := 0.4
+const JET := 0.8              ## Sekunden Schub, reicht etwa ein Stockwerk hoch
 const GRAB := 1.05            ## so hoch über den Füßen greift man im Sprung nach einer Kante
 
 var site: Site
@@ -21,10 +24,13 @@ var yaw := 0.0
 var pitch := 0.0
 var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
+var pushing := false             ## schiebt die Schubkarre, setzt gear.gd
 var loaded := false              ## trägt gerade sichtbar Glas, setzt panes.gd
 var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
 var hand := Vector3.INF        ## wo die rechte Hand das Werkzeug hält, für den Schatten
 signal stepped
+signal jetted(on: bool)
+signal hooked
 signal landed
 signal dropped(height: float)  ## jede Landung aus einer Höhe
 signal crashed(height: float)
@@ -34,6 +40,20 @@ var lying := 0.0               ## 0 steht, 1 sitzt, für Kamera und Anzeige
 var climbing := 0.0            ## 0 bis 1, während man sich an einer Kante hochzieht
 var auto_jump := false         ## für die Testläufe
 var _top := 0.0                ## Höhe, von der aus man zuletzt abgesprungen oder heruntergefallen ist
+var jet := 0.0                 ## Schub, 0 bis 1
+var hovering := false
+var fuel := 1.0                ## Tank des Jetpacks, 0 bis 1
+var hook := Vector3.INF        ## dorthin zieht der Seilhaken gerade
+var flown := false             ## seit dem letzten Bodenkontakt mit dem Jetpack unterwegs
+var sip := 0.0                 ## trinkt gerade Kaffee, Sekunden bis zum Ende
+var toss := 0.0                ## wirft gerade Material
+var auto_jet := false          ## für die Testläufe
+var _again := false            ## Leertaste seit dem Absprung losgelassen
+var _shift := false
+var _dash := 0.0
+var _dash_dir := Vector3.ZERO
+var _pull := 0.0
+var _rope := []                ## [Start, Ziel, Weg in Metern] an der Seilrutsche
 var _ledge := []               ## [Start, Ziel, Dauer, Richtung] beim Hochziehen
 
 var _bob := 0.0
@@ -93,11 +113,15 @@ func speed() -> float:
 	var v := WALK * (1.1 if site.has(pid, "m0") else 1.0)
 	if site.has(pid, "m1") and Input.is_physical_key_pressed(KEY_SHIFT):
 		v *= 1.5
+	if pushing:
+		v = minf(v, WALK) * 0.65
 	return v
 
 
 func _physics_process(delta: float) -> void:
 	stun = maxf(stun - delta, 0.0)
+	sip = maxf(sip - delta, 0.0)
+	toss = maxf(toss - delta, 0.0)
 	var dir := auto_move if stun <= 0.0 else Vector2.ZERO
 	if can_act():
 		dir += Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
@@ -110,11 +134,25 @@ func _physics_process(delta: float) -> void:
 	if not _ledge.is_empty():
 		_pull_up(delta)
 		return
+	if not _rope.is_empty():
+		_slide(delta, jump)
+		return
+	if hook != Vector3.INF:
+		_reel(delta)
+		return
+	if pushing:
+		jump = false
+	_fly(delta, jump or auto_jet and not is_on_floor(), want)
 	if is_on_floor():
 		if jump:
 			velocity.y = JUMP
 	else:
-		velocity.y -= GRAVITY * delta
+		if jet > 0.0:
+			velocity.y = move_toward(velocity.y, 4.3, 24.0 * delta)
+		elif hovering:
+			velocity.y = move_toward(velocity.y, -3.0 if Input.is_physical_key_pressed(KEY_CTRL) else 0.0, 22.0 * delta)
+		else:
+			velocity.y -= GRAVITY * delta
 		if jump and want.length() > 0.5 and _grab(want.normalized()):
 			return
 	if is_on_floor() and want.length() > 0.5:
@@ -122,7 +160,7 @@ func _physics_process(delta: float) -> void:
 	var before := global_position
 	var fall := -velocity.y
 	var air := not is_on_floor()
-	if not air:
+	if not air or jet > 0.0 or hovering:
 		_top = before.y
 	move_and_slide()
 	if air and is_on_floor() and fall > 2.5:
@@ -151,29 +189,125 @@ func _physics_process(delta: float) -> void:
 
 ## Im Sprung nach einer Kante greifen: Mauer, Balken, Dach oder Geländer
 func _grab(dir: Vector3) -> bool:
-	if site.carrying(pid) >= 0:      # mit Glas in den Händen klettert niemand
+	if site.busy(pid):      # mit vollen Händen klettert niemand
 		return false
+	var gloves := site.has(pid, "mk")
+	var high := GRAB + (0.5 if gloves else 0.0)
 	var space := get_world_3d().direct_space_state
 	for i in 13:
 		var over := global_position + dir * (0.25 + i * 0.05)
-		var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(over + Vector3.UP * GRAB, over + Vector3.UP * 0.2, 1))
+		var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(over + Vector3.UP * high, over + Vector3.UP * 0.2, 1))
 		if not h or h.normal.y < 0.7:
 			continue
 		# Auf einer Schräge steht der flache Fuß mit der Kante auf.
 		var to: Vector3 = h.position + Vector3.UP * (0.02 + 0.28 * sqrt(1.0 - h.normal.y * h.normal.y) / h.normal.y)
 		# Schmales wie ein Geländer überspringt man, statt darauf stehen zu bleiben.
 		var behind := over + dir * 0.16
-		var thin := space.intersect_ray(PhysicsRayQueryParameters3D.create(behind + Vector3.UP * GRAB, Vector3(behind.x, to.y - 0.3, behind.z), 1)).is_empty()
+		var thin := space.intersect_ray(PhysicsRayQueryParameters3D.create(behind + Vector3.UP * high, Vector3(behind.x, to.y - 0.3, behind.z), 1)).is_empty()
 		if thin and _railing(h.collider):
 			to += dir * 0.36
 		var up := Vector3.UP * (to.y - global_position.y)
 		if test_move(global_transform, up) or test_move(global_transform.translated(up), to - global_position - up):
 			continue
-		_ledge = [global_position, to, 0.22 + 0.22 * up.y, dir]
+		_ledge = [global_position, to, (0.22 + 0.22 * up.y) * (0.5 if gloves else 1.0), dir]
 		climbing = 0.001
 		velocity = Vector3.ZERO
 		return true
 	return false
+
+
+## Jetpack: Leertaste in der Luft noch einmal drücken und halten. Mit Schwebedüse bleibt man danach oben.
+func _fly(delta: float, space: bool, want: Vector3) -> void:
+	var was := jet > 0.0
+	jet = 0.0
+	hovering = false
+	_dash -= delta
+	if is_on_floor():
+		_again = false
+		flown = false
+		fuel = minf(1.0, fuel + delta / 1.2)
+	if not space:
+		_again = true
+	var endless := site.has(pid, "mu")
+	if endless:
+		fuel = 1.0
+	var tank := JET * (2.0 if site.has(pid, "mt") else 1.0)
+	if not is_on_floor() and can_act() and site.has(pid, "mj") and fuel > 0.0:
+		if space and (_again or auto_jet):
+			jet = 1.0
+			flown = true
+			fuel -= delta / tank
+		elif flown and site.has(pid, "mh"):
+			hovering = true
+			fuel -= delta / tank * 0.08
+		var shift := Input.is_physical_key_pressed(KEY_SHIFT)
+		if shift and not _shift and site.has(pid, "mn") and _dash <= 0.0 and want.length() > 0.5:
+			_dash = 0.45
+			_dash_dir = want.normalized()
+			flown = true
+			fuel -= 0.25
+			jetted.emit(true)
+	_shift = Input.is_physical_key_pressed(KEY_SHIFT)
+	fuel = clampf(fuel, 0.0, 1.0)
+	if _dash > 0.0:
+		velocity.x = _dash_dir.x * 14.0
+		velocity.z = _dash_dir.z * 14.0
+		velocity.y = maxf(velocity.y, 0.0)
+		_top = global_position.y
+	if was != (jet > 0.0):
+		jetted.emit(jet > 0.0)
+
+
+## Seilhaken: zieht bis dicht vor die Stelle, dort geht es mit einem kleinen Schwung nach oben weiter.
+func launch(at: Vector3) -> void:
+	hook = at
+	_pull = 0.0
+	hooked.emit()
+
+
+func _reel(delta: float) -> void:
+	_pull += delta
+	var to := hook - (global_position + Vector3(0, 1.0, 0))
+	var before := global_position
+	velocity = to.normalized() * 15.0
+	move_and_slide()
+	_top = global_position.y
+	if to.length() < 1.1 or _pull > 2.5 or _pull > 0.15 and global_position.distance_to(before) < 0.03:
+		var on := Vector3(to.x, 0, to.z).normalized()
+		velocity = on * 2.5 + Vector3.UP * (5.6 if hook.y > global_position.y + 0.3 else 1.0)
+		hook = Vector3.INF
+
+
+func riding() -> bool:
+	return not _rope.is_empty() or hook != Vector3.INF
+
+
+const ROPE := 2.2              ## Höhe des Seils über den Fußpunkten
+
+func ride(ends: Array[Vector3], from: int) -> void:
+	if ends.size() == 2:
+		_rope = [ends[from], ends[1 - from], 0.0]
+
+
+func _slide(delta: float, jump: bool) -> void:
+	var far: float = (_rope[0] as Vector3).distance_to(_rope[1])
+	_rope[2] += delta * minf(9.0, 3.0 + _rope[2] * 3.0)
+	var k: float = clampf(_rope[2] / far, 0.0, 1.0)
+	global_position = (_rope[0] as Vector3).lerp(_rope[1], k) + Vector3.UP * (0.12 - 0.35 * sin(k * PI) * clampf(far / 30.0, 0.0, 1.0))
+	velocity = Vector3.ZERO
+	_top = global_position.y
+	if k >= 1.0 or jump and _rope[2] > 1.0:
+		_rope = []
+
+
+## An eine andere Stelle versetzen, ohne dass es als Sturz zählt
+func jump_to(at: Vector3) -> void:
+	global_position = at
+	velocity = Vector3.ZERO
+	_top = at.y
+	_rope = []
+	hook = Vector3.INF
+	reset_physics_interpolation()
 
 
 func _railing(body: Object) -> bool:

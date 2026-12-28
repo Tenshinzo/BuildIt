@@ -180,7 +180,7 @@ func _ride_up(id: int) -> void:
 	var at: Vector3 = things[id].at.origin
 	for s: float in [-1.0, 1.0]:
 		if at.y < 0.6 and Vector2(at.x - s * LIFT_X, at.z - LIFT_Z).length() < 2.6:
-			things[id].at = Transform3D(Basis(), Vector3(s * (LIFT_X + 0.18), DECK, -2.5 + 0.62 * _on_deck(s)))
+			things[id].at = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(s * (LIFT_X + 0.31), DECK, -2.3 + 0.85 * _on_deck(s)))
 
 
 func _on_deck(side: float) -> int:
