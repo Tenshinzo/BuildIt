@@ -95,7 +95,7 @@ func _ready() -> void:
 	check(await _stand(Vector3(12, 0.05, 0)) == "step_grass", "Draußen wieder Gras")
 	await _wait(0.8)
 	check(s._reverb.wet < 0.01, "Draußen hallt es nicht")
-	for key in ["bench", "buy", "deny", "early", "land", "step_stone"]:
+	for key in ["bench", "buy", "deny", "early", "land", "step_stone", "take_glass", "set_glass", "glass_break"]:
 		s.play(key); await _wait(1.2)
 	game.site.clock = 0.9
 	await _wait(8.0)

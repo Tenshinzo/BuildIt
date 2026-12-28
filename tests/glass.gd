@@ -53,9 +53,12 @@ func _ready() -> void:
 	await _put(Vector3(3.6, 1.95, 0.0))
 	var broken := [0]
 	s.pane_broken.connect(func(_i: int, _at: Transform3D) -> void: broken[0] += 1)
+	var loud := [0]
+	game.panes.child_entered_tree.connect(func(n: Node) -> void: loud[0] += int(n is AudioStreamPlayer3D))
 	await _put(Vector3(7.0, 2.0, 0.0))
 	await _wait(1.0)
 	check(broken[0] == 1 and s.carrying(1) < 0, "Beim Sturz zerbrochen")
+	check(loud[0] == 1, "Es klirrt genau einmal")
 	check(game.views[slot]._solid.visible, "Eingesetztes Glas ist sichtbar")
 	print("OK" if fails == 0 else "FEHLER: %d" % fails)
 	get_tree().quit(int(fails > 0))
