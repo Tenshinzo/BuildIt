@@ -50,6 +50,9 @@ var map_out := false           ## die eigene Karte liegt am Boden
 var reading := false           ## schaut auf eine Karte, setzt chart.gd
 var _kneel := 0.0
 var sip := 0.0                 ## trinkt gerade Kaffee, Sekunden bis zum Ende
+var warp := 0.0                ## Rückruf, läuft von 0 auf 1, versetzt wird in der Mitte
+var _warp_goal := Vector3.ZERO
+var _veil: ColorRect
 var toss := 0.0                ## wirft gerade Material
 var auto_jet := false          ## für die Testläufe
 var _again := false            ## Leertaste seit dem Absprung losgelassen
@@ -108,7 +111,7 @@ func look(relative: Vector2) -> void:
 
 ## Darf gerade etwas tun: kein Fenster offen und nicht benommen
 func can_act() -> bool:
-	return active and stun <= 0.0 and unroll < 0.0
+	return active and stun <= 0.0 and unroll < 0.0 and warp <= 0.0
 
 
 func shake(amount: float) -> void:
@@ -128,6 +131,9 @@ func _physics_process(delta: float) -> void:
 	stun = maxf(stun - delta, 0.0)
 	sip = maxf(sip - delta, 0.0)
 	toss = maxf(toss - delta, 0.0)
+	if warp > 0.0:
+		_warping(delta)
+		return
 	var dir := auto_move if stun <= 0.0 else Vector2.ZERO
 	if can_act():
 		dir += Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
@@ -332,6 +338,51 @@ func jump_to(at: Vector3) -> void:
 	reset_physics_interpolation()
 
 
+## Rückruf: wie jump_to, aber mit Lichtsäule und kurzer Blende
+func warp_to(at: Vector3) -> void:
+	if warp > 0.0:
+		return
+	_warp_goal = at
+	warp = 0.001
+	velocity = Vector3.ZERO
+	jet = 0.0
+	hovering = false
+	climbing = 0.0
+	_ledge = []
+	_rope = []
+	hook = Vector3.INF
+	Warp.show_at(get_parent(), global_position, true)
+
+
+func _warping(delta: float) -> void:
+	var before := warp
+	warp += delta / Warp.TIME
+	if before < 0.5 and warp >= 0.5:
+		jump_to(_warp_goal)
+		Warp.show_at(get_parent(), global_position, false)
+	if warp >= 1.0:
+		warp = 0.0
+
+
+## Blende vor den Augen beim Rückruf
+func _show_veil() -> void:
+	if _veil == null:
+		if warp <= 0.0:
+			return
+		var layer := CanvasLayer.new()
+		layer.layer = -1               # unter der Anzeige
+		add_child(layer)
+		_veil = ColorRect.new()
+		_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_veil.material = ShaderMaterial.new()
+		_veil.material.shader = load("res://shaders/warp_view.gdshader")
+		layer.add_child(_veil)
+	_veil.visible = warp > 0.0
+	_veil.material.set_shader_parameter("k", smoothstep(0.0, 0.46, warp) * (1.0 - smoothstep(0.54, 1.0, warp)))
+	_veil.material.set_shader_parameter("side", 1.0 if warp < 0.5 else -1.0)
+
+
 func _railing(body: Object) -> bool:
 	return body.has_meta("railing")
 
@@ -380,7 +431,8 @@ func _process(delta: float) -> void:
 	_bob += delta * v * 1.75
 	var amp := clampf(v / 4.0, 0.0, 1.2)
 	var body := get_global_transform_interpolated().origin
-	cam.fov = lerpf(cam.fov, 46.0 if reading else 74.0, 1.0 - exp(-delta * 6.0))
+	cam.fov = lerpf(cam.fov, 46.0 if reading else 74.0 + 30.0 * Warp.pinch(warp), 1.0 - exp(-delta * (16.0 if warp > 0.0 else 6.0)))
+	_show_veil()
 	_kneel = lerpf(_kneel, 1.0 if unroll >= 0.0 and stun <= 0.0 else 0.0, 1.0 - exp(-delta * 7.0))
 	cam.global_position = body + Vector3(0, EYE - Robot.KNEEL * _kneel - 0.98 * lying - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)
 	cam.rotation = Vector3(pitch + sin(daze) * 0.06 * lying + randf_range(-1, 1) * _shake * 0.4, yaw + randf_range(-1, 1) * _shake * 0.4, cos(_bob) * 0.0016 * amp + cos(daze) * 0.11 * lying)

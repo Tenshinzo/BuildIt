@@ -20,8 +20,10 @@ const SHOULDER := Vector3(0.215, 0.44, 0.0)     ## vom Becken aus
 const UPPER := 0.27
 const LOWER := 0.27
 const TOOL_SIZE := 1.2
+const LEAP_READY := 0.14         ## Anteil eines Sprungs, in dem die Figur noch am Boden in die Hocke geht
 const KNEEL := 0.52              ## um so viel sinken die Augen beim Knien
 const HANG_ROPE := 1.985         ## Höhe des Seils über den Füßen beim Hängen
+const HAUL := Vector3(0, 0.74, -0.52)    ## Ursprung einer getragenen Materialkiste im Raum der Figur
 const BARROW := Vector3(0, 0, -0.40)     ## Ursprung der Schubkarre im Raum der Figur
 
 var velocity := Vector3.ZERO     ## im Raum der Figur
@@ -45,12 +47,20 @@ var swap := 0.0                  ## Werkzeugwechsel, läuft von 1 auf 0
 var jet := 0.0                   ## Schub des Jetpacks, 0 bis 1
 var hover := false               ## schwebt auf der Stelle
 var push := false                ## schiebt die Schubkarre, die Figur zeigt sie dann selbst
+var haul := false                ## trägt eine Materialkiste vor dem Bauch, zeichnet gear.gd bei HAUL
 var hang := false                ## hängt an der Seilrutsche, das Seil läuft HANG_ROPE über den Füßen
 var drink := 0.0                 ## Verlauf von 0 bis 1, dazwischen ist der Becher am Mund
 var unroll := -1.0               ## Verlauf der Blaupause (MapRoll.progress), solange sie daran kniet, sonst -1
 var map_out := false             ## die Karte liegt am Boden, am Gürtel fehlt sie dann
 var hook := Vector3.INF          ## Seilhaken in der Welt, INF ist keiner
 var throwing := 0.0              ## Weitwurf, läuft von 1 auf 0
+var warp := 0.0                  ## Verlauf des Rückrufs, 0 bis 1
+var boots := false:              ## Helfer-Robo: Düsen in den Füßen, eigene Haltung in der Luft und beim Landen
+	set(v):
+		if v and not boots:
+			_put_boots()
+		boots = v
+var thrust := 0.0                ## Schub der Fußdüsen, 0 bis 1. Am Boden heißt er: gleich geht es los
 var eye := Vector3(0, 1.66, 0)   ## Augen im Raum der Figur
 
 var _arm := Arm.new()
@@ -89,6 +99,13 @@ var _fly := 0.0
 var _push := 0.0
 var _hang := 0.0
 var _kneel := 0.0
+var _pinched := false
+var _jets: Array[Node3D] = []    ## Flammen unter den Füßen
+var _soar := 0.0
+var _rise := 0.0                 ## 1 steigt, 0 fällt
+var _crouch := 0.0
+var _land := 0.0
+var _landing := 0.0
 var _map: Node3D                 ## Blaupause am Gürtel, solange sie nicht ausgerollt ist
 var _flames: Array[Node3D] = []
 var _box: Node3D                 ## Schwebekiste, folgt mit etwas Abstand
@@ -312,7 +329,57 @@ static func _reach(a: Vector3, goal: Vector3, l1: float, l2: float, pole: Vector
 	return [a + dir * x + side * h, a + dir * far]
 
 
+func _put_boots() -> void:
+	for i in 2:
+		_show(_p["foot%d" % i], gear("Fussduese"))
+		for x: float in [-0.052, 0.052]:
+			var f := _show(_p["foot%d" % i], gear("Flamme"), _flame())
+			f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			f.position = Vector3(x, -0.045, 0.030)
+			f.visible = false
+			_jets.append(f)
+
+
+## Großer Sprung von a nach b oder Fall hinunter: [Ort, Schub] für u von 0 bis 1. Reine Rechnung ohne Szene.
+## Bis LEAP_READY geht er am Boden in die Hocke, danach läuft es waagerecht gleichmäßig.
+static func leap(a: Vector3, b: Vector3, u: float) -> Array:
+	if u <= LEAP_READY:
+		return [a, 0.8 * maxf(u, 0.0) / LEAP_READY]
+	var v := minf((u - LEAP_READY) / (1.0 - LEAP_READY), 1.0)
+	var top := _apex(a, b)
+	var up := sqrt(top - a.y)
+	var turn := up / (up + sqrt(top - b.y))
+	var at := a.lerp(b, v)
+	if v < turn:
+		var s := v / turn
+		at.y = lerpf(a.y, top, 1.0 - (1.0 - s) * (1.0 - s))
+		return [at, lerpf(1.0, 0.25, s)]
+	var s := (v - turn) / (1.0 - turn)
+	at.y = lerpf(top, b.y, s * s * (1.6 - 0.6 * s * s))       # kurz vor dem Boden bremsen die Düsen
+	return [at, 0.25 * (1.0 - smoothstep(0.0, 0.25, s)) + 0.9 * smoothstep(0.55, 0.75, s)]
+
+
+static func leap_time(a: Vector3, b: Vector3) -> float:
+	var top := _apex(a, b)
+	var air := sqrt((top - a.y) * 0.32) + sqrt((top - b.y) * 0.32)
+	return maxf(air, Vector2(b.x - a.x, b.z - a.z).length() / 5.0) / (1.0 - LEAP_READY)
+
+
+static func _apex(a: Vector3, b: Vector3) -> float:
+	return maxf(a.y, b.y) + 0.35 + 0.2 * absf(b.y - a.y)
+
+
+func _pinch() -> void:
+	if warp <= 0.0 and not _pinched:
+		return
+	_pinched = warp > 0.0
+	var k := Warp.pinch(warp)
+	scale = Vector3(lerpf(1.0, 0.04, k), lerpf(1.0, 1.4, k), lerpf(1.0, 0.04, k))
+	visible = k < 0.98
+
+
 func animate(delta: float) -> void:
+	_pinch()
 	_time += delta
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	var speed := flat.length()
@@ -325,9 +392,15 @@ func animate(delta: float) -> void:
 	_hang = ease_in.call(_hang, 1.0 if hang and not stunned else 0.0, 14.0)
 	_kneel = ease_in.call(_kneel, 1.0 if unroll >= 0.0 and not stunned else 0.0, 7.0)
 	_climb = ease_in.call(_climb, 1.0 if climbing and not stunned else 0.0, 16.0)
-	_work = ease_in.call(_work, 1.0 if action >= 0 and not (stunned or push or hang or unroll >= 0.0) else 0.0, 12.0)
+	_work = ease_in.call(_work, 1.0 if action >= 0 and not (stunned or push or hang or haul or unroll >= 0.0) else 0.0, 12.0)
+	_soar = ease_in.call(_soar, 1.0 if boots and not grounded and not stunned else 0.0, 14.0)
+	_rise = ease_in.call(_rise, clampf(velocity.y * 0.5 + 0.5, 0.0, 1.0), 9.0)
+	_crouch = ease_in.call(_crouch, 1.0 if boots and grounded and thrust > 0.0 else 0.0, 18.0)
+	_landing = move_toward(_landing, 0.0, delta / 0.65)
+	_land = ease_in.call(_land, smoothstep(0.0, 0.5, _landing), 26.0)
 	if grounded and not _was_grounded:
-		_squash = 1.0
+		_squash = 0.0 if boots else 1.0
+		_landing = 1.0 if boots else 0.0
 	_was_grounded = grounded
 	_squash = move_toward(_squash, 0.0, delta * 4.5)
 	var stride := clampf(0.30 + speed * 0.10, 0.35, 0.85)
@@ -353,17 +426,21 @@ func animate(delta: float) -> void:
 		var sit := Vector3(s * 0.20, ANKLE + 0.01, -0.70 + 0.04 * s)
 		air = air.lerp(Vector3(s * 0.085, 0.15 + 0.03 * s + 0.02 * sin(_time * 3.0 + i), 0.24 - 0.05 * s), _fly)      # Beine hängen nach hinten
 		air = air.lerp(Vector3(s * 0.075, 0.13 + 0.03 * s, 0.10 + 0.10 * sin(_time * 2.6 + i * 0.5)), _hang)
+		var glide := Vector3(s * 0.12, 0.30 if i == 0 else 0.10, -0.16 if i == 0 else 0.12).lerp(Vector3(s * 0.075, 0.03, 0.16 - 0.03 * s), _rise)      # steigen: gestreckt, fallen: ein Knie vorn
+		air = air.lerp(glide, _soar)
+		walk = walk.lerp(Vector3(s * 0.13, ANKLE, -0.20 if i == 0 else 0.26), _land)
 		feet[i] = walk.lerp(air, maxf(_air, _hang)).lerp(Vector3(s * 0.12, ANKLE, 0.10), _kneel).lerp(sit, _sit)
-		tilt[i] = lerpf(lerpf(tilt[i], -0.35, _air), 1.15, _sit)
+		tilt[i] = lerpf(lerpf(lerpf(tilt[i], -0.55 * _land * i, _land), lerpf(-0.35, lerpf(-0.10, -0.75, _rise), _soar), _air), 1.15, _sit)
 
 	# Becken, Brust, Kopf
 	var bob := absf(sin(_phase)) * (0.035 + 0.02 * run) * _walk
 	var breath := sin(_time * 1.9) * 0.006 * (1.0 - _walk)
 	var hip := Vector3(sin(_phase) * 0.012 * _walk, HIP - 0.035 * _walk - 0.03 * run + bob + breath - _squash * sin(_squash * PI) * 0.16, 0)
 	hip.y -= maxf(0.0, -pitch - 0.55) * 0.35 * _work        # für Arbeit am Boden in die Knie
+	hip.y -= 0.24 * _crouch + 0.36 * _land * (1.0 - _soar)
 	hip = hip.lerp(Vector3(0, 0.34, 0.02), _kneel).lerp(Vector3(0, 0.12, 0.05), _sit)
 	var swirl := Vector2(cos(_time * 3.2), sin(_time * 3.2)) * _sit
-	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.10 * _air * (1.0 - _hang) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - 0.16 * _push - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
+	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.30 * _crouch - 0.62 * _land * (1.0 - _soar) - lerpf(0.02, 0.16, _rise) * _soar - 0.10 * _air * (1.0 - _hang) * (1.0 - _soar) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - 0.16 * _push - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
 	var turn := sin(_phase) * 0.10 * _walk
 	var body := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, lean) * Basis(Vector3.BACK, swirl.x * 0.10 - ahead.x * 0.06 * _walk)
 	_p.pelvis.transform = Transform3D(Basis(Vector3.UP, -turn), hip)
@@ -416,6 +493,9 @@ func _extras(delta: float) -> void:
 	for i in _flames.size():
 		_flames[i].visible = fire > 0.02
 		_flames[i].scale = Vector3(0.8 + 0.3 * fire, maxf(fire, 0.05) * (1.45 + 0.18 * sin(_time * 41.0 + i * 2.0)), 0.8 + 0.3 * fire)
+	for i in _jets.size():
+		_jets[i].visible = thrust > 0.02
+		_jets[i].scale = Vector3(0.55 + 0.2 * thrust, thrust * (1.05 + 0.15 * sin(_time * 43.0 + i * 2.0)) + 0.05, 0.55 + 0.2 * thrust)
 	if _box:
 		var goal := global_transform * BOX.translated(Vector3(0, 0.035 * sin(_time * 1.7), 0))
 		if _box_at.origin.distance_to(goal.origin) > 5.0:
@@ -455,7 +535,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		_old_tool = _last_tool
 		_last_tool = tool
 	_in_hand = _old_tool if swap > 0.5 else tool
-	var both := push or hang or unroll >= 0.0         # beide Hände belegt, alle Werkzeuge am Gürtel
+	var both := push or hang or haul or unroll >= 0.0         # beide Hände belegt, alle Werkzeuge am Gürtel
 	for i in 3:
 		if _belt[i]:
 			_belt[i].visible = i != _in_hand or carry or both
@@ -463,7 +543,8 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var from := hip + body * Vector3(-SHOULDER.x, SHOULDER.y, 0)
 	var free := Vector3(-0.05, -0.47 + 0.10 * _walk, -0.05 - sin(_phase) * 0.24 * _walk)
 	free = free.lerp(aim * 0.36 + Vector3(0.12, -0.14, 0), _work * 0.8)
-	free = free.lerp(Vector3(-0.34, 0.10 + 0.08 * sin(_time * 14.0), -0.12), _air).lerp(Vector3(0.09, 0.22, -0.06), _sit).lerp(Vector3(0.02, 0.18, -0.42), _climb)
+	free = free.lerp(Vector3(-0.07, -0.44, 0.22), _crouch).lerp(Vector3(0.10, -0.50, -0.16), _land)
+	free = free.lerp(Vector3(-0.34, 0.10 + 0.08 * sin(_time * 14.0), -0.12).lerp(Vector3(-0.36, -0.10, 0.06).lerp(Vector3(-0.15, -0.46, 0.14), _rise), _soar), _air).lerp(Vector3(0.09, 0.22, -0.06), _sit).lerp(Vector3(0.02, 0.18, -0.42), _climb)
 	hold = Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3(0, hip.y - HIP + 0.24, -0.42 + minf(0.0, body.z.y) * 0.3))
 	var goal := from + free
 	if carry:
@@ -472,7 +553,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	goal.y = maxf(goal.y, 0.05)
 	_hand[0] = goal if not _started else (_hand[0] as Vector3).lerp(goal, ease_hand)
 	var pole := Vector3(-0.55, -0.6, 0.6)
-	var lower := maxf(LOWER, from.distance_to(_hand[0]) - UPPER * 0.98) if hang or unroll >= 0.0 else LOWER      # beim Hängen und Ausrollen streckt sich der Arm
+	var lower := maxf(LOWER, from.distance_to(_hand[0]) - UPPER * 0.98) if hang or haul or unroll >= 0.0 else LOWER      # beim Hängen und Ausrollen streckt sich der Arm
 	var q := _reach(from, _hand[0], UPPER, lower, pole)
 	var front := aim.lerp(Vector3.FORWARD, 0.5)
 	_p.upper0.transform = _bone(from, q[0], front)
@@ -502,7 +583,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var t := tier if swap <= 0.0 else int(_tiers[_in_hand])
 	var grip := ToolModels.grip(_in_hand, t)
 	free = Vector3(0.05, -0.34, -0.24 - sin(_phase + PI) * 0.08 * _walk)
-	free = free.lerp(Vector3(0.34, 0.10 + 0.08 * sin(_time * 14.0 + 2.0), -0.12), _air * 0.35).lerp(Vector3(0.16, -0.40, 0.24), _sit).lerp(Vector3(-0.02, 0.18, -0.42), _climb)
+	free = free.lerp(Vector3(0.34, 0.10 + 0.08 * sin(_time * 14.0 + 2.0), -0.12).lerp(Vector3(0.18, -0.42, 0.10), _soar), _air * lerpf(0.35, 1.0, _soar)).lerp(Vector3(0.16, -0.40, 0.24), _sit).lerp(Vector3(-0.02, 0.18, -0.42), _climb)
 	var turn := _hold(_in_hand, t)
 	goal = from + free
 	goal.y = maxf(goal.y, 0.05)
@@ -536,6 +617,8 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 func _busy(side: float) -> Vector3:
 	if unroll >= 0.0:
 		return MapRoll.grip(unroll, side) - Vector3(0, 0, position.z if _shadow_layer else 0.0)      # die eigene Figur steht etwas hinter den Augen
+	if haul:
+		return HAUL + Vector3(side * 0.40, 0.20, 0.10)
 	if hang:
 		return Vector3(side * 0.13, HANG_ROPE - 0.185, _ahead())
 	return BARROW + Vector3(side * 0.260, 0.795 + 0.012 * sin(_phase * 2.0) * _walk, 0.03)
@@ -548,7 +631,7 @@ func _ahead() -> float:
 
 ## Was die linke Hand außer der Reihe tut
 func _left_job(goal: Vector3, from: Vector3, body: Basis) -> Vector3:
-	if push or hang or unroll >= 0.0:
+	if push or hang or haul or unroll >= 0.0:
 		return _busy(-1.0)
 	if hook != Vector3.INF:
 		return from + (to_local(hook) - from).normalized() * 0.50

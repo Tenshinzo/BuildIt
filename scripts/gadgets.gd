@@ -200,7 +200,7 @@ func _do(id: String) -> bool:
 			return ok
 		"mr":
 			if back != Vector3.INF:
-				p.jump_to(back)
+				p.warp_to(back)
 				back = Vector3.INF
 				game.sounds.play("buy")
 				return true
@@ -209,7 +209,7 @@ func _do(id: String) -> bool:
 			back = p.global_position
 			_back_left = RECALL_BACK
 			recall = RECALL
-			p.jump_to(World.DEPOT + Vector3(-0.9, 0.05, 0.0))
+			p.warp_to(World.DEPOT + Vector3(-0.9, 0.05, 0.0))
 			game.sounds.play("buy")
 			return true
 		"ro":

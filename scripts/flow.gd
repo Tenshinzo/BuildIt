@@ -29,7 +29,7 @@ func _ready() -> void:
 		s.stone(Vector3(0.15, 0.10, 0.12), 3, 0.010, 0.020, 0.05)
 		var w := MeshKit.new()
 		w.box(Vector3(), Vector3(0.075, 0.026, 0.34), Basis(), 0.004)
-		_look = [[s.mesh(), Mats.build(&"stone")], [w.mesh(), Mats.build(&"offcut")], [Shapes.screw(), Mats.brass()]]
+		_look = [[s.mesh(), Mats.build(&"rubble")], [w.mesh(), Mats.build(&"offcut")], [Shapes.screw(), Mats.brass()]]
 	site.player_changed.connect(func(pid: int) -> void: _fresh[pid] = true)
 	reset()
 

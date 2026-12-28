@@ -4,12 +4,14 @@ extends RefCounted
 
 const TONES: Array[Color] = [Color(0.16, 0.62, 1.0), Color(1.0, 0.50, 0.10), Color(0.74, 0.30, 1.0), Color(0.10, 0.85, 0.60)]
 
-## Bauteil-Material -> [Textur, Einstellungen]
+## Bauteil-Material -> [Textur, Einstellungen]. Farbe und Muster hängen bei oak und stone vom Ort ab, damit jedes
+## Teil anders aussieht. Was sich bewegt, braucht offcut (Holz) oder rubble (Stein), sonst rutscht die Textur.
 const BUILD := {
 	&"stone": ["plain", {"scale": 0.7, "normal_strength": 0.7, "base": Color(0.66, 0.68, 0.70), "calm": 0.8, "rough_mul": 1.05, "age": 0.2, "vary": 0.07}],
 	&"plaster": ["plain", {"scale": 0.45, "base": Color(0.93, 0.93, 0.91), "calm": 0.92, "rough_mul": 1.1, "normal_strength": 0.4, "vary": 0.01, "age": 0.06}],
 	&"oak": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "vary": 0.10}],
 	&"offcut": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "vary": 0.0, "carried": true}],
+	&"rubble": ["plain", {"scale": 0.7, "normal_strength": 0.7, "base": Color(0.66, 0.68, 0.70), "calm": 0.8, "rough_mul": 1.05, "vary": 0.0, "carried": true}],
 	&"slate": ["plain", {"scale": 0.9, "base": Color(0.20, 0.215, 0.24), "calm": 0.95, "rough_mul": 0.9, "normal_strength": 0.5, "vary": 0.12, "age": 0.05}],
 	&"slate_plain": ["plain", {"scale": 1.0, "base": Color(0.14, 0.15, 0.17), "calm": 1.0, "rough_mul": 0.7, "normal_strength": 0.2, "age": 0.05}],
 }
