@@ -31,7 +31,8 @@ var _feed := VBoxContainer.new()
 var _gift := {}                 ## laufende Übergabe: gleiche Lieferungen zählen zusammen
 var net: Net
 var gadgets: Gadgets
-var _gadget := UiKit.label("", 18)
+var _gadget := GadgetBar.new()
+var guide: Guide               ## rückt nach oben, solange die Geräteanzeige darunter Platz braucht
 var _boosts := UiKit.label("", 17, UiKit.GOOD)
 var _earned := UiKit.label("", 18, UiKit.GOOD)
 var _count_wait := 0.0
@@ -88,12 +89,10 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	add_child(_mic)
 
 	_build_belt()
-	for l: Label in [_gadget, _boosts, _earned]:
+	for l: Label in [_boosts, _earned]:
 		l.add_theme_constant_override("outline_size", 6)
 		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
-	_gadget.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_low.add_child(_gadget)
-	_low.move_child(_gadget, 0)
+	add_child(_gadget)
 	_boosts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_low.add_child(_boosts)
 	_low.move_child(_boosts, 0)
@@ -307,8 +306,10 @@ func _remaining() -> String:
 func _process(delta: float) -> void:
 	if site == null:
 		return
-	_gadget.text = gadgets.hint() if gadgets and player.active else ""
-	_gadget.visible = _gadget.text != ""
+	var hint: String = gadgets.hint() if gadgets and player.active else ""
+	_gadget.show_gadget(gadgets.icon() if hint else "", hint)
+	if guide:
+		guide.lift(_gadget.height())
 	_boosts.text = _boosting()
 	_boosts.visible = _boosts.text != ""
 	_shown_money = lerpf(_shown_money, site.money, 1.0 - exp(-delta * 10.0))

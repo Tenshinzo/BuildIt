@@ -20,6 +20,7 @@ const LIST := {
 	"if": "Colour filter",
 	"sn": "Get out the sniper rifle",
 }
+const WIDE := "      "           ## trennt im Hinweis das Gerät vom Rad
 const NONE := "none"             ## Feld „Unequip“
 const RECALL := 600.0
 const RECALL_BACK := 120.0       ## so lange kann man zurückspringen
@@ -80,6 +81,16 @@ func next() -> void:
 	var all := choices()
 	if all:
 		choose(all[(all.find(_chosen()) + 1) % all.size()])
+
+
+## Welches Symbol zum Hinweis gehört
+func icon() -> String:
+	var pid: int = game.player.pid
+	if game.site.field.hauling(pid) >= 0:
+		return "vk"
+	if game.site.field.pushing(pid) >= 0:
+		return "wl"
+	return "sn" if game.prank.out else _chosen()
 
 
 ## Text für die Anzeige, leer ohne Geräte

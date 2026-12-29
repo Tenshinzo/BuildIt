@@ -150,6 +150,7 @@ func _ready() -> void:
 	weld.game = self
 	add_child(weld)
 	hud.gadgets = gadgets
+	hud.guide = guide
 	wheel.gadgets = gadgets
 	ui.add_child(wheel)
 	player.add_child(jet)

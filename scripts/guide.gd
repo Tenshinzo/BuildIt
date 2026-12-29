@@ -58,6 +58,16 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 		_did.out = m)
 
 
+var _up := 0.0
+
+## Platz lassen für das, was unter der Tafel steht
+func lift(by: float) -> void:
+	if by != _up:
+		offset_top += _up - by
+		offset_bottom += _up - by
+		_up = by
+
+
 func bought() -> void:
 	_did.bought = true
 
