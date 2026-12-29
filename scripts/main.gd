@@ -631,7 +631,7 @@ func _enclosed() -> float:
 	var at := player.global_position
 	if plan.kind != Plan.HOUSE or absf(at.x) > Plan.HALF_X or absf(at.z) > Plan.HALF_Z or at.y > Plan.PLATE:
 		return 0.0
-	return [0.0, 0.0, 0.45, 1.0, 1.0][site.stage]
+	return [0.0, 0.0, 0.45, 1.0, 1.0, 1.0][site.stage]
 
 
 func _on_part_changed(id: int) -> void:

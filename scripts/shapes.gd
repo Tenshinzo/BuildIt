@@ -66,6 +66,20 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 	return m.mesh()
 
 
+## Schweißnaht mit Schuppen, vom Ursprung aus entlang +y
+static func bead(length: float) -> Mesh:
+	var m := MeshKit.new()
+	var line := []
+	var n := maxi(3, roundi(length / 0.012))
+	for i in n + 1:
+		var y := length * i / n
+		line.append(Vector2(0.0075, y))
+		if i < n:
+			line.append(Vector2(0.0110, y + length / n * 0.55))
+	m.lathe(Vector3.ZERO, line, 10)
+	return m.mesh()
+
+
 ## Doppel-T-Träger entlang x, um seine Mitte
 static func girder(m: MeshKit, s: Vector3) -> void:
 	var t := 0.018

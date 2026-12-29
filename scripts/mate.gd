@@ -217,7 +217,7 @@ func _process(delta: float) -> void:
 		if _walked > 1.9:
 			_walked = 0.0
 			_play("step_wood" if at.y > 0.2 else "step_grass")
-	_run("weld_loop" if robot.arc else Sounds.loop_of(robot.action, robot.tier) if robot.action >= 0 else "")
+	_run(Sounds.WELDERS[site.tier(pid, Plan.WELD) if site and site.players.has(pid) else 0] + "_loop" if robot.arc else Sounds.loop_of(robot.action, robot.tier) if robot.action >= 0 else "")
 	if robot.action == Plan.SAW and robot.tier < 2:
 		var half := floori(_stroke / PI)
 		_stroke += delta * 9.5
@@ -252,7 +252,7 @@ func _moves(s: Dictionary, delta: float) -> void:
 	robot.swap = _swap
 	robot.jet = 1.0 if s.more & 1 else 0.0
 	robot.hover = bool(s.more & 2)
-	robot.haul = site != null and site.field.hauling(pid) >= 0
+	robot.haul = site != null and site.field.hands(pid) >= 0
 	_jet.fly(robot.jet > 0.0 or robot.hover, maxf(robot.jet, 0.25 if Vector2(robot.velocity.x, robot.velocity.z).length() > 1.0 else 0.0))
 	robot.hang = bool(s.more & 8)
 	robot.drink = _drink

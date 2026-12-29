@@ -197,7 +197,7 @@ func _list(site: Site, plan: Plan) -> void:
 		_text(Vector2(LIST_X, y), "Done" if ready else "%d %%" % floori(share * 100.0), 32, UiKit.GOOD if ready else LINE, 440, HORIZONTAL_ALIGNMENT_RIGHT)
 		draw_rect(Rect2(LIST_X, y + 14, 440, 16), Color(0, 0, 0, 0.35))
 		draw_rect(Rect2(LIST_X, y + 14, 440 * share, 16), UiKit.GOOD if ready else UiKit.BRASS)
-	for i in 4:
-		var at := Vector2(LIST_X + (i % 2) * 220, 880 + (i / 2) * 48)
+	for i in 5:
+		var at := Vector2(LIST_X + (i % 3) * 150, 880 + (i / 3) * 48)
 		draw_rect(Rect2(at - Vector2(0, 24), Vector2(28, 28)), Mats.TONES[i])
-		_text(at + Vector2(40, 2), ["Hammer", "Saw", "Screw", "Glass"][i], 28)
+		_text(at + Vector2(40, 2), ["Hammer", "Saw", "Screw", "Fit", "Weld"][i], 28)

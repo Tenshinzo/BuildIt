@@ -10,6 +10,11 @@ const CRATE := 0
 const _BARROW := 1             ## Schubkarre aus Spielständen bis Version 0.3.1
 const LAMP := 2
 const MAST := 3
+const CART := 4                ## Stahlwagen, bag ist hier [Träger, Platten, Scheiben]
+const CART_ROOM := 6
+const CRANE := Vector3(-9.0, 0, 25.0)          ## Fuß des Krans, neben dem Lager
+const CRANE_FAR := 38.0        ## so weit reicht er
+const CRANE_PILE := 4          ## so viele Stücke dürfen an der Stelle warten
 const BOT_SPEED := 2.6
 const BOT_LOAD := 10                           ## Stücke Material je Gang zum Lager
 const BOT_LOADING := 1.5
@@ -34,6 +39,7 @@ var zip: Array[Vector3] = []     ## beide Enden der Seilrutsche, oder leer
 var lifts := [false, false]      ## links und rechts: soll oben sein?
 var bots := {}                   ## Kennung -> {own, act, nr, state, path, t, part, load, step, from: Kiste, aus der er holt, oder -1}
 var orders := {}                 ## Spieler -> Stelle, an der seine Robos zuerst arbeiten
+var crane := {}                  ## leer oder {at: markierte Stelle, t: seit der letzten Lieferung, kind: was gerade am Haken hängt, sonst -1}
 var maps := {}                   ## Spieler -> wo seine Karte ausgerollt liegt
 var drones := {}                 ## Nummer -> {to: Spieler, thing: Nummer oder -1, material, count, t}
 var _next := 1
@@ -59,6 +65,7 @@ func most(kind: int) -> int:
 	match kind:
 		CRATE: return 0 if not site.shared.has("vk") else (3 if site.shared.has("vb") else 1)
 		LAMP: return 3 if site.shared.has("ia") else 0
+		CART: return int(site.shared.has("wl"))
 	return int(site.shared.has("im"))
 
 
@@ -69,6 +76,16 @@ func room(id: int) -> int:
 func load_of(id: int) -> int:
 	var b: Array = things[id].bag
 	return b[0] + b[1] + b[2]
+
+
+## Den Stahlwagen, den dieser Spieler gerade schiebt, sonst -1
+func pushing(pid: int) -> int:
+	return _held(pid, CART)
+
+
+## Getragene Kiste oder geschobener Wagen, sonst -1
+func hands(pid: int) -> int:
+	return maxi(hauling(pid), pushing(pid))
 
 
 ## Die Kiste, die dieser Spieler gerade trägt, sonst -1
@@ -91,12 +108,12 @@ func lift_ready() -> bool:
 
 ## Kiste, Lampe oder Mast abstellen. Ist keine übrig, wandert die älteste Lampe oder eine leere Kiste.
 func place(pid: int, kind: int, at: Transform3D) -> bool:
-	if kind not in [CRATE, LAMP, MAST] or most(kind) == 0 or not _sane(at.origin) or not at.is_finite():
+	if kind not in [CRATE, LAMP, MAST, CART] or most(kind) == 0 or not _sane(at.origin) or not at.is_finite():
 		return false
 	var old := -1
 	if count(kind) >= most(kind):
 		for id: int in things:
-			if things[id].kind == kind and (kind != CRATE or load_of(id) == 0):
+			if things[id].kind == kind and (kind not in [CRATE, CART] or load_of(id) == 0 and things[id].by == 0):
 				old = id
 				break
 		if old < 0:
@@ -122,7 +139,7 @@ static func _sane(at: Vector3) -> bool:
 
 ## Kiste samt Inhalt tragen
 func grab(pid: int, id: int) -> bool:
-	if site.busy(pid) or not things.has(id) or things[id].kind != CRATE or things[id].by != 0:
+	if site.busy(pid) or not things.has(id) or things[id].kind not in [CRATE, CART] or things[id].by != 0:
 		return false
 	if site.remote.is_valid():
 		site.remote.call(&"grab", [id])
@@ -133,7 +150,7 @@ func grab(pid: int, id: int) -> bool:
 
 
 func let_go(pid: int, at: Transform3D) -> bool:
-	var id := hauling(pid)
+	var id := hands(pid)
 	if id < 0 or not at.is_finite() or not _sane(at.origin):
 		return false
 	if site.remote.is_valid():
@@ -144,6 +161,134 @@ func let_go(pid: int, at: Transform3D) -> bool:
 	_ride_up(id)
 	changed.emit()
 	return true
+
+
+# --- Stahlwagen ---
+
+## Was man vom Wagen bekommt, wenn man auf diese Art zeigt: dieselbe, sonst irgendetwas anderes, das daraufliegt. -1 ist leer.
+func on_cart(id: int, kind: int) -> int:
+	if not things.has(id) or things[id].kind != CART:
+		return -1
+	var bag: Array = things[id].bag
+	for k: int in [kind, Site.BEAM, Site.PLATE]:
+		if bag[k - 1] > 0:
+			return k
+	return -1
+
+
+## Was man trägt auf den Wagen legen
+func stow(pid: int, id: int) -> bool:
+	var kind := site.holds(pid)
+	if kind < Site.BEAM or not things.has(id) or things[id].kind != CART or load_of(id) >= CART_ROOM:
+		return false
+	if site.remote.is_valid():
+		site.remote.call(&"stow", [id])
+		return true
+	things[id].bag[kind - 1] += 1
+	site._use_up(site.carrying(pid))
+	changed.emit()
+	return true
+
+
+func unstow(pid: int, id: int, kind: int) -> bool:
+	if kind not in [Site.BEAM, Site.PLATE] or not things.has(id) or things[id].kind != CART or things[id].bag[kind - 1] <= 0 or not site.can_hold(pid, kind):
+		return false
+	if site.remote.is_valid():
+		site.remote.call(&"unstow", [id, kind])
+		return true
+	things[id].bag[kind - 1] -= 1
+	site.hand(pid, kind)
+	changed.emit()
+	return true
+
+
+# --- Kran ---
+
+## Stelle, an die der Kran liefert
+func set_crane(_pid: int, at: Transform3D) -> bool:
+	if not site.shared.has("wk") or not at.is_finite() or not _sane(at.origin) or Vector2(at.origin.x - CRANE.x, at.origin.z - CRANE.z).length() > CRANE_FAR:
+		return false
+	if site.remote.is_valid():
+		site.remote.call(&"set_crane", [at])
+		return true
+	if crane.is_empty():
+		crane = {"at": at.orthonormalized(), "t": crane_every() - crane_work(), "kind": -1}
+	else:
+		crane.at = at.orthonormalized()
+	changed.emit()
+	return true
+
+
+func crane_every() -> float:
+	return 12.0 if site.shared.has("wc") else 20.0
+
+
+## So lange ist er davon mit der Last unterwegs
+func crane_work() -> float:
+	return crane_every() * 0.55
+
+
+## Der Kran bringt, was für diesen Abschnitt noch fehlt. Ist nichts offen oder liegt an der Stelle schon genug, wartet er.
+func _lift(delta: float) -> void:
+	if crane.is_empty() or not site.shared.has("wk"):
+		return
+	var start := crane_every() - crane_work()
+	if crane.kind < 0 and crane.t + delta >= start:
+		crane.t = start
+		if site.remote.is_valid():
+			return
+		var kind := missing()
+		if kind < 0 or waiting() >= CRANE_PILE:
+			return
+		crane.kind = kind
+		changed.emit()
+	crane.t += delta
+	if crane.kind >= 0 and crane.t >= crane_every() and not site.remote.is_valid():
+		site.pane_changed.emit(site._add_piece(0, crane.kind, drop_spot()))
+		crane.kind = -1
+		crane.t = 0.0
+		changed.emit()
+
+
+## Freier Platz an der markierten Stelle: Träger und Scheiben nebeneinander, Platten aufeinander
+func drop_spot() -> Transform3D:
+	var x: Transform3D = crane.at
+	for i in CRANE_PILE + 1:
+		var at := x.origin + (Vector3(0, 0.036 * i, 0) if crane.kind == Site.PLATE else x.basis.z * 0.22 * i)
+		var free := true
+		for id: int in site.panes:
+			free = free and (site.panes[id].by != 0 or site.panes[id].at.origin.distance_to(at) > 0.03)
+		if free:
+			return Transform3D(x.basis, at)
+	return x
+
+
+## Stücke, die schon an der markierten Stelle liegen
+func waiting() -> int:
+	var n := 0
+	for id: int in site.panes:
+		var q: Dictionary = site.panes[id]
+		n += q.n if q.by == 0 and q.at.origin.distance_to(crane.at.origin) < 1.2 else 0
+	return n
+
+
+## Art, von der für die offenen Teile dieses Abschnitts am meisten fehlt, sonst -1
+func missing() -> int:
+	var need := [0, 0, 0]
+	for p in site.plan.parts:
+		if p.stage == site.stage and not site.is_done(p.id) and site.act(p.id) == Plan.PLACE:
+			need[p.piece()] += 1
+	for id: int in site.panes:
+		need[site.panes[id].kind] -= site.panes[id].n
+	for id: int in things:
+		if things[id].kind == CART:
+			need[Site.BEAM] -= things[id].bag[0]
+			need[Site.PLATE] -= things[id].bag[1]
+	if not site.shared.has("wg"):
+		need[Site.GLASS] = 0
+		need[Site.PLATE] = 0
+	var most_: int = need.max()
+	return need.rfind(most_) if most_ > 0 else -1
 
 
 ## Ob Drohnen diese Kiste nachfüllen
@@ -160,7 +305,7 @@ func set_auto(_pid: int, id: int, on: bool) -> bool:
 
 ## Aus einer Kiste in die Tasche. Wer selbst eine Kiste trägt, lädt in diese um.
 func unload(pid: int, id: int, material: int, many := 1) -> int:
-	if not things.has(id) or hauling(pid) == id or site.carrying(pid) >= 0:
+	if not things.has(id) or things[id].kind != CRATE or hauling(pid) == id or site.carrying(pid) >= 0 or pushing(pid) >= 0:
 		return 0
 	var n := mini(mini(many, things[id].bag[material]), site.space(pid))
 	if n <= 0:
@@ -315,6 +460,7 @@ func tick(delta: float) -> void:
 			drones.erase(id)
 	for key: String in bots:
 		bots[key].t += delta
+	_lift(delta)
 	if not host:
 		return
 	_roster -= delta
@@ -342,14 +488,16 @@ func _deliver(d: Dictionary) -> void:
 		site.add(d.to, d.material, mini(d.count, maxi(0, site.space(d.to))))
 
 
+const CREW := {Plan.HAMMER: "r1", Plan.SAW: "rs", Plan.SCREW: "rd", Plan.WELD: "wr"}       ## Tätigkeit -> Upgrade
+
 ## Wer mitbaut, bekommt seine Robos, wer geht, nimmt sie mit.
 func _enlist() -> void:
 	var fresh := false
 	var wanted := {}
 	for pid: int in site.present():
-		for act in 3:
-			if site.has(pid, ["r1", "rs", "rd"][act]):
-				for nr in 2 if site.has(pid, "rz") else 1:
+		for act: int in CREW:
+			if site.has(pid, CREW[act]):
+				for nr in 2 if site.has(pid, "rz") and act < 3 else 1:
 					wanted["%d:%d:%d" % [pid, act, nr]] = [pid, act, nr]
 	for key: String in bots.keys():
 		if not wanted.has(key):
@@ -448,6 +596,8 @@ func _state(b: Dictionary, state: int, path: PackedVector3Array) -> void:
 
 
 func _home(b: Dictionary) -> Vector3:
+	if b.act == Plan.WELD:
+		return World.DEPOT + Vector3(-1.4, 0, 4.4)
 	return World.DEPOT + [Vector3(1.2, 0, -2.2), Vector3(1.6, 0, 0.6), Vector3(1.6, 0, 3.0)][b.act] - Vector3(0.6 * b.nr, 0, 0)
 
 
@@ -505,7 +655,7 @@ func _choose(b: Dictionary) -> void:
 		if bots[key] != b and bots[key].state in [GO, WORK]:
 			taken[bots[key].part] = true
 	for p in site.plan.parts:
-		if p.stage > site.stage or taken.has(p.id) or not _wanted(b, p.id) or not reaches(b.own, p) or site.touched(p.id):
+		if p.stage > site.stage or taken.has(p.id) or not _wanted(b, p.id) or not (b.act == Plan.WELD or reaches(b.own, p)) or site.touched(p.id):
 			continue
 		var at := p.xform.origin
 		var cost := at.distance_to(here)
@@ -559,6 +709,11 @@ func reaches(pid: int, p: Plan.Part) -> bool:
 	return site.has(pid, ["r1", "rk", "rh"][height(p)])
 
 
+## Teile neben dem Haus: der Unterstand aus Stahl
+static func aside(p: Plan.Part) -> bool:
+	return p.since >= 4 and p.stage == 4
+
+
 func _inside(p: Plan.Part) -> bool:
 	if site.plan.kind != Plan.HOUSE:
 		return false
@@ -570,6 +725,9 @@ func spot(p: Plan.Part) -> Vector3:
 	var o := p.xform.origin
 	if site.plan.kind != Plan.HOUSE:
 		return Vector3(o.x, 0.0 if p.high < 0 else floorf(o.y), o.z + 0.9)
+	if aside(p):         # steht oder schwebt unter dem Dach des Unterstands
+		var to := (Plan.CARPORT - o) * Vector3(1, 0, 1)
+		return Vector3(o.x, maxf(0.0, o.y - 1.1) if p.high == 2 else 0.0, o.z) + to.limit_length(0.8 if p.high < 2 else 0.35)
 	if height(p) == 2:
 		return _roof_spot(p)
 	if _inside(p):
@@ -600,7 +758,7 @@ static func _roof_spot(p: Plan.Part) -> Vector3:
 
 ## Nur am Firstbalken gibt es noch nichts, worauf er stehen könnte.
 static func stands(p: Plan.Part) -> bool:
-	return p.label != "Ridge beam"
+	return p.label != "Ridge beam" and not (aside(p) and p.high == 2)
 
 
 ## An der Wand hält er sich mit den Kletterfüßen fest. In der Testwelt steht er auf den Plattformen.
@@ -727,7 +885,11 @@ func pack() -> Array:
 	var z := []
 	for p in zip:
 		z.append_array([p.x, p.y, p.z])
-	return [t, z, lifts.duplicate()]
+	var c := []
+	if not crane.is_empty():
+		var o: Vector3 = crane.at.origin
+		c = [o.x, o.y, o.z, crane.at.basis.get_euler().y, crane.t, crane.kind]
+	return [t, z, lifts.duplicate(), c]
 
 
 ## Was sich ständig bewegt. Kommt nicht in den Spielstand, Robos melden sich nach dem Laden neu.
@@ -767,9 +929,12 @@ func retire_barrow() -> void:
 func unpack(a: Array, moving: Array = []) -> void:
 	things.clear()
 	zip.clear()
-	if a.size() == 3 and a[0] is Array and a[1] is Array and a[2] is Array:
+	crane = {}
+	if a.size() == 4 and a[3] is Array and a[3].size() == 6 and _sane(Vector3(a[3][0], a[3][1], a[3][2])):
+		crane = {"at": Transform3D(Basis(Vector3.UP, float(a[3][3])), Vector3(a[3][0], a[3][1], a[3][2])), "t": clampf(float(a[3][4]), 0.0, 30.0), "kind": clampi(int(a[3][5]), -1, Site.PLATE)}
+	if a.size() in [3, 4] and a[0] is Array and a[1] is Array and a[2] is Array:
 		for q: Variant in a[0]:
-			if q is Array and q.size() in [10, 11] and int(q[1]) >= 0 and int(q[1]) <= MAST and things.size() < 40:
+			if q is Array and q.size() in [10, 11] and int(q[1]) >= 0 and int(q[1]) <= CART and things.size() < 40:
 				var at := Vector3(q[3], q[4], q[5])
 				if _sane(at):
 					things[int(q[0])] = {"kind": int(q[1]), "by": int(q[2]), "at": Transform3D(Basis(Vector3.UP, float(q[6])), at), "bag": [maxi(0, int(q[7])), maxi(0, int(q[8])), maxi(0, int(q[9]))], "auto": q.size() < 11 or bool(q[10])}
@@ -785,7 +950,7 @@ func unpack(a: Array, moving: Array = []) -> void:
 		var old := bots
 		bots = {}
 		for q: Variant in moving[0]:
-			if q is Array and q.size() == 9 and q[5] is PackedVector3Array and q[5].size() > 0 and int(q[2]) in [0, 1, 2]:
+			if q is Array and q.size() == 9 and q[5] is PackedVector3Array and q[5].size() > 0 and CREW.has(int(q[2])):
 				var key := str(q[0])
 				var same: bool = old.has(key) and old[key].step == q[8]
 				bots[key] = {"own": int(q[1]), "act": int(q[2]), "nr": int(q[3]), "state": int(q[4]), "path": q[5], "t": old[key].t if same else float(q[6]), "part": int(q[7]), "load": 0.0, "step": int(q[8]), "from": -1}

@@ -15,6 +15,10 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `drawer/wood` | [Wooden drawer #2](https://bigsoundbank.com/wooden-drawer-2-s1268.html) | BigSoundBank (bigsoundbank.com) |
 | `drawer/wood` | [Wooden drawer #1](https://bigsoundbank.com/wooden-drawer-1-s1267.html) | BigSoundBank (bigsoundbank.com) |
 | `drawer/wood` | [Wooden drawer, closing](https://bigsoundbank.com/wooden-drawer-closing-s1500.html) | BigSoundBank (bigsoundbank.com) |
+| `dumbbell/grab` | [Dumbbell, carried #1](https://bigsoundbank.com/dumbbell-carried-1-s3292.html) | BigSoundBank (bigsoundbank.com) |
+| `dumbbell/place` | [Dumbbell, placed #3](https://bigsoundbank.com/dumbbell-placed-3-s3295.html) | BigSoundBank (bigsoundbank.com) |
+| `dumbbell/place` | [Dumbbell, placed #3](https://bigsoundbank.com/dumbbell-placed-3-s3297.html) | BigSoundBank (bigsoundbank.com) |
+| `garage_door/open` | [Automatic Garage Roller Door Opening.wav](https://freesound.org/people/freesoundjon01/sounds/202666/) | freesoundjon01 |
 | `glass/break` | [Broken glass](https://bigsoundbank.com/broken-glass-s0771.html) | BigSoundBank (bigsoundbank.com) |
 | `glass/break` | [Glass breaking_northern87](https://freesound.org/people/northern87/sounds/369987/) | northern87 |
 | `glass/tap` | [Glass Tap 2](https://freesound.org/people/CJspellsfish/sounds/668383) | CJspellsfish |
@@ -30,7 +34,9 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `land/wood` | [Jumping on wooden pontoon #1](https://bigsoundbank.com/jumping-on-wooden-pontoon-1-s1841.html) | BigSoundBank (bigsoundbank.com) |
 | `land/wood` | [Jumping on wooden pontoon #2](https://bigsoundbank.com/jumping-on-wooden-pontoon-2-s1842.html) | BigSoundBank (bigsoundbank.com) |
 | `lock/latch` | [rpg-audio/metalLatch](https://kenney.nl/assets/rpg-audio) | Kenney (kenney.nl) |
+| `metal/drop` | [Falling sheet steel bar #1](https://bigsoundbank.com/falling-sheet-steel-bar-1-s1771.html) | BigSoundBank (bigsoundbank.com) |
 | `night/crickets` | [Campaign at Night #4](https://bigsoundbank.com/campaign-at-night-4-s1880.html) | Joseph Sardin (BigSoundBank.com) |
+| `office_chair/roll` | [Office Chair Rolling.mp3](https://freesound.org/people/bokal/sounds/414818/) | bokal |
 | `saw/wood` | [Saw Wood](https://bigsoundbank.com/saw-wood-s0559.html) | BigSoundBank (bigsoundbank.com) |
 | `screwdriver/screw` | [Screwing into wood](https://freesound.org/people/Fwughox_Official/sounds/747175/) | Fwughox_Official |
 | `screwdriver/screw` | [Electric screwdriver #1](https://bigsoundbank.com/electric-screwdriver-1-s1572.html) | BigSoundBank (bigsoundbank.com) |
@@ -51,8 +57,8 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 | `wind/trees` | [Wind in a cornfield](https://bigsoundbank.com/wind-in-a-cornfield-s1097.html) | Joseph Sardin (BigSoundBank.com) |
 | `note/harp` | [VCSL](https://github.com/sgossner/VCSL) | Versilian Studios |
 
-Rein berechnet, ohne Aufnahme: `break/glass`, `break/rock`, `coins/handful`, `forest/morning`, `glass/set`, `knock/wood`, `step/stone`, `whoosh_big/swell`. `done`, `stage`, `jet_hover` und `jet_thrust` bestehen größtenteils aus eigenen Tönen in `tools/sound/bauen.py`.
+Rein berechnet, ohne Aufnahme: `break/glass`, `break/rock`, `coins/handful`, `forest/morning`, `glass/set`, `knock/wood`, `step/stone`, `whoosh_big/swell`. `done`, `stage`, `jet_hover`, `jet_thrust`, `stick_loop`, `mig_loop`, `laser_loop`, `laser_start`, `laser_stop`, `weld_done` und `marker` bestehen größtenteils aus eigenen Tönen in `tools/sound/bauen.py`.
 
-`shove_shot`, `shove_hit`, `bonk`, `radio_on`, `radio_off` und `weld_loop` rechnet `tools/sound/scherz.py` aus, ganz ohne Aufnahmen.
+`shove_shot`, `shove_hit`, `bonk`, `radio_on` und `radio_off` rechnet `tools/sound/scherz.py` aus, ganz ohne Aufnahmen.
 
 Kommt ein Geräusch aus einer anderen Quelle dazu, zum Beispiel über Openverse, gehören Titel, Urheber, Link und Lizenz hier hinein. Erlaubt sind CC0 und CC BY, nicht NC, ND oder SA.

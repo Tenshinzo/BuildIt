@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dxf0iewkxaxyy"
-path="res://.godot/imported/weld_loop.wav-e62a525162c17a3d9f0ce892e9cef695.sample"
+uid="uid://bkk7qhkborlk0"
+path="res://.godot/imported/crane_set_0.wav-94413423adcbac3d85dcab471111c490.sample"
 
 [deps]
 
-source_file="res://sounds/weld_loop.wav"
-dest_files=["res://.godot/imported/weld_loop.wav-e62a525162c17a3d9f0ce892e9cef695.sample"]
+source_file="res://sounds/crane_set_0.wav"
+dest_files=["res://.godot/imported/crane_set_0.wav-94413423adcbac3d85dcab471111c490.sample"]
 
 [params]
 

@@ -11,13 +11,14 @@ func _ready() -> void:
 	var s: Site = game.site
 	var p: Player = game.player
 	var w: Worker = game.worker
-	check(not game.views[-1].visible, "Der Tisch ist am Anfang noch nicht zu sehen")
+	var table: PartView = game.views.filter(func(v: PartView) -> bool: return v.part.label.to_lower().begins_with("table"))[0]
+	check(not table.visible, "Der Tisch ist am Anfang noch nicht zu sehen")
 	while s.stage < 3:
 		for q in s.plan.parts:
 			if q.stage < 3:
 				_finish(q.id)
 		await get_tree().process_frame
-	check(game.views[-1].visible, "Jetzt ist der Tisch zu sehen")
+	check(table.visible, "Jetzt ist der Tisch zu sehen")
 	for q in s.plan.parts:
 		if q.label == "Window frame":
 			_finish(q.id)

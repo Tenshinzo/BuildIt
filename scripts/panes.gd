@@ -22,8 +22,8 @@ const MOVE := 0.28             ## Sekunden für Aufheben und Abstellen
 ## Je Art, in der Reihenfolge GLASS, BEAM, PLATE:
 const GRIPS: Array[Vector3] = [Vector3(0.362, 1.02, 0), Vector3(0.30, 0.03, 0), Vector3(0.36, 0.02, 0)]      ## wo die rechte Hand zufasst, links gespiegelt
 const AXES: Array[Vector3] = [Vector3.UP, Vector3.RIGHT, Vector3.RIGHT]      ## Richtung des Griffs
-const TAKE: Array[String] = ["take_glass", "take_wood", "take_wood"]
-const SET: Array[String] = ["set_glass", "offcut", "offcut"]
+const TAKE: Array[String] = ["take_glass", "take_steel", "take_steel"]
+const SET: Array[String] = ["set_glass", "set_steel", "set_steel"]
 const INSET := 0.10            ## zu zweit: so weit vom Ende fasst man an
 const AWAY := 0.44             ## und so weit steht man dahinter
 const LIE := 6.0               ## so lange liegen Scherben

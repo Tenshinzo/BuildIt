@@ -100,8 +100,11 @@ func _next() -> Dictionary:
 		{"id": "bird_roof", "when": small and site.stage == 2, "title": "Last section: roof", "text": "Two boards, slate on top, then the ridge cap. Keep an eye on the perch when you are done.", "done": func() -> bool: return site.stage_progress(2).x > 0},
 		{"id": "walls", "when": not small and site.stage == 1, "title": "Climb what you build", "text": "Your arms reach about 3 metres. Too high? Jump against an edge and keep {forward} and {jump} pressed to pull yourself up. Watch your step: a fall from more than 2 metres knocks you down for a moment.", "done": func() -> bool: return player.global_position.y > 1.2 or _time > 20.0},
 		{"id": "roof", "when": not small and site.stage == 2, "title": "Next section: roof", "text": "Two scaffolds with stairs now stand beside the house. Take the stairs in the light rings, then climb onto the beams and the roof. The railing stops you when you walk, but you can jump over it. The scaffolds disappear when the roof is finished.", "at": func() -> Array: return [_place("Stairs", Vector3(-3.67, 0, 6.1), 0.8), _place("Stairs ", Vector3(3.67, 0, 6.1), 0.8)], "done": func() -> bool: return player.global_position.y > 1.4 or site.stage_progress(2).x > 8},
-		{"id": "glass", "when": not small and (site.carrying(pid) >= 0 or site.plan.parts.any(func(p: Plan.Part) -> bool: return site.is_open(p.id) and site.act(p.id) == Plan.PLACE)), "title": "Glass is fragile", "text": "The frame is ready for its panes. Take one from the glass rack in the light ring with {use}, carry it to the frame and press {use} again. It fills both hands, so no tools and no climbing. It breaks if it falls more than 1.2 metres.", "at": _glass_way, "yields": true, "done": func() -> bool: return worker.use.has("slot") and site.carrying(pid) >= 0 or _any_done(Plan.PLACE)},
-		{"id": "interior", "when": not small and site.stage == 3, "title": "Last section", "text": "Window, door and table. Watch the floor when the stained glass goes in while the sun is out.", "done": func() -> bool: return _time > 9.0},
+		{"id": "glass", "when": not small and (site.holds(pid) == Site.GLASS or _to_fit(true) != null), "title": "Glass is fragile", "text": "The frame is ready for its panes. Take one from the glass rack in the light ring with {use}, carry it to the frame and press {use} again. It fills both hands, so no tools and no climbing. It breaks if it falls more than 1.2 metres.", "at": _glass_way, "yields": true, "done": func() -> bool: return worker.use.has("slot") and site.carrying(pid) >= 0 or _any_done(Plan.PLACE)},
+		{"id": "weld", "when": not small and enabled and _open_count(Plan.WELD) > 0, "title": "Welding: red lines", "text": "The piece sits right, now weld it on. Pick up the welding set next to it with {use}. Hold the left mouse button and follow the red line with the crosshair. Stay at the glowing tip and you are faster.", "at": _weld_way, "yields": true, "done": func() -> bool: return _any_done(Plan.WELD)},
+		{"id": "steel", "when": not small and (site.holds(pid) > Site.GLASS or _to_fit(false) != null), "title": "Steel carport", "text": "The house gets a small carport made of steel. Take a beam from the steel rack in the light ring with {use}, carry it to the glowing hologram next to the house and press {use} again. Steel is heavy but never breaks.", "at": _steel_way, "yields": true, "done": func() -> bool: return worker.use.has("slot") and site.holds(pid) > Site.GLASS or _steel_open(Plan.HAMMER) or _any_done(Plan.WELD)},
+		{"id": "post", "when": not small and _steel_open(Plan.HAMMER), "title": "Drive the post in", "text": "The post stands, but it is still loose. Press {hammer} and hit it with the hammer until it sits firmly in the ground. That needs no stone. The beams and roof plates are welded on top later.", "at": _post_way, "yields": true, "done": func() -> bool: return site.plan.parts.any(func(p: Plan.Part) -> bool: return p.label == "Steel post" and site.is_done(p.id))},
+		{"id": "interior", "when": not small and site.stage == 3, "title": "Inside the house", "text": "Window, door and table. Watch the floor when the stained glass goes in while the sun is out.", "done": func() -> bool: return _time > 9.0},
 		{"id": "wrong", "when": small and act < 0 and worker.other >= 0, "title": "Colour shows the tool", "text": "Blue is for the hammer, orange for the saw, violet for the screwdriver. Switch with {hammer}, {saw}, {screw} or the mouse wheel.", "done": func() -> bool: return worker.target >= 0},
 		{"id": "bench", "when": small and site.money >= 30.0, "title": "Your first upgrade", "text": "Building earns you nuts, the money on this site. Go to the workbench in the light ring and press {use}. There you buy better tools, a bigger bag or faster legs. Try the Work shoes under Moving, they cost 30 nuts.", "at": func() -> Array: return [_spot("bench")], "yields": true, "done": func() -> bool: return _did.bought},
 	]
@@ -138,10 +141,42 @@ func _missing_piles() -> Array:
 func _glass_way() -> Array:
 	if site.carrying(player.pid) < 0:
 		return [_spot("rack")]
+	var p := _to_fit(true)
+	if p == null:
+		return []
+	var at := p.xform.origin
+	return [_place("Frame", Vector3(at.x, 0.36 if absf(at.x) < 2.6 and absf(at.z) < 3.1 else 0.0, at.z), 0.8)]
+
+
+## Offenes Teil, in das Glas gehört, sonst eines für Stahl
+func _to_fit(glass: bool) -> Plan.Part:
 	for p in site.plan.parts:
-		if site.is_open(p.id) and site.act(p.id) == Plan.PLACE:
-			var at := p.xform.origin
-			return [_place("Frame", Vector3(at.x, 0.36 if absf(at.x) < 2.6 and absf(at.z) < 3.1 else 0.0, at.z), 0.8)]
+		if (p.piece() == Site.GLASS) == glass and site.act(p.id) == Plan.PLACE and site.is_open(p.id):
+			return p
+	return null
+
+
+func _steel_way() -> Array:
+	if site.carrying(player.pid) < 0:
+		return [_spot("steel")]
+	return [_place("Carport", Plan.CARPORT, 2.0)]
+
+
+func _steel_open(act: int) -> bool:
+	return site.plan.parts.any(func(p: Plan.Part) -> bool: return p.material == &"steel" and site.act(p.id) == act and site.is_open(p.id))
+
+
+func _post_way() -> Array:
+	for p in site.plan.parts:
+		if p.material == &"steel" and site.act(p.id) == Plan.HAMMER and site.is_open(p.id):
+			return [_place("Post", p.xform.origin * Vector3(1, 0, 1), 0.8)]
+	return []
+
+
+func _weld_way() -> Array:
+	for p in site.plan.parts:
+		if site.act(p.id) == Plan.WELD and site.is_open(p.id):
+			return [_place("Welding", p.xform.origin * Vector3(1, 0, 1), 1.0)]
 	return []
 
 

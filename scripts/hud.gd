@@ -292,15 +292,15 @@ func _boosting() -> String:
 
 ## Restliste: offene Teile des Abschnitts je Tätigkeit
 func _remaining() -> String:
-	var n := [0, 0, 0, 0]
+	var n := [0, 0, 0, 0, 0]
 	for p in site.plan.parts:
 		if p.stage == site.stage and not site.is_done(p.id):
 			for i in range(site.step(p.id), p.steps.size()):
 				n[p.steps[i].act] += 1
 	var out := PackedStringArray()
-	for i in 4:
+	for i in 5:
 		if n[i]:
-			out.append("%s %d" % [["Hammer", "Saw", "Screw", "Glass"][i], n[i]])
+			out.append("%s %d" % [["Hammer", "Saw", "Screw", "Fit", "Weld"][i], n[i]])
 	return "Left:  " + "   ".join(out)
 
 
@@ -392,8 +392,8 @@ func _stock(pid: int) -> String:
 
 
 func tool_name(i: int) -> String:
-	if i == Plan.PLACE:
-		return "glass pane"
+	if i >= Plan.PLACE:
+		return "a piece from the rack" if i == Plan.PLACE else "the welding set"
 	var t := site.tier(player.pid, i)
 	return Upgrades.find(Site.TOOL_UPGRADE[i][t - 1]).name if t > 0 else ACTION[i]
 
@@ -404,7 +404,7 @@ func _missing() -> String:
 	for p in site.plan.parts:
 		if p.stage == site.stage and not site.is_done(p.id):
 			var a := site.act(p.id)
-			lines.append("%s: %s" % [p.label, tool_name(a).to_lower() if site.is_open(p.id) else "waits for the others"])
+			lines.append("%s: %s" % [p.label, (PIECE[p.piece()] if a == Plan.PLACE else tool_name(a).to_lower()) if site.is_open(p.id) else "waits for the others"])
 	return "Still missing\n" + "\n".join(lines)
 
 
@@ -433,8 +433,14 @@ func _hint() -> String:
 		return "Ouch! That was a long way down"
 	if player.rifle:
 		return ""
+	if worker.weld >= 0:
+		if worker.too_far and worker.weld_at.get("seam", -1) >= 0:
+			return "Step closer     [{use}]  Put the welding set back"
+		return "[Hold left mouse]  Follow the red line     [{use}]  Put the welding set back" if not player.arc else ""
 	if site.carrying(player.pid) >= 0:
 		var kind := site.holds(player.pid)
+		if worker.use.has("cart"):
+			return "The cart is full" if site.field.load_of(worker.use.cart) >= Field.CART_ROOM else ("[{use}]  Put it on the cart" if kind != Site.GLASS else "The cart is for steel only")
 		if worker.use.has("slot"):
 			var part: Plan.Part = site.plan.parts[worker.use.slot]
 			return "[{use}]  Fit the %s" % PIECE[kind] if site.fits(player.pid, part.id) else "%s     needs a %s" % [part.label, PIECE[part.piece()]]
@@ -454,6 +460,12 @@ func _hint() -> String:
 		var m: String = Yard.NAMES[worker.use.supply].to_lower()
 		var load := "This crate is full" if site.space(player.pid) <= 0 else "[Hold left mouse]  Fill with %s" % m
 		return "%s   (%d of %d)\n%s     [Hold right mouse]  Put %s back" % [_inside(id), site.field.load_of(id), site.field.room(id), load, m]
+	if worker.use.has("cart") and site.field.things.has(worker.use.cart):
+		var bag: Array = site.field.things[worker.use.cart].bag
+		var kind := site.field.on_cart(worker.use.cart, worker.use.kind)
+		return "Steel cart   %d beams, %d plates\n%s[{carry}]  Push it" % [bag[0], bag[1], "[{use}]  Take a %s     " % PIECE[kind] if kind >= 0 else ""]
+	if worker.use.has("weld"):
+		return "%s     [{use}]  Take the welding set" % site.plan.parts[worker.use.weld].label
 	if worker.use.has("lift"):
 		return "[{use}]  Move the lift"
 	if worker.use.has("zip"):
@@ -488,7 +500,7 @@ func _hint() -> String:
 			return "%s     you have no %s to give" % [who, m]
 		return "[Hold right mouse]  Give %s to %s   (has %d)" % [m, who, site.players[to].bag[worker.tool]]
 	if worker.target >= 0:
-		if not site.supplied(player.pid, worker.tool):
+		if not site.supplied(player.pid, worker.tool, worker.target):
 			return "Out of %s. Get more at the supply yard" % Yard.NAMES[worker.tool].to_lower()
 		if worker.too_far:
 			return "Step closer"
@@ -548,6 +560,9 @@ func _draw() -> void:
 	if _pop > 0.0:
 		var col := UiKit.BRASS if _pop_good else Color(1, 1, 1)
 		draw_arc(c, 22.0 + (1.0 - _pop) * (26.0 if _pop_good else 8.0), 0, TAU, 48, Color(col, _pop * (0.95 if _pop_good else 0.35)), 3.5 if _pop_good else 1.5, true)
+	if worker.weld >= 0:             # Ring wie beim Sägen: golden heißt ruhige Hand
+		draw_arc(c, 16.0, 0, TAU, 40, Color(Mats.TONES[Plan.WELD].lerp(UiKit.BRASS, worker.accuracy), 0.45 + 0.5 * worker.accuracy), 2.0 + 2.0 * worker.accuracy, true)
+		return
 	if worker.target < 0:
 		return
 	var tone := Mats.TONES[worker.tool]

@@ -29,6 +29,20 @@ const LIST := {
 	"swap": [2, -17.0, 1, true],
 	"early": [2, -20.0, 2, true],
 	"deny": [1, -15.0, 1, false],
+	"stick_start": [2, -17.0, 2, true],
+	"stick_stop": [2, -21.0, 2, true],
+	"mig_start": [2, -18.0, 2, true],
+	"mig_stop": [2, -22.0, 2, true],
+	"laser_start": [1, -20.0, 2, false],
+	"laser_stop": [1, -23.0, 2, false],
+	"visor_down": [2, -15.0, 1, true],
+	"visor_up": [2, -17.0, 1, true],
+	"take_steel": [3, -13.0, 3, true],
+	"set_steel": [3, -11.0, 3, true],
+	"fit_steel": [3, -11.0, 3, true],
+	"crane_set": [2, -10.0, 2, true],
+	"weld_done": [1, -18.0, 3, false],
+	"marker": [1, -17.0, 3, false],
 	"perfect": [1, -22.0, 4, false],
 	"done": [3, -17.0, 3, false],
 	"stage": [1, -12.0, 1, false],
@@ -49,12 +63,17 @@ const LOOPS := {
 	"impact_loop": [-12.0, true],
 	"jigsaw_loop": [-11.0, true],
 	"circular_loop": [-10.0, true],
-	"weld_loop": [-17.0, false],
+	"stick_loop": [-14.0, true],
+	"mig_loop": [-14.0, true],
+	"laser_loop": [-15.0, true],
+	"crane_loop": [-13.0, true],
+	"cart_loop": [-14.0, true],
 }
 ## Meldungen der Oberfläche hallen nicht im Raum.
-const FLAT: Array[String] = ["deny", "perfect", "done", "stage", "buy", "radio_on", "radio_off"]
+const FLAT: Array[String] = ["deny", "perfect", "done", "stage", "buy", "radio_on", "radio_off", "weld_done", "marker"]
 ## Sind aufeinander gestimmt. Eine andere Tonhöhe würde schief klingen, play() übergeht sie hier.
-const TUNED: Array[String] = ["perfect", "done", "stage"]
+const TUNED: Array[String] = ["perfect", "done", "stage", "weld_done", "marker"]
+const WELDERS: Array[String] = ["stick", "mig", "laser"]      ## einfach, Schutzgas, Laser
 const MATERIALS: Array[String] = ["take_stone", "take_wood", "take_screws"]
 const SILENT := -80.0
 const VOICES := &"Voices"         ## Stimmen der Mitspieler
@@ -72,6 +91,9 @@ var _reverb := AudioEffectReverb.new()
 var _muffle := AudioEffectLowPassFilter.new()
 var running := ""               ## Schleife des Werkzeugs, das gerade läuft
 var gauge := 0.0                ## Fortschritt der Schraube, 0 bis 1
+var _weld := ""
+var _weld_gauge := 0.0
+var _weld_rest := 9.0
 var room := 0.0                 ## 0 im Freien, 1 im fertigen Raum
 var night := 0.0                ## 0 Tag, 1 Nacht
 
@@ -137,6 +159,22 @@ static func stroke_of(tier: int, push: bool) -> String:
 	return "japan_push" if push else "japan_pull"
 
 
+## Schweißen, jedes Bild aufrufen. tier: 0 einfach, 1 Schutzgas, 2 Laser, -1 aus. seam: Fortschritt der Naht, 0 bis 1.
+## Zünden, Übergang und Aufhören macht diese Funktion selbst.
+func weld(tier: int, seam := 0.0) -> void:
+	var now: String = WELDERS[mini(tier, 2)] if tier >= 0 else ""
+	if now != "":
+		_weld_gauge = seam
+	if now == _weld:
+		return
+	if now != "":
+		play(now + "_start", 1.0, -8.0 * (1.0 - clampf(_weld_rest, 0.0, 1.0)))      # kurzes Absetzen zündet leiser
+	else:
+		play(_weld + "_stop")
+	_weld_rest = 0.0
+	_weld = now
+
+
 ## Laufendes Werkzeug eines Mitspielers
 func loop_in_space(key: String) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
@@ -155,6 +193,8 @@ func hammer(material: StringName, perfect: bool, tier := 0) -> void:
 		key = "hammer_panel"
 	elif String(material).begins_with("slate"):
 		key = "hammer_slate"
+	elif material == &"steel":
+		play("fit_steel", 0.92, -6.0)
 	var pitch := 1.04 if perfect else 0.97
 	if tier < 2:
 		play(key, pitch * (0.86 if tier == 1 else 1.0))      # der Fäustel ist schwerer
@@ -174,8 +214,9 @@ func take(material: int, fill: float) -> void:
 
 func _process(delta: float) -> void:
 	_drift += delta
+	_weld_rest += delta
 	for key: String in LOOPS:
-		var on := running == key
+		var on := running == key or _weld != "" and key == _weld + "_loop"
 		var was: float = _mix[key]
 		if was == 0.0 and not on:
 			continue
@@ -185,7 +226,7 @@ func _process(delta: float) -> void:
 		var p: AudioStreamPlayer = _loops[key]
 		p.stream_paused = now == 0.0
 		p.volume_db = _db(db_to_linear(LOOPS[key][0]) * now)
-		var pitch := 0.94 + gauge * (0.08 if motor else 0.20)
+		var pitch := 0.94 + (_weld_gauge if WELDERS.has(key.trim_suffix("_loop")) else gauge) * (0.08 if motor else 0.20)
 		if motor:      # hochlaufen, und ein wenig schwanken, sonst ermüdet der gleiche Ton
 			pitch *= 0.72 + 0.28 * now + 0.012 * sin(_drift * 1.3) + 0.008 * sin(_drift * 3.1)
 		p.pitch_scale = pitch

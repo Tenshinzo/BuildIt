@@ -4,7 +4,7 @@ extends Node3D
 ## deshalb kann sie in keinem Release auftauchen. Absichtlich ohne class_name.
 
 const MONEY := 100000.0
-const AREAS: Array[String] = ["Practice row", "Curved cuts", "Sawing stone", "High up", "Second section"]
+const AREAS: Array[String] = ["Practice row", "Curved cuts", "Sawing stone", "High up", "Second section", "Steel"]
 ## [Mitte am Boden, Breite, Höhe, Tiefe]
 const BLOCKS := [
 	[Vector3(0, 0, 0), 4.8, 3.2, 5.8],           # wo sonst das Haus steht, mit Gerüst und Aufzügen
@@ -18,6 +18,8 @@ const BLOCKS := [
 	[Vector3(-21, 0, -9), 3.0, 3.0, 0.4],
 	[Vector3(-25, 0, -9), 3.0, 5.0, 0.4],
 ]
+const RAMP := [Vector3(25, 0, 19), 5.0, 3.0, 5.0]           ## Plattform für Stahl hoch oben, mit Rampe
+const WALL := Vector3(14, 0, 26.0)
 const SLAB := [Vector3(-19, 9.0, 16), 5.0, 0.4, 5.0]       ## schwebende Platte für Seilhaken und Jetpack
 
 
@@ -69,9 +71,37 @@ static func fill(plan: Plan) -> void:
 			plan._bracket(b, Vector3(e, 0, 0.08), Vector3.BACK, Vector3.RIGHT, 0.24, 2, 0.08)
 		b.area = 3
 		b.high = q[1]
+	_steel(plan)
 	# Zweiter Abschnitt, damit es auch einen Abschnittsbonus gibt
 	for i in 4:
 		plan._add("Stone", 1, &"stone", Vector3(0.88, 0.40, 0.40), Vector3(20.0 + i * 0.9, 0.20, 14), &"stone", [[Plan.HAMMER, 6]]).area = 4
+
+
+## Stahl in Serie: ein Gerippe aus Stützen, an der Wand an der Wand und oben auf der Plattform
+static func _steel(plan: Plan) -> void:
+	var from := plan.parts.size()
+	var along := Basis(Vector3.UP, PI * 0.5)
+	var flat := Basis(Vector3.RIGHT, -PI * 0.5)
+	var frame := []                    # acht Stützen zum Einschlagen, darauf vier Träger und sechs Platten
+	for i in 4:
+		var pair: Array[Plan.Part] = []
+		for z: float in [17.8, 20.2]:
+			pair.append(plan.post("Post", 0, Vector3(9.0 + i * 2.6, 0, z)))
+		frame.append(plan.girder("Beam on posts", 0, Vector3(9.0 + i * 2.6, Plan.POST + Plan.GIRDER.y * 0.5, 19.0), along, Vector3.BACK, pair))
+	for i in 6:
+		var x := 9.65 + (i / 2) * 2.6 + (0.0 if i % 2 == 0 else 1.3)
+		plan.sheet("Plate on beams", 0, Vector3(x, Plan.POST + Plan.GIRDER.y + Plan.SHEET.z * 0.5, 19.0), flat, [-0.56 if i % 2 == 0 else 0.56], -1, [frame[i / 2], frame[i / 2 + 1]])
+	for i in 8:
+		plan.sheet("Wall plate", 0, WALL + Vector3(-1.98 + (i % 4) * 1.32, 0.70 + (i / 4) * 1.32, 0.165), Basis(), [-0.55, 0.55], 1)
+	for i in 2:
+		plan.girder("Wall beam", 0, WALL + Vector3(3.2 + i * 0.7, 1.30, 0.23), Basis(Vector3.BACK, PI * 0.5), Vector3.UP)
+	var top: Vector3 = RAMP[0] + Vector3(0, RAMP[2], 0)
+	for i in 4:
+		plan.girder("High beam", 0, top + Vector3(-1.8 + i * 0.7, 0.08, -0.6), along, Vector3.BACK).high = 2
+	for i in 2:
+		plan.sheet("High plate", 0, top + Vector3(1.5, 0.015, -1.4 + i * 1.32), flat, [-0.55, 0.55], 1).high = 2
+	for i in range(from, plan.parts.size()):
+		plan.parts[i].area = 5
 
 
 static func _arch(plan: Plan, at: Vector3, material: StringName, points: float, area: int) -> void:
@@ -86,20 +116,25 @@ func _ready() -> void:
 		var q: Array = BLOCKS[i]
 		_block(q[0] + Vector3(0, q[2] * 0.5, 0), Vector3(q[1], q[2], q[3]), mats[i % 2])
 		_label("%s m" % String.num(q[2], 1), q[0] + Vector3(0, minf(q[2] - 0.35, 1.6), q[3] * 0.5 + 0.01))
+	_block(RAMP[0] + Vector3(0, RAMP[2] * 0.5, 0), Vector3(RAMP[1], RAMP[2], RAMP[3]), Mats.steel())
+	var run := 7.0
+	_block(RAMP[0] + Vector3(0, RAMP[2] * 0.5 - 0.10, RAMP[3] * 0.5 + run * 0.5 - 0.05), Vector3(2.4, 0.2, Vector2(run, RAMP[2]).length()), mats[1], true, Basis(Vector3.RIGHT, atan2(RAMP[2], run)))
+	_block(WALL + Vector3(0.9, 1.5, 0), Vector3(7.4, 3.0, 0.3), Mats.steel())
+	_label("3.0 m", RAMP[0] + Vector3(-1.9, 1.6, RAMP[3] * 0.5 + 0.01))
 	_block(SLAB[0], Vector3(SLAB[1], SLAB[2], SLAB[3]), mats[0])
 	_block(Vector3(SLAB[0].x, SLAB[0].y * 0.5, SLAB[0].z + 2.3), Vector3(0.3, SLAB[0].y, 0.3), mats[1])
 	# Böcke unter den Werkstücken, nur zum Anschauen
 	for q: Array in [[11.5, 0.54, 14.25, 11.4], [9.0, 0.47, 10.6, 3.4], [5.8, 0.64, 12.9, 8.2], [2.8, 0.60, 12.7, 8.2], [0.0, 0.64, 10.9, 4.2]]:
 		_block(Vector3(q[2], q[1] * 0.5, q[0]), Vector3(q[3], q[1], 0.12), mats[1], false)
-	for q: Array in [["Practice row", Vector3(8.0, 1.2, 12.8)], ["Curved cuts", Vector3(8.0, 1.2, 5.8)], ["Sawing stone", Vector3(8.0, 1.2, 1.4)]]:
+	for q: Array in [["Practice row", Vector3(8.0, 1.2, 12.8)], ["Curved cuts", Vector3(8.0, 1.2, 5.8)], ["Sawing stone", Vector3(8.0, 1.2, 1.4)], ["Posts, beams and plates", Vector3(12.9, 3.1, 20.4)], ["Steel on the wall", WALL + Vector3(0, 3.3, 0.1)], ["Steel up high", RAMP[0] + Vector3(0, 4.6, 2.5)]]:
 		_label(q[0], q[1], 0.004)
 
 
-func _block(at: Vector3, size: Vector3, mat: Material, solid := true) -> void:
+func _block(at: Vector3, size: Vector3, mat: Material, solid := true, turn := Basis()) -> void:
 	var m := MeshInstance3D.new()
 	m.mesh = Shapes.box(size, 0.03)
 	m.material_override = mat
-	m.position = at
+	m.transform = Transform3D(turn, at)
 	add_child(m)
 	if solid:
 		var b := StaticBody3D.new()
@@ -108,7 +143,7 @@ func _block(at: Vector3, size: Vector3, mat: Material, solid := true) -> void:
 		s.size = size
 		c.shape = s
 		b.add_child(c)
-		b.position = at
+		b.transform = Transform3D(turn, at)
 		b.collision_mask = 0
 		add_child(b)
 

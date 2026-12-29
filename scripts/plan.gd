@@ -4,7 +4,7 @@ extends RefCounted
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
-const VERSION := 3          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte
+const VERSION := 4          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl
 
 const HAMMER := 0
 const SAW := 1
@@ -50,6 +50,7 @@ class Part:
 	var solid := true                      ## Spieler stößt dagegen
 	var area := 0                          ## Bereich auf der Karte, siehe Plan.areas
 	var high := -1                         ## 1: Robos brauchen Kletterfüße, 2: Schwebemodul, -1: nach der Höhe im Haus
+	var since := 1                         ## Version, seit der es das Teil gibt
 	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
 
 	func total() -> float:
@@ -99,13 +100,14 @@ func _init(what := HOUSE) -> void:
 		_birdhouse()
 		_areas_by_stage()
 		return
-	stages = ["Foundation & floor", "Walls", "Roof", "Window, door & table"]
+	stages = ["Foundation & floor", "Walls", "Roof", "Window, door & table", "Steel carport"]
 	_foundation()
 	_walls()
 	_roof()
 	_interior()
+	_carport()
 	for p in parts:
-		p.late = p.stage == 3
+		p.late = p.stage >= 3
 	_areas_by_stage()
 
 
@@ -397,6 +399,68 @@ func _interior() -> void:
 		for x: float in [-0.07, 0.07]:
 			for z: float in [-0.72, 0.72]:
 				t.screws.append(_screw_at(Vector3(x, 0.025, z), Vector3.UP))
+
+
+# --- Stahl ---
+
+const WELD_SPEED := 0.20      ## Meter Naht je Punkt
+const SHORT := 0.35           ## bis hierher gilt eine Naht als kurz
+
+## Stahlträger, liegt entlang der eigenen x-Achse. Geschweißt wird an beiden Enden auf zwei gegenüberliegenden Seiten.
+func girder(label: String, stage: int, at: Vector3, basis: Basis, normal: Vector3, need: Array = []) -> Part:
+	var p := _add(label, stage, &"girder", GIRDER, at, &"steel", [[PLACE, 1], [WELD, 5]], need, basis)
+	var side := Vector3.RIGHT.cross(normal).abs()
+	var wide := GIRDER.dot(side) * 0.5
+	for e: float in [-1.0, 1.0]:
+		for s: float in [-1.0, 1.0]:
+			var mid := Vector3(e * (GIRDER.x * 0.5 - 0.004), 0, 0) + normal * s * GIRDER.dot(normal.abs()) * 0.5
+			p.seams.append({"a": mid - side * wide, "b": mid + side * wide, "n": normal * s})
+	return p
+
+
+const DEEP := 0.30           ## so tief steckt eine Stütze am Ende im Boden
+
+## Stahlstütze: wird hingestellt und mit dem Hammer in den Boden geschlagen. at ist die Stelle am Boden.
+func post(label: String, stage: int, at: Vector3) -> Part:
+	return _add(label, stage, &"girder", GIRDER, at + Vector3(0, GIRDER.x * 0.5 - DEEP, 0), &"steel", [[PLACE, 1], [HAMMER, 6]], [], Basis(Vector3.BACK, PI * 0.5))
+
+
+const POST := GIRDER.x - DEEP       ## Höhe einer fertigen Stütze
+
+
+## Stahlplatte in der eigenen xy-Ebene mit senkrechten Nähten bei diesen x-Werten.
+## sides: 1 nur vorn (+z), -1 nur hinten, 0 beide Seiten
+func sheet(label: String, stage: int, at: Vector3, basis: Basis, xs: Array, sides := 0, need: Array = []) -> Part:
+	var p := _add(label, stage, &"sheet", SHEET, at, &"steel", [[PLACE, 1], [WELD, 1]], need, basis)
+	var half := SHEET.y * 0.5 - 0.02
+	for x: float in xs:
+		for s: float in ([-1.0, 1.0] if sides == 0 else [float(sides)]):
+			p.seams.append({"a": Vector3(x, -half, s * SHEET.z * 0.5), "b": Vector3(x, half, s * SHEET.z * 0.5), "n": Vector3(0, 0, s)})
+	p.steps[1].pts = p.seams.size() * half * 2.0 / WELD_SPEED
+	return p
+
+
+const CARPORT := Vector3(7.6, 0, 3.0)        ## Mitte des Unterstands neben dem Haus
+
+## Vier Stützen, zwei Träger und ein Dach aus vier Platten. Alles ist vom Boden aus zu erreichen.
+func _carport() -> void:
+	var from := parts.size()
+	var c := CARPORT
+	var along := Basis(Vector3.UP, PI * 0.5)
+	var beams := {}
+	for x: float in [-1.2, 1.2]:
+		var posts: Array[Part] = []
+		for z: float in [-1.2, 1.2]:
+			posts.append(post("Steel post", 4, c + Vector3(x, 0, z)))
+		beams[x] = girder("Steel beam", 4, c + Vector3(x, POST + GIRDER.y * 0.5, 0), along, Vector3.BACK, posts)
+		beams[x].high = 2
+	var flat := Basis(Vector3.RIGHT, -PI * 0.5)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [0.65, -0.65]:
+			var p := sheet("Roof plate", 4, c + Vector3(x * 0.65, POST + GIRDER.y + SHEET.z * 0.5, z), flat, [x * 0.47, -x * 0.63], -1, [beams[-1.2], beams[1.2]])
+			p.high = 2
+	for i in range(from, parts.size()):
+		parts[i].since = 4
 
 
 ## Das Vogelhaus der Tutorial-Welt: dieselben Handgriffe und Materialien wie am großen Bau, nur klein.

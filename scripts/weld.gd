@@ -15,6 +15,7 @@ var _torch: MeshInstance3D
 var _arm := Arm.new()
 var _pose := Transform3D()
 var _raise := 0.0
+var _was := false
 var _lid := 0.0
 var _time := 0.0
 var _last_cam := Transform3D()
@@ -60,6 +61,10 @@ func _process(delta: float) -> void:
 	var p: Player = game.player
 	var on := p.welding
 	var burning := on and p.arc and p.seam.size() == 3
+	game.sounds.weld(game.site.tier(p.pid, Plan.WELD) if burning else -1, p.seam_done)
+	if on and burning != _was:
+		game.sounds.play("visor_down" if burning else "visor_up", 1.0, 0.0 if burning else -4.0)
+	_was = burning
 	_flash.burn(burning, p.seam[0] if burning else Vector3.ZERO, p.seam[1] if burning else Vector3.UP, delta)
 	_lid = move_toward(_lid, 1.0 if burning else 0.0, delta * 5.0)
 	_pane.visible = _lid > 0.0
@@ -72,8 +77,6 @@ func _process(delta: float) -> void:
 		_raise = 0.0
 		p.hose_end = Vector3.INF
 		return
-	if burning:
-		game.sounds.running = "weld_loop"
 	if _torch == null:
 		_torch = Robot._show(self, Robot.gear("Schweissbrenner"))
 		_torch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

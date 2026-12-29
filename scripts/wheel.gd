@@ -331,6 +331,19 @@ static func model(id: String) -> Array:
 			return [n, 0.0]
 		"vk": return [Gear._crate(), 0.55]
 		"vd": return [Gear._drone(), 0.5]
+		"wl": return [Gear._cart(), 0.7]
+		"wk":
+			_part(n, Mats.safety(), func(m: MeshKit) -> void:
+				m.box(Vector3(-0.35, 0.65, 0), Vector3(0.12, 1.3, 0.12), Basis(), 0.01)
+				m.box(Vector3(0.10, 1.30, 0), Vector3(1.40, 0.11, 0.11), Basis(), 0.01)
+				m.tube(MeshKit.seg(Vector3(-0.35, 1.62, 0), Vector3(0.62, 1.34, 0)), 0.022, 8)
+				m.tube(MeshKit.seg(Vector3(-0.35, 1.30, 0), Vector3(-0.35, 1.64, 0)), 0.04, 8))
+			_part(n, Mats.graphite(), func(m: MeshKit) -> void:
+				m.box(Vector3(-0.35, 0.05, 0), Vector3(0.62, 0.10, 0.50), Basis(), 0.02)
+				m.box(Vector3(-0.56, 1.16, 0), Vector3(0.20, 0.22, 0.20), Basis(), 0.02)
+				m.tube(MeshKit.seg(Vector3(0.52, 1.26, 0), Vector3(0.52, 0.72, 0)), 0.018, 8)
+				m.box(Vector3(0.52, 0.66, 0), Vector3(0.40, 0.14, 0.14), Basis(), 0.01))
+			return [n, 0.45]
 		"ms":
 			Blend.put(Blend.GEAR, "Haken", n, Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO))
 			return [n, 0.4]
