@@ -434,10 +434,10 @@ func _hint() -> String:
 	if worker.use.has("thing") and site.field.things.has(worker.use.thing):
 		return _thing_hint(worker.use.thing)
 	if player.hauling:
-		if not worker.use.has("supply"):
+		var id := site.field.hauling(player.pid)
+		if id < 0 or not worker.use.has("supply"):      # eben abgestellt weiß die Figur es ein Bild später
 			return ""
 		var m: String = Yard.NAMES[worker.use.supply].to_lower()
-		var id := site.field.hauling(player.pid)
 		var load := "This crate is full" if site.space(player.pid) <= 0 else "[Hold left mouse]  Fill with %s" % m
 		return "%s   (%d of %d)\n%s     [Hold right mouse]  Put %s back" % [_inside(id), site.field.load_of(id), site.field.room(id), load, m]
 	if worker.use.has("lift"):
