@@ -13,6 +13,7 @@ const BUILD := {
 	&"offcut": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "vary": 0.0, "carried": true}],
 	&"rubble": ["plain", {"scale": 0.7, "normal_strength": 0.7, "base": Color(0.66, 0.68, 0.70), "calm": 0.8, "rough_mul": 1.05, "vary": 0.0, "carried": true}],
 	&"steel": ["plain", {"scale": 0.8, "base": Color(0.30, 0.345, 0.40), "calm": 0.95, "rough_mul": 0.62, "normal_strength": 0.35, "vary": 0.05, "age": 0.04}],
+	&"iron": ["plain", {"scale": 0.8, "base": Color(0.115, 0.13, 0.145), "calm": 0.96, "rough_mul": 0.6, "normal_strength": 0.3, "vary": 0.03, "age": 0.04}],
 	&"gravel": ["gravel", {"scale": 0.625, "normal_strength": 1.4, "tint": Color(1.18, 1.17, 1.15), "age": 0.15, "vary": 0.05}],
 	&"pebble": ["plain", {"scale": 1.6, "normal_strength": 1.0, "base": Color(0.40, 0.385, 0.365), "calm": 0.55, "rough_mul": 1.1, "age": 0.15, "vary": 0.16}],
 	&"slate": ["plain", {"scale": 0.9, "base": Color(0.20, 0.215, 0.24), "calm": 0.95, "rough_mul": 0.9, "normal_strength": 0.5, "vary": 0.12, "age": 0.05}],

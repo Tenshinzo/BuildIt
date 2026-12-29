@@ -50,6 +50,23 @@ func _build(stage: int, extra: int) -> void:
 	s.field._roll_out()
 
 
+## Eine Bank und ein Zaunfeld so weit gesägt, dass man die nächsten Schnitte sieht
+func _works() -> void:
+	var s: Site = game.site
+	for p in s.plan.parts:
+		if p.stage > 0:
+			break
+		if p.label in ["Edge stone", "Paving slab", "Step", "Bench frame"]:
+			s.done[p.id] = p.total()
+	for p in s.plan.parts:
+		if p.label == "Railing" and p.stage == 0:
+			s.done[p.id] = p.steps[0].pts + p.steps[1].pts * (0.5 if p.id % 2 else 0.0)
+		elif p.label == "Bench seat" and p.stage == 0:
+			s.done[p.id] = p.steps[0].pts * 2.5
+	for v: PartView in game.views:
+		v.refresh()
+
+
 ## x, z im Levelplan
 func _view(from: Vector3, to: Vector3) -> void:
 	var p: Player = game.player
@@ -123,6 +140,22 @@ func _shot(name: String, fast: bool) -> void:
 			game.site.field.lifts[1] = 2
 			game.site.field.changed.emit()
 			_view(Vector3(5.5, 4.2, -9.5), Vector3(1.6, 6.0, -2.8))
+		"bench", "fence":
+			_build(1, 0)
+			if name == "bench":
+				_view(Vector3(21.7, 1.75, 4.2), Vector3(19.9, 1.0, 1.3))
+			else:
+				_view(Vector3(23.6, 1.75, -2.6), Vector3(25.2, 0.95, 0.1))
+		"canopy":
+			_build(1, 0)
+			_view(Vector3(9.2, 2.2, -1.6), Vector3(16.0, 3.0, 2.6))
+		"slants":             # Fenster mit Schrägen von außen, eine Bank noch ohne
+			_build(3, 0)
+			_view(Vector3(5.0, 2.6, 6.2), Vector3(0, 3.1, 3.0))
+		"works":              # Zaun und Bank mitten in der Arbeit
+			_build(0, 0)
+			_works()
+			_view(Vector3(18.6, 1.9, 3.6), Vector3(19.4, 1.0, 0.6))
 		"front":
 			_build(3, 0)
 			_view(Vector3(15, 6, -19), Vector3(-4, 5.0, 8))
@@ -159,7 +192,7 @@ func _shot(name: String, fast: bool) -> void:
 		for v: PartView in game.views:
 			v._solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	game.site.clock = 0.62 if name == "housecard" else 0.40
-	for i in (640 if name in ["building", "inside", "inside2", "front", "card"] else 200):          # so lange versinkt das Gerüst
+	for i in (640 if name in ["building", "inside", "inside2", "front", "card", "slants"] else 200):          # so lange versinkt das Gerüst
 		await get_tree().process_frame
 	print(name, " bereit nach ", Time.get_ticks_msec(), " ms")
 	RenderingServer.render_loop_enabled = true

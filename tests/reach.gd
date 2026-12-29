@@ -241,7 +241,7 @@ func _find(id: int, act: int, spots: Array[Vector3]) -> Vector3:
 		if eye.distance_to(v.global_position) > Worker.REACH + maxf(2.5, v.part.size.length() * 0.5):
 			continue
 		var goals: Array[Vector3] = [v.global_position]
-		if v.part.shape == &"gable":
+		if v.part.shape in [&"gable", &"gablewall"]:
 			goals = [v.to_global(Vector3(v.part.size.x * 0.3, v.part.size.y * 0.3, 0))]
 		if act == Plan.SAW:
 			goals = [v.cut_spot(eye).pos]

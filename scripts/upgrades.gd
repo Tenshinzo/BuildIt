@@ -1,7 +1,7 @@
 class_name Upgrades
 extends RefCounted
 ## Der Upgrade-Baum. Kennungen sind dieselben wie in der Planung, Preise und Wirkungen auf die Größe des Hauses abgestimmt.
-## sb (Kurvenblatt) und sd (Diamantblatt) lohnen sich erst am großen Gebäude und in der Testwelt: Am Haus gibt es keine Bögen und nur acht Ecksteine zum Sägen.
+## sb (Kurvenblatt) und sd (Diamantblatt) lohnen sich erst am großen Gebäude und in der Testwelt: Am Haus gibt es keine Bögen und nur vier Ecksteine zum Sägen.
 ## sn (Schubsgewehr) ist nur Spaß und bleibt bei 100, auch am großen Gebäude.
 ## "shared" kauft einer für alle: was auf der Baustelle steht und alles, was mehr Geld bringt. Der Rest gilt nur für den, der es kauft.
 
@@ -34,7 +34,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "sl", "sub": "Saw", "name": "Guide rail", "group": "Tools", "price": 80, "need": ["s2"], "text": "You can be twice as far off the line before the saw slows down."},
 	{"id": "sp", "sub": "Saw", "name": "Stacked cut", "group": "Tools", "price": 240, "need": ["sl"], "text": "Saw one board and a second one like it nearby is sawn too."},
 	{"id": "sb", "sub": "Saw", "name": "Curve blade", "group": "Tools", "price": 270, "need": ["s3"], "text": "Saws curves 40% faster. This house has no curves, the big building will."},
-	{"id": "sd", "sub": "Saw", "name": "Diamond blade", "group": "Tools", "price": 560, "need": ["s4"], "text": "Saws stone 50% faster. Only the corner stones need it here, the big building has much more."},
+	{"id": "sd", "sub": "Saw", "name": "Diamond blade", "group": "Tools", "price": 560, "need": ["s4"], "text": "Saws stone 2.5 times as fast. Only the corner stones need it here, the station has long slanted cuts."},
 	{"id": "s5", "sub": "Saw", "name": "Laser saw", "group": "Tools", "price": 900, "need": ["s4"], "text": "Saws 55% faster than the Circular saw."},
 	{"id": "ss", "sub": "Saw", "name": "Beam splitter", "group": "Tools", "price": 1370, "need": ["s5"], "text": "Saw one board and two more like it within 5 m are sawn too."},
 	{"id": "d2", "sub": "Screwdriver", "name": "Ratchet", "group": "Tools", "price": 60, "need": [], "text": "Drives screws 54% faster than your first screwdriver."},

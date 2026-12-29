@@ -18,7 +18,7 @@ const RAIL := 2.6                    ## Länge eines Gleisstücks, so lang wie e
 const SLEEPERS := 69
 const EFFORT: Array[float] = [0.55, 0.80, 1.15]        ## Arbeit je Abschnitt, mit WAGES zusammen aus der Zeitrechnung im Levelplan
 const WAGES: Array[float] = [0.20, 0.26, 0.26]
-const STONE_CUT := 40.0             ## Stein sägen dauert lange, dafür gibt es das Diamantblatt
+const STONE_CUT := 40.0             ## Stein wird nur für Schrägen gesägt. Das dauert lange, dafür gibt es das Diamantblatt
 
 const CAR_FROM := 10.2               ## Mitte der Draisine an den beiden Enden von Gleis 1
 const CAR_TO := 65.8
@@ -49,13 +49,13 @@ static func fill(p: Plan) -> void:
 	s._platform(0, 0)
 	s._railing()
 	for x: float in [14.0, 44.0]:
-		s._canopy(x, 2.2, 3, 1)
+		s._canopy(x, 2.2, 3, 1, 1.0)
 	s._benches(1.3, [20.0, 32.0, 38.0, 58.0], 1)
 	s._stage = 1
 	s._track(2)
 	s._platform(1, 3)
 	for x: float in [14.0, 42.0]:
-		s._canopy(x, 17.0, 4, 4)
+		s._canopy(x, 17.0, 4, 4, -1.0)
 	s._benches(17.0, [34.0, 38.0, 63.0], 4)
 	s._stage = 2
 	s._ground_floor(5)
@@ -81,13 +81,7 @@ func _platform(nr: int, area: int) -> void:
 	for k in EDGES / 2:
 		for side: float in [0.3, WIDE - 0.3]:
 			var x := FROM + 0.75 + k * 1.5
-			# Manche Steine ragen nach außen über und werden bündig gesägt. An den Stufen ist dafür kein Platz.
-			var rough := k % 3 == 1 and not (nr == 0 and side < 1.0 and x > GAP.x - 0.8 and x < GAP.y + 0.8)
-			var e := _put("Edge stone", area, &"stone", Vector3(1.48, HIGH, 0.60), Vector3(x, HIGH * 0.5, z + side), &"stone", [[Plan.HAMMER, 14], [Plan.SAW, STONE_CUT]] if rough else [[Plan.HAMMER, 14]])
-			if rough:
-				plan._cross_cut(e, Vector3.FORWARD if side < 1.0 else Vector3.BACK, 0.15)
-				e.prior = 14.0 * EFFORT[_stage]
-			edges.append(e)
+			edges.append(_put("Edge stone", area, &"stone", Vector3(1.48, HIGH, 0.60), Vector3(x, HIGH * 0.5, z + side), &"stone", [[Plan.HAMMER, 14]]))
 	for k in 30:
 		var row: Array[Plan.Part] = []
 		for r: int in [0, 2, 1]:       # die mittlere zuletzt, wenn beide Nachbarn liegen
@@ -95,12 +89,9 @@ func _platform(nr: int, area: int) -> void:
 			var need := []
 			if r != 1:
 				need = edges.filter(func(e: Plan.Part) -> bool: return e.id % 2 == (edges[0].id + r / 2) % 2 and absf((TO.affine_inverse() * e.xform.origin).x - x) < 1.6)
-			var cut := k == 0 or k == 29            # am Kopf und am Ende des Bahnsteigs steht die Platte noch über
-			var p := _put("Paving slab", area, &"paving", Vector3(1.985, TOP, 1.585), Vector3(x, TOP * 0.5, z + 1.4 + r * 1.6), &"stone", [[Plan.HAMMER, 16], [Plan.SAW, STONE_CUT]] if cut else [[Plan.HAMMER, 16]], need)
-			if cut:
-				plan._cross_cut(p, Vector3.LEFT if k == 0 else Vector3.RIGHT, 0.15)
-			if k % 3 == 0 or cut:
-				p.prior = (24.0 if k % 3 == 0 else 16.0) * EFFORT[_stage]
+			var p := _put("Paving slab", area, &"paving", Vector3(1.985, TOP, 1.585), Vector3(x, TOP * 0.5, z + 1.4 + r * 1.6), &"stone", [[Plan.HAMMER, 16]], need)
+			if k % 3 == 0:
+				p.prior = 24.0 * EFFORT[_stage]
 			row.append(p)
 		row[2].need = PackedInt32Array([row[0].id, row[1].id])
 		_tops.append(row)
@@ -129,22 +120,26 @@ func _railing() -> void:
 			return e.label == "Edge stone" and q.z < 1.0 and absf(q.x - x) < 2.0)
 		var p := _put("Railing", 1, &"railing", Vector3(2.72, 1.0, 0.10), Vector3(x, HIGH + 0.5, 0.14), &"oak", [[Plan.SAW, 8], [Plan.SAW, 8], [Plan.SCREW, 16]], on)
 		p.prior = 30.0 * EFFORT[_stage]
-		plan._cross_cut(p, Vector3.LEFT, 0.13)           # die Holme stehen an beiden Enden über
-		plan._cross_cut(p, Vector3.RIGHT, 0.13)
+		plan._cross_cut(p, Vector3.RIGHT, 0.13)          # erst der Rahmen, seine Holme stehen am Ende über
+		plan._brace_cut(p, 1, Shapes.brace_ends())       # dann die Kreuze darin
 		for e: float in [-1.28, 0.0, 1.28]:
 			plan._bracket(p, Vector3(e, -0.38, 0.05), Vector3.BACK, Vector3.UP, 0.18, 2, 0.07)
 
 
-## Holzdach auf einer Reihe Pfosten. bays: Felder von 4 m
-func _canopy(from: float, z: float, bays: int, area: int) -> void:
+const TILT := 0.17                   ## Neigung der Bahnsteigdächer, zu Gleis 1 hin steigen sie an
+
+## Schräges Holzdach auf einer Reihe Pfosten. bays: Felder von 4 m, up: zu dieser Seite in z steigt es an
+func _canopy(from: float, z: float, bays: int, area: int, up: float) -> void:
 	var beams: Array[Plan.Part] = []
+	var turn := Basis(Vector3.UP, 0.0 if up > 0.0 else PI)
+	var lean := turn * Basis(Vector3.RIGHT, -TILT)
 	for i in bays + 1:
 		var at := Vector3(from + i * 4.0, 0, z)
-		var post := _put("Roof post", area, &"prop", Vector3(0.22, 2.90, 0.22), at + Vector3(0, TOP + 1.45, 0), &"oak", [[Plan.SAW, 12], [Plan.SCREW, 12]], _under(at, 0.2))
+		var post := _put("Roof post", area, &"prop", Vector3(0.22, 2.90, 0.22), at + Vector3(0, TOP + 1.45, 0), &"oak", [[Plan.SAW, 12], [Plan.SCREW, 12]], _under(at, 0.2), turn)
 		plan._cross_cut(post, Vector3.UP, 0.16)
 		for s: float in [-1.0, 1.0]:
 			plan._bracket(post, Vector3(s * 0.11, -1.30, 0), Vector3(s, 0, 0), Vector3.UP, 0.24, 2, 0.12)
-		var beam := _put("Roof beam", area, &"beam", Vector3(0.18, 0.22, 4.40), at + Vector3(0, TOP + 3.01, 0), &"oak", [[Plan.SAW, 20], [Plan.SCREW, 12]], [post])
+		var beam := _put("Roof beam", area, &"beam", Vector3(0.18, 0.22, 4.40), at + Vector3(0, TOP + 3.01, 0), &"oak", [[Plan.SAW, 20], [Plan.SCREW, 12]], [post], lean)
 		plan._cross_cut(beam, Vector3.BACK if i % 2 else Vector3.FORWARD, 0.20)
 		for s: float in [-1.0, 1.0]:
 			plan._bracket(beam, Vector3(s * 0.09, -0.04, 0), Vector3(s, 0, 0), Vector3.BACK, 0.34, 2, 0.10)
@@ -152,7 +147,8 @@ func _canopy(from: float, z: float, bays: int, area: int) -> void:
 		beams.append(beam)
 	for i in bays:
 		for k in 4:
-			var b := _put("Roof board", area, &"planks", Vector3(3.86, 0.06, 1.10), Vector3(from + 2.0 + i * 4.0, TOP + 3.15, z - 1.665 + k * 1.11), &"oak", [[Plan.SAW, 12], [Plan.SCREW, 12]], [beams[i], beams[i + 1]])
+			var b := _put("Roof board", area, &"planks", Vector3(3.86, 0.06, 1.10), Vector3(from + 2.0 + i * 4.0, TOP + 3.01, z) + lean * Vector3(0, 0.14, -1.665 + k * 1.11), &"oak", [[Plan.SAW, 12], [Plan.SCREW, 12]], [beams[i], beams[i + 1]], lean)
+			b.trim = [&"skin_low", &"skin", &"skin", &"skin_high"][k]
 			plan._long_cut(b, Vector3(-1.45, -0.031, 0.46), Vector3(1.45, -0.031, 0.46), Vector3.BACK, Vector3.DOWN)      # von unten, die Enden liegen auf den Balken
 			for e: float in [-1.0, 1.0]:
 				plan._bracket(b, Vector3(e * 1.76, -0.03, 0), Vector3.DOWN, Vector3.BACK, 0.60, 2, 0.08)
@@ -166,10 +162,14 @@ func _benches(z: float, xs: Array, area: int) -> void:
 		plan._long_cut(frame, Vector3(-0.80, 0.211, 0.18), Vector3(0.80, 0.211, 0.18), Vector3.BACK)
 		for e: float in [-0.70, 0.70]:
 			plan._bracket(frame, Vector3(e, -0.10, 0.225), Vector3.BACK, Vector3.UP, 0.16, 2, 0.06)
-		var seat := _put("Bench seat", area, &"benchseat", Vector3(2.0, 0.55, 0.52), at + Vector3(0, 0.42 + 0.275, 0), &"oak", [[Plan.SAW, 10], [Plan.SCREW, 12]], [frame])
-		plan._long_cut(seat, Vector3(-0.90, -0.224, 0.20), Vector3(0.90, -0.224, 0.20), Vector3.BACK)
+		var seat := _put("Bench seat", area, &"benchseat", Vector3(2.0, 0.55, 0.52), at + Vector3(0, 0.42 + 0.275, 0), &"oak", [[Plan.SAW, 2], [Plan.SAW, 2], [Plan.SAW, 2], [Plan.SAW, 2], [Plan.SAW, 1], [Plan.SAW, 1], [Plan.SCREW, 12]], [frame])
+		for i in 6:                  # je Latte ein kurzer Schnitt, abwechselnd hin und zurück
+			var s: Array = Shapes.slat(i)
+			var far := Vector3(0.90 if i % 2 else -0.90, 0, 0)
+			var line: Vector3 = s[0] + s[1] * Vector3(0, s[2].y * 0.5 + 0.001, s[2].z * 0.3)
+			plan._slat_cut(seat, i, line + far, line - far, s[1] * Vector3.BACK, s[1] * Vector3.UP)
 		for e: float in [-0.70, 0.0, 0.70]:
-			for w: float in [-0.05, 0.13]:
+			for w: float in [Shapes.slat(0)[0].z, Shapes.slat(2)[0].z]:
 				seat.screws.append(Plan._screw_at(Vector3(e, -0.225, w), Vector3.UP))
 
 
@@ -263,20 +263,17 @@ func _masonry(from: Vector3, dir: Vector3, out: Vector3, unit: float, count: int
 			for i in joints.size() - 1:
 				var ta: float = joints[i] * unit
 				var tb: float = joints[i + 1] * unit
-				# Halbe Steine an Ecken und Öffnungen sind zu lang und werden bündig gesägt.
-				var side := 0.0
-				if r % 2 == 1 and i == 0 and (long or q.x > 0):
-					side = -1.0
-				elif r % 2 == 1 and i == joints.size() - 2 and (long or q.y < count):
-					side = 1.0
+				# Steine unter und über den Fenstern bekommen außen eine Schräge, alle anderen werden nur gesetzt.
+				var slant := r in [0, 6] and int(joints[i]) in holes
 				var proud: float = {0: 0.08, ROWS - 1: 0.14}.get(r, 0.0)       # Sockel und Gesims stehen etwas vor, auch um die Ecken
 				var ends := Vector2(proud if long and i == 0 and q.x == 0 else 0.0, proud if long and i == joints.size() - 2 and q.y == count else 0.0)
 				var size := dir.abs() * (tb - ta + ends.x + ends.y - 0.004) + out.abs() * (THICK + proud) + Vector3(0, ROW - 0.004, 0)
 				var at := from + dir * (ta + tb + ends.y - ends.x) * 0.5 + out * proud * 0.5 + Vector3(0, (r + 0.5) * ROW, 0)
 				var under := below.filter(func(b: Array) -> bool: return b[0] < tb - 0.05 and b[1] > ta + 0.05).map(func(b: Array) -> Plan.Part: return b[2])
-				var p := _put("Wall stone", 6, &"stone", size, at, &"stone", [[Plan.HAMMER, 16], [Plan.SAW, STONE_CUT]] if side else [[Plan.HAMMER, 16]], under)
-				if side:
-					plan._cross_cut(p, dir * side, 0.14)
+				var p := _put(("Window sill" if r == 0 else "Lintel") if slant else "Wall stone", 6, &"stone", size, at, &"stone", [[Plan.HAMMER, 16], [Plan.SAW, STONE_CUT]] if slant else [[Plan.HAMMER, 16]], under)
+				if slant:
+					plan._chamfer(p, out, Vector3.UP if r == 0 else Vector3.DOWN, Vector2(0.15, 0.23 if r == 0 else 0.16))
+					p.held = 16.0 * EFFORT[_stage]
 				p.high = int(r >= 2)
 				here.append([ta, tb, p])
 		if r in [0, 1, 2, 3, 4, 5]:          # über einer Öffnung zählt noch die Reihe darunter
@@ -341,8 +338,14 @@ func _roof(tops: Array) -> void:
 		beams.append(b)
 	for z: float in [HOUSE_Z.x + 0.25, HOUSE_Z.y - 0.25]:
 		for s: float in [-1.0, 1.0]:
-			var g := _put("Gable", 7, &"gable", Vector3(6.85, 4.08, 0.40), Vector3(-7, EAVE, z), &"stone", [[Plan.HAMMER, 60]], tops.filter(func(t: Array) -> bool: return t[0] == Vector3.RIGHT and absf(t[1].z - z) < 1.0).map(func(t: Array) -> Plan.Part: return t[4]), Basis() if s > 0.0 else Basis(Vector3.UP, PI))
+			var g := _put("Gable", 7, &"gablewall", Vector3(6.85, 4.26, 0.40), Vector3(-7, EAVE, z), &"stone", [[Plan.HAMMER, 60], [Plan.SAW, STONE_CUT * 2.0]], tops.filter(func(t: Array) -> bool: return t[0] == Vector3.RIGHT and absf(t[1].z - z) < 1.0).map(func(t: Array) -> Plan.Part: return t[4]), Basis() if s > 0.0 else Basis(Vector3.UP, PI))
 			g.high = 2
+			g.held = 60.0 * EFFORT[_stage]
+			# Der Block ist rechteckig und wird in der Dachneigung durchgesägt.
+			var low := g.size.y - g.size.x * tan(PITCH)
+			var top := Vector3(g.size.x, g.size.y, 0)
+			var front := Vector3(0, 0, g.size.z * 0.5 + 0.001)
+			plan._wedge_cut(g, top, Vector3(0, low - g.size.y, 0), Vector3(-g.size.x, 0, 0), Vector3(0, 0, g.size.z), Vector3(g.size.x, low, 0).lerp(Vector3(0, g.size.y, 0), 0.03) + front, Vector3(g.size.x, low, 0).lerp(Vector3(0, g.size.y, 0), 0.97) + front, Vector3.BACK)
 	var long := 7.15 / cos(PITCH)
 	var last := {}
 	for s: float in [1.0, -1.0]:
@@ -393,7 +396,7 @@ static func work_level(site: Site) -> int:
 ## Steine und Schiefer werfen wenige schlichte Quader den Schatten. Fenster und Tor bleiben offen.
 static func close_shell(house: Node3D, views: Array) -> void:
 	for v: PartView in views:
-		if v.part.stage == 2 and v.part.label in ["Wall stone", "Slate field", "Ridge cap", "Rafter", "Gable"]:
+		if v.part.stage == 2 and v.part.label in ["Wall stone", "Window sill", "Lintel", "Slate field", "Ridge cap", "Rafter", "Gable"]:
 			v.hide_shadow()
 	var root := Node3D.new()
 	root.transform = TO

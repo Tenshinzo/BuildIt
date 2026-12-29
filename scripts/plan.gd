@@ -4,7 +4,7 @@ extends RefCounted
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
-const VERSION := 5          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof
+const VERSION := 6          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof. 6: Stein wird nur noch schräg gesägt
 
 const HAMMER := 0
 const SAW := 1
@@ -53,8 +53,10 @@ class Part:
 	var area := 0                          ## Bereich auf der Karte, siehe Plan.areas
 	var high := -1                         ## 1: Robos brauchen Kletterfüße, 2: Schwebemodul, -1: nach der Höhe im Haus
 	var prior := 0.0                       ## Punkte vor Version 5, wenn sich die Arbeitsgänge seitdem geändert haben
+	var held := 0.0                        ## dasselbe für Version 6
 	var since := 1                         ## Version, seit der es das Teil gibt
 	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
+	var trim := &""                        ## Metall am Teil, siehe Shapes.trim. Leer: richtet sich nach der Form
 	var shy := false                       ## Hologramm erst zeigen, wenn man an dem Teil arbeiten kann
 
 	func total() -> float:
@@ -195,6 +197,32 @@ func _long_cut(p: Part, a: Vector3, b: Vector3, stub_dir: Vector3, face := Vecto
 	p.cuts.append({"mode": &"long", "a": a, "b": b, "dir": stub_dir, "face": face})
 
 
+## Eine Latte, die erst mit diesem Sägegang entsteht: die Linie läuft an ihr entlang. layer zählt die Lagen des Teils, siehe Shapes.
+func _slat_cut(p: Part, layer: int, a: Vector3, b: Vector3, stub_dir: Vector3, face := Vector3.UP) -> void:
+	_long_cut(p, a, b, stub_dir, face)
+	p.cuts[-1].layer = layer
+
+
+## Streben, die erst mit diesem Sägegang entstehen. Gesägt wird quer an jedem Ende aus ends: [Ort, Richtung der Strebe]
+func _brace_cut(p: Part, layer: int, ends: Array) -> void:
+	p.cuts.append({"mode": &"brace", "layer": layer, "ends": ends, "a": ends[0][0], "b": ends[-1][0], "dir": Vector3.DOWN, "face": Vector3.BACK})
+
+
+## Eine Ecke schräg absägen: das Dreieck corner, corner + u, corner + v fällt auf ganzer Länge w weg.
+## Die Linie a b liegt auf der Seite face, nur von dort kommt man an sie heran.
+func _wedge_cut(p: Part, corner: Vector3, u: Vector3, v: Vector3, w: Vector3, a: Vector3, b: Vector3, face: Vector3) -> void:
+	p.cuts.append({"mode": &"long", "a": a, "b": b, "dir": -(u + v).normalized(), "face": face, "waste": [corner, u, v, w]})
+
+
+## Fase an einer Kante eines Quaders. face und other: die beiden Seiten, die sich dort treffen. deep: so weit reicht sie auf face und auf other
+func _chamfer(p: Part, face: Vector3, other: Vector3, deep: Vector2) -> void:
+	var h := p.size * 0.5
+	var w := face.cross(other).abs() * p.size
+	var corner := (face + other) * h
+	var line := corner - other * deep.x + face * 0.001
+	_wedge_cut(p, corner, -other * deep.x, -face * deep.y, w, line - w * 0.47, line + w * 0.47, face)
+
+
 ## Sägen im Bogen, für die Form "arch": der Schnitt folgt der gewölbten Oberkante
 func _curve_cut(p: Part) -> void:
 	var half := p.size.x * 0.5
@@ -224,9 +252,9 @@ func _foundation() -> void:
 	for s: float in [-1.0, 1.0]:
 		for i in 7:
 			stones.append(_add("Foundation stone", 0, &"stone", Vector3(0.55, 0.30, 0.90), Vector3(s * 2.475, y, -2.785 + i * 0.928), &"stone", [[HAMMER, 5]]))
-			if i == 0 or i == 6:       # Ecksteine: erst setzen, dann bündig sägen
+			if i == 0 or i == 6:       # Ecksteine: erst setzen, dann die Ecke schräg absägen
 				_heavy(stones[-1], [[HAMMER, 12], [SAW, 8]], 5.0)
-				_cross_cut(stones[-1], Vector3.FORWARD if i == 0 else Vector3.BACK, 0.16)
+				_chamfer(stones[-1], Vector3.FORWARD if i == 0 else Vector3.BACK, Vector3(s, 0, 0), Vector2(0.15, 0.15))
 	for s: float in [-1.0, 1.0]:
 		for i in 5:
 			stones.append(_add("Foundation stone", 0, &"stone", Vector3(0.86, 0.30, 0.55), Vector3(-1.76 + i * 0.88, y, s * 2.975), &"stone", [[HAMMER, 5]]))
@@ -277,8 +305,7 @@ func _walls() -> void:
 			_stone_row(row, -ez, ez, s * HALF_X, false, 7 if long_side else 6, below, here)
 			if row == 2:
 				for q: Part in [here[-7], here[-1]]:
-					_heavy(q, [[HAMMER, 12], [SAW, 8]], 6.0)
-					_cross_cut(q, Vector3.FORWARD if q == here[-7] else Vector3.BACK, 0.16)
+					_heavy(q, [[HAMMER, 20]], 6.0)
 		if row == 2:   # Platz fürs Fenster
 			_stone_row(row, -ex, -0.85, -HALF_Z, true, 2, below, here)
 			_stone_row(row, 0.85, ex, -HALF_Z, true, 2, below, here)

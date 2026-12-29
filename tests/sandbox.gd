@@ -83,7 +83,7 @@ func _ready() -> void:
 	var beam := first(Plan.SAW, "Beam")
 	check(is_equal_approx(s._blade(1, arch), 1.0) and is_equal_approx(s._blade(1, slab), 1.0), "Ohne Sägeblatt normales Tempo")
 	await own("sb sd")
-	check(is_equal_approx(s._blade(1, arch), 1.4) and is_equal_approx(s._blade(1, slab), 1.5) and is_equal_approx(s._blade(1, stone_arch), 2.1) and is_equal_approx(s._blade(1, beam), 1.0), "Kurvenblatt und Diamantblatt wirken")
+	check(is_equal_approx(s._blade(1, arch), 1.4) and is_equal_approx(s._blade(1, slab), 2.5) and is_equal_approx(s._blade(1, stone_arch), 3.5) and is_equal_approx(s._blade(1, beam), 1.0), "Kurvenblatt und Diamantblatt wirken")
 	await _karte()
 	# Alle Upgrades auf einmal, dazu Aufzug und Robos
 	game.menu.unlock.emit()

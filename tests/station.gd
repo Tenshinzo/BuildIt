@@ -23,7 +23,7 @@ func _init() -> void:
 		count[p.stage] += 1
 		for q in p.steps:
 			acts[p.stage][q.act] = acts[p.stage].get(q.act, 0.0) + q.pts
-		check(p.label in ["Edge stone", "Ballast bed", "Step", "Floor slab", "Threshold", "Forecourt slab"] or not p.need.is_empty() or p.label == "Wall stone" and p.xform.origin.y < 0.5 or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
+		check(p.label in ["Edge stone", "Ballast bed", "Step", "Floor slab", "Threshold", "Forecourt slab"] or not p.need.is_empty() or p.label in ["Wall stone", "Window sill"] and p.xform.origin.y < 0.5 or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
 		for n in p.need:
 			check(n < p.id and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
 		for i in p.steps.size():
@@ -93,6 +93,16 @@ func _init() -> void:
 			old.done[i] = plan.parts[i].prior
 	var later := Site.new(Plan.new(Plan.STATION))
 	check(later.from_dict(old) and later.stage == 2 and later.stage_progress(1).x == later.stage_progress(1).y and not later.finished(), "Spielstand mit fertigen Bahnsteigen lädt und geht beim Empfangsgebäude weiter")
+	# Version 5: Steine über den Fenstern und Giebel waren ohne Schräge fertig
+	old = JSON.parse_string(JSON.stringify(s.to_dict()))
+	old.plan = 5
+	for p in plan.parts:
+		if p.held > 0.0:
+			old.done[p.id] = p.held
+	later = Site.new(Plan.new(Plan.STATION))
+	check(later.from_dict(old) and later.finished(), "Fertiger Bahnhof aus Version 5 bleibt fertig")
+	var slants := plan.parts.filter(func(p: Plan.Part) -> bool: return p.material == &"stone" and not p.cuts.is_empty())
+	check(slants.size() == 28 and slants.all(func(p: Plan.Part) -> bool: return p.cuts[0].has("waste")), "Stein wird nur schräg gesägt: %d" % slants.size())
 	var house := Site.new(Plan.new())
 	check(not house.from_dict(s.to_dict()) and not s.from_dict(house.to_dict()), "Bahnhof und Haus lassen sich nicht verwechseln")
 	house.replan(Plan.new(Plan.STATION))

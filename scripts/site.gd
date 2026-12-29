@@ -129,7 +129,7 @@ func bundle(pid: int, id: int) -> int:
 ## Sägeblätter für besondere Teile: Bögen und Stein
 func _blade(pid: int, id: int) -> float:
 	var p := plan.parts[id]
-	return (1.4 if p.cut_of(step(id)).get("mode") == &"curve" and has(pid, "sb") else 1.0) * (1.5 if p.material == &"stone" and has(pid, "sd") else 1.0)
+	return (1.4 if p.cut_of(step(id)).get("mode") == &"curve" and has(pid, "sb") else 1.0) * (2.5 if p.material == &"stone" and has(pid, "sd") else 1.0)
 
 
 func _bits(pid: int, n: int) -> int:
@@ -1313,6 +1313,8 @@ func from_dict(d: Dictionary) -> bool:
 		var prior := plan.parts[i].prior
 		if int(d.plan) < 5 and prior > 0.0:
 			points *= plan.parts[i].total() / prior
+		elif int(d.plan) < 6 and plan.parts[i].held > 0.0:
+			points *= plan.parts[i].total() / plan.parts[i].held
 		done[i] = clampf(points, 0.0, plan.parts[i].total())
 	turned.clear()
 	_take_turns(d.get("turns", {}))

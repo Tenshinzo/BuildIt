@@ -16,6 +16,8 @@ var _screws: Array = []                  ## [Schraube, Hologramm] je Schraube
 var _plates: Array = []
 var _hardware: MeshInstance3D
 var _stubs: Array[Dictionary] = []       ## Überstand, der erst in einem späteren Gang abgesägt wird: {step, real, holo}
+var _layers: Array[Dictionary] = []      ## Lagen, die erst in einem späteren Gang entstehen: {step, cut, layer, real, trim, holo}
+var _trim: MeshInstance3D                ## Metall am Teil, siehe Shapes.trim
 var _body := StaticBody3D.new()
 var _shape := CollisionShape3D.new()
 var _aim: Array[CollisionShape3D] = []   ## zusätzliche Flächen zum Anvisieren, nur beim Schrauben
@@ -29,11 +31,17 @@ func setup(p: Plan.Part, s: Site) -> void:
 	site = s
 	transform = p.xform
 	var mesh := Shapes.body(p)
-	_solid.mesh = mesh
+	var base := -1
+	for i in range(1, p.steps.size()):
+		if p.cut_of(i).has("layer"):
+			base = 0
+	_solid.mesh = Shapes.body(p, false, base)
 	_solid.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	_solid.visible = false
 	add_child(_solid)
-	_holo.mesh = Shapes.body(p, true)
+	if Shapes.trim(p, base):
+		_trim = _metal(base)
+	_holo.mesh = Shapes.ghost(p, base)
 	_holo.material_override = Mats.holo()
 	_holo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_holo.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -42,10 +50,13 @@ func setup(p: Plan.Part, s: Site) -> void:
 		_holo.set_instance_shader_parameter("half_size", p.size * 0.5)
 	add_child(_holo)
 	for i in range(1, p.steps.size()):
-		if p.steps[i].act == Plan.SAW:
+		var cut := p.cut_of(i)
+		if cut.has("layer"):
+			_add_layer(i, cut)
+		elif cut:
 			_stubs.append({"step": i, "real": _stub(p.cut_of(i)), "holo": _stub(p.cut_of(i), Mats.holo())})
 
-	if p.shape in [&"gable", &"birdfront", &"birdback"]:
+	if p.shape in [&"gable", &"gablewall", &"birdfront", &"birdback"]:
 		_shape.shape = mesh.create_convex_shape()
 	else:
 		var b := BoxShape3D.new()
@@ -68,9 +79,60 @@ func strike_from(world: Vector3) -> void:
 func _fronts() -> void:
 	_set_front(_solid)
 	_set_front(_holo)
+	if _trim:
+		_set_front(_trim)
 	for s in _stubs:
 		_set_front(s.real)
 		_set_front(s.holo)
+	for l in _layers:
+		for m: MeshInstance3D in [l.real, l.trim, l.holo]:
+			if m:
+				_set_front(m, l.cut)
+
+
+## Das Metall einer Lage, -1 für alles
+func _metal(layer: int) -> MeshInstance3D:
+	var mesh := Shapes.trim(part, layer)
+	if mesh == null:
+		return null
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	if part.shape != &"benchframe":
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	return m
+
+
+func _add_layer(step: int, cut: Dictionary) -> void:
+	var real := MeshInstance3D.new()
+	real.mesh = Shapes.body(part, false, cut.layer)
+	real.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(real)
+	var ghost := MeshInstance3D.new()
+	ghost.mesh = Shapes.ghost(part, cut.layer)
+	ghost.material_override = Mats.holo()
+	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ghost.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	ghost.visibility_range_end = 90.0
+	add_child(ghost)
+	_layers.append({"step": step, "cut": cut, "real": real, "trim": _metal(cut.layer), "holo": ghost})
+
+
+## Fertig oder in der Vorschau steckt alles in einem Modell, sonst zeigt jede Lage ihren eigenen Stand.
+func _refresh_layers(whole: bool, step: int) -> void:
+	if _layers.is_empty():
+		return
+	var base := -1 if whole else 0
+	_solid.mesh = Shapes.body(part, false, base)
+	if _trim:
+		_trim.mesh = Shapes.trim(part, base)
+	for l in _layers:
+		var amount := 1.0 if step > l.step else site.step_progress(part.id, l.step)
+		for m: MeshInstance3D in [l.real, l.trim, l.holo]:
+			if m:
+				m.visible = not whole and (amount > 0.0 if m != l.holo else step <= l.step and _shows())
+				m.set_instance_shader_parameter("progress", amount)
 
 
 ## Der Überstand als eigenes Modell, echt oder als Hologramm
@@ -97,6 +159,10 @@ func refresh() -> void:
 		_solid.visible = true
 		_holo.visible = false
 		_solid.set_instance_shader_parameter("progress", 1.0)
+		if _trim:
+			_trim.visible = true
+			_trim.set_instance_shader_parameter("progress", 1.0)
+		_refresh_layers(true, step)
 		for s in _stubs:
 			s.real.visible = false
 			s.holo.visible = false
@@ -114,6 +180,10 @@ func refresh() -> void:
 	_solid.visible = amount > 0.0
 	_solid.set_instance_shader_parameter("progress", amount)
 	_holo.set_instance_shader_parameter("progress", amount)
+	if _trim:
+		_trim.visible = amount > 0.0
+		_trim.set_instance_shader_parameter("progress", amount)
+	_refresh_layers(step >= steps, step)
 	for s in _stubs:
 		s.real.visible = amount > 0.0 and step <= s.step
 		s.real.set_instance_shader_parameter("progress", amount)
@@ -137,12 +207,18 @@ func set_preview(on: bool) -> void:
 func refilter() -> void:
 	if preview or done():
 		return
-	var show := filter < 0 or site.act(part.id) == filter
+	var show := _shows()
 	_holo.visible = show and _shown_step == 0
+	for l in _layers:
+		l.holo.visible = show and _shown_step <= l.step
 	for s in _stubs:
 		s.holo.visible = _holo.visible
 	if _extra:
 		_extra.visible = show
+
+
+func _shows() -> bool:
+	return filter < 0 or site.act(part.id) == filter
 
 
 ## Ein einfacher Körper wirft den Schatten für viele Teile gemeinsam.
@@ -171,6 +247,12 @@ func _rebuild(step: int, open: bool) -> void:
 		_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
 		_solid.material_override = Mats.build(part.material, step == 0, part.steps[0].act)
+	if _trim:
+		_trim.material_override = Mats.build(&"iron", step == 0, part.steps[0].act)
+	for l in _layers:
+		l.real.material_override = Mats.build(part.material, step <= l.step, Plan.SAW)
+		if l.trim:
+			l.trim.material_override = Mats.build(&"iron", step <= l.step, Plan.SAW)
 	if finished and part.shape == &"paving" and part.cuts.is_empty() and part.label != "Forecourt slab":
 		_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF       # liegt flach zwischen anderen
 	_fronts()
@@ -222,6 +304,8 @@ func _aim_box(step: int, open: bool) -> void:
 				box = box.expand(Vector3(0, part.size.y * 0.5 + Shapes.OVER, 0))
 		(_shape.shape as BoxShape3D).size = box.size.max(Vector3.ONE * 0.02)
 		_shape.position = box.get_center()
+	if open and part.shape == &"gablewall" and part.cut_of(step):        # der ganze Block, solange der Keil noch dran ist
+		_add_aim(Transform3D(Basis(), part.size * Vector3(0.5, 0.5, 0)), part.size)
 	if open and step < part.steps.size() and part.steps[step].act == Plan.SCREW:
 		for x in part.screws:
 			_add_aim(x.translated_local(Vector3.UP * 0.03), Vector3(0.07, 0.10, 0.07))
@@ -250,6 +334,8 @@ func _set_tones(open: bool) -> void:
 	_set_tone(_holo, part.steps[0].act, open)
 	for s in _stubs:
 		_set_tone(s.holo, part.steps[0].act, open)
+	for l in _layers:             # die Lage, die gerade dran ist, leuchtet am hellsten
+		_set_tone(l.holo, Plan.SAW, open and l.step == _shown_step)
 
 
 func set_highlight(on: bool) -> void:
@@ -281,10 +367,10 @@ static var filter := -1  ## Farbfilter: nur Hologramme dieser Tätigkeit zeigen,
 var preview := false     ## zeigt sich schon fertig
 
 
-func _set_front(m: MeshInstance3D) -> void:
+func _set_front(m: MeshInstance3D, cut := {}) -> void:
 	var from: Vector3
 	var span: Vector2
-	var first := part.cut_of(0)
+	var first: Dictionary = cut if cut else part.cut_of(0)
 	if first:
 		var dir := cut_axis(first)
 		var half := (part.size * 0.5).dot(dir.abs())
@@ -293,7 +379,7 @@ func _set_front(m: MeshInstance3D) -> void:
 	else:
 		from = _origin if _origin != Vector3.INF else Vector3(0, -part.size.y * 0.5, 0)
 		var a := part.size * 0.5
-		var mid := Vector3(part.size.x * 0.5, part.size.y * 0.5, 0) if part.shape == &"gable" else Vector3()
+		var mid := Vector3(part.size.x * 0.5, part.size.y * 0.5, 0) if part.shape in [&"gable", &"gablewall"] else Vector3()
 		span = Vector2(0.0, (((from - mid).abs()) + a).length())
 	m.set_instance_shader_parameter("reveal_origin", from - m.position)
 	m.set_instance_shader_parameter("reveal_span", span)
@@ -302,6 +388,8 @@ func _set_front(m: MeshInstance3D) -> void:
 # --- Sägen ---
 
 func cut_axis(cut: Dictionary) -> Vector3:
+	if cut.mode == &"brace":
+		return Vector3.RIGHT
 	return cut.dir if cut.mode == &"cross" else (cut.b - cut.a).normalized()
 
 
@@ -327,9 +415,15 @@ func cut_spot(eye: Vector3) -> Dictionary:
 	var step := _saw_step()
 	var cut := part.cut_of(step)
 	var t := site.step_progress(part.id, step)
+	if cut.mode == &"brace":              # eine Strebe nach der anderen, jede quer am unteren Ende
+		var i := mini(int(t * cut.ends.size()), cut.ends.size() - 1)
+		var side := Vector3(0, 0, 1.0 if to_local(eye).z >= 0.0 else -1.0)
+		var over: Vector3 = side.cross(cut.ends[i][1])
+		var w := pingpong((t * cut.ends.size() - i) * 2.0, 1.0) * 2.0 - 1.0
+		return {"pos": to_global(cut.ends[i][0] + side * 0.026 + over * w * 0.02), "normal": global_basis * side, "along": global_basis * over, "through": false}
 	if cut.mode != &"cross":
 		var n: Vector3 = Vector3.BACK if part.shape in [&"arch", &"door", &"frame", &"birdfront", &"birdback"] else cut.get("face", Vector3.UP)
-		if n == Vector3.BACK and to_local(eye).z < 0.0:
+		if n == Vector3.BACK and to_local(eye).z < 0.0 and part.shape != &"stone":
 			n = Vector3.FORWARD
 		var at := _on_line(cut, t)
 		var on := (_on_line(cut, minf(t + 0.01, 1.0)) - _on_line(cut, minf(t, 0.99))).normalized()
@@ -365,13 +459,24 @@ func cut_spot(eye: Vector3) -> Dictionary:
 func _build_cut(step: int) -> void:
 	var cut := part.cut_of(step)
 	var line := MeshInstance3D.new()
-	if cut.mode == &"long":
+	if cut.has("waste"):
+		var k := MeshKit.new()
+		k.tube(PackedVector3Array([cut.a, cut.b]), 0.005, 6)
+		if part.shape == &"gablewall":
+			k.tube(PackedVector3Array([cut.a * Vector3(1, 1, -1), cut.b * Vector3(1, 1, -1)]), 0.005, 6)
+		line.mesh = k.mesh()
+	elif cut.mode == &"long":
 		var a: Vector3 = cut.a
 		var b: Vector3 = cut.b
 		var size := Vector3.ONE * 0.006
 		size[(b - a).abs().max_axis_index()] = a.distance_to(b)
 		line.mesh = Shapes.box(size, 0.001)
 		line.position = (a + b) * 0.5
+	elif cut.mode == &"brace":
+		var k := MeshKit.new()
+		for e: Array in cut.ends:
+			k.box(e[0], Vector3(0.006, 0.058, 0.062), Basis(Vector3.BACK, atan2(e[1].y, e[1].x)), 0.001)
+		line.mesh = k.mesh()
 	elif cut.mode == &"curve":
 		var k := MeshKit.new()
 		for z: float in [0.0, -2.0 * cut.a.z]:      # vorn und hinten
@@ -391,7 +496,7 @@ func _build_cut(step: int) -> void:
 			Shapes.rail_ends(k, part.size, 0.006, 0.010)
 			line.mesh = k.mesh()
 		line.position = dir * (part.size[axis] * 0.5 + 0.002)
-	if step == 0 and cut.mode != &"long":        # in späteren Gängen steht der Überstand schon echt da
+	if step == 0 and cut.mode in [&"cross", &"curve"]:        # in späteren Gängen steht der Überstand schon echt da
 		var stub := _stub(cut, Mats.holo())
 		stub.reparent(_extra, false)
 		stub.set_instance_shader_parameter("progress", 0.0)
