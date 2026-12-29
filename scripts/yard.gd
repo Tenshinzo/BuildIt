@@ -6,19 +6,21 @@ extends Node3D
 const NAMES: Array[String] = ["Stone", "Wood", "Screws"]
 const USE_LAYER := 16
 const SINK := 2.6                ## so lange fährt das Gerüst bis zum Boden hinunter
-## Ort eines Ladeplatzes für die Markierung im Tutorial: Material 0 bis 2, "bench" oder "rack"
+## Ort eines Ladeplatzes für die Markierung im Tutorial: Material 0 bis 2, "bench", "rack" oder "steel"
 const SPOTS := {
 	0: ["Stone", Vector3(2.55, 0, -2.3), 1.35],
 	1: ["Wood", Vector3(2.8, 0, 0.6), 1.25],
 	2: ["Screws", Vector3(2.65, 0, 3.0), 0.95],
 	"bench": ["Workbench", Vector3(-2.9, 0, 0.0), 1.55],
 	"rack": ["Glass", Vector3(-2.7, 0, 3.0), 1.0],
+	"steel": ["Steel", STEEL + Vector3(0, 0, 0.9), 2.1],
 }
-const SIGNS := {"Workbench": "Schild_Werkbank", "Stone": "Schild_Stein", "Wood": "Schild_Holz", "Screws": "Schild_Schrauben", "Glass": "Schild_Glas"}
+const STEEL := Vector3(-2.75, 0, 6.0)       ## Mitte des Trägerregals, die Platten stehen dahinter
+const SIGNS := {"Workbench": "Schild_Werkbank", "Stone": "Schild_Stein", "Wood": "Schild_Holz", "Screws": "Schild_Schrauben", "Glass": "Schild_Glas", "Steel": "Schild_Schrauben"}
 
 var bench: StaticBody3D
 var station: Bench               ## das Modell der Werkbank, wird mit den Investitionen schöner
-var glass := true               ## Gestell mit Scheiben, nur beim Haus
+var glass := true               ## Gestelle mit Scheiben und Stahl, nicht beim Vogelhaus
 var lantern: OmniLight3D
 var _scaffold: Node3D
 var _coffee: Node3D              ## Kaffeetisch neben der Werkbank, sobald ihn jemand gekauft hat
@@ -33,6 +35,7 @@ func _ready() -> void:
 	_screw_crate(Vector3(2.6, 0, 3.0))
 	if glass:
 		_glass_rack(Vector3(-2.7, 0, 3.0))
+		_steel_rack(STEEL)
 
 
 func _put(m: Mesh, mat: Material, at := Transform3D(), parent: Node3D = self) -> MeshInstance3D:
@@ -140,8 +143,41 @@ func _glass_rack(at: Vector3) -> void:
 	for i in 4:
 		var x := Transform3D(Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, PI * 0.5), at + Vector3(-0.12 + i * 0.09, 0.12, 0))
 		_put(Panes.mesh(), Panes.material(), x).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_usable(Transform3D(Basis(), at + Vector3(0, 0.95, 0)), Vector3(0.75, 1.9, 0.95), "rack", 1)
+	_usable(Transform3D(Basis(), at + Vector3(0, 0.95, 0)), Vector3(0.75, 1.9, 0.95), "rack", Site.GLASS)
 	_sign(at + Vector3(-0.2, 0, 0.95), "Glass", Mats.TONES[3], PI * 0.5)
+
+
+## Regal mit Stahlträgern und dahinter ein Ständer mit Stahlplatten
+func _steel_rack(at: Vector3) -> void:
+	var frame := MeshKit.new()
+	var feet := MeshKit.new()
+	for z: float in [-0.95, 0.0, 0.95]:            # Kragarme
+		frame.box(at + Vector3(-0.32, 0.62, z), Vector3(0.09, 1.24, 0.10), Basis(), 0.008)
+		feet.box(at + Vector3(0.02, 0.05, z), Vector3(0.82, 0.10, 0.12), Basis(), 0.01)
+		for y: float in [0.40, 0.86]:
+			frame.box(at + Vector3(0.02, y, z), Vector3(0.62, 0.06, 0.07), Basis(), 0.008)
+			feet.box(at + Vector3(0.335, y + 0.03, z), Vector3(0.022, 0.12, 0.07), Basis(), 0.006)
+	for y: float in [0.24, 1.18]:
+		frame.box(at + Vector3(-0.32, y, 0), Vector3(0.05, 0.06, 1.96), Basis(), 0.008)
+	var turn := Basis(Vector3.UP, PI * 0.5)
+	for q: Array in [[0.43, -0.17], [0.43, 0.0], [0.43, 0.17], [0.89, -0.09], [0.89, 0.09], [1.05, 0.0]]:
+		_put(Panes.mesh(Site.BEAM), Panes.material(Site.BEAM), Transform3D(turn, at + Vector3(q[1], q[0], 0)))
+	_usable(Transform3D(Basis(), at + Vector3(0, 0.65, 0)), Vector3(0.85, 1.30, 2.64), "rack", Site.BEAM)
+	var p := at + Vector3(0.05, 0, 2.35)
+	for z: float in [-0.45, 0.45]:
+		feet.box(p + Vector3(0, 0.05, z), Vector3(0.70, 0.10, 0.10), Basis(), 0.01)
+		frame.box(p + Vector3(-0.26, 0.55, z), Vector3(0.06, 1.0, 0.07), Basis(Vector3.BACK, 0.12), 0.008)
+		feet.box(p + Vector3(0.31, 0.13, z), Vector3(0.05, 0.10, 0.10), Basis(), 0.008)
+	frame.box(p + Vector3(-0.31, 0.98, 0), Vector3(0.05, 0.06, 1.0), Basis(), 0.008)
+	for i in 5:
+		_put(Panes.mesh(Site.PLATE), Panes.material(Site.PLATE), Transform3D(Basis(Vector3.BACK, 0.12) * turn, p + Vector3(-0.10 + i * 0.07, 0.10, 0)))
+	_usable(Transform3D(Basis(), p + Vector3(0, 0.72, 0)), Vector3(0.80, 1.44, 1.34), "rack", Site.PLATE)
+	_put(frame.mesh(), Mats.safety())
+	_put(feet.mesh(), Mats.graphite())
+	_sign(at + Vector3(-0.15, 0, -1.50), "Steel", STEEL_TONE, PI * 0.5)
+
+
+const STEEL_TONE := Color(0.62, 0.74, 0.88)
 
 
 ## Zwei Gerüste mit Treppe an den Traufseiten, damit das Dach ohne Jetpack erreichbar ist
