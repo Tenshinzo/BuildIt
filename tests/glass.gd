@@ -50,7 +50,7 @@ func _ready() -> void:
 	check(s.act(slot) == Plan.SCREW and s.panes.is_empty(), "Eingesetzt")
 	await _shot("glass_in")
 	s.pane_take(1)
-	await _put(Vector3(3.6, 1.95, 0.0))
+	await _put(Vector3(7.0, 0.05, 0.0))
 	var broken := [0]
 	s.pane_broken.connect(func(_i: int, _at: Transform3D) -> void: broken[0] += 1)
 	var loud := [0]

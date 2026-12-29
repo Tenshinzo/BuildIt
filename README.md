@@ -65,6 +65,8 @@ godot --headless --path . -- run=bird kind=birdhouse    Testspieler baut das gan
 godot --headless --path . -- run=first user=neu fresh   erster Start: Sperre, Tutorial, Überspringen
 godot --headless --path . -- run=climb                 klettern auf Mauer, Balken und Dach, übers Geländer springen
 godot --headless --path . -- run=glass                 Glasscheiben tragen, abstellen, einsetzen, zerbrechen
+godot --headless --path . -- run=fixes           Feststecken, Schrauben an jedem Ende, fallendes Glas, Gerüst-Abbau
+godot --headless --path . -- run=prank user=host  Schubsen, Peaceful und Funkgerät, gleichzeitig mit user=mia und user=tom starten
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
 godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
 godot --headless --path . -- run=report          Fehler melden, gegen einen Server auf dem eigenen PC
