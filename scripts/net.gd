@@ -74,6 +74,7 @@ static func clean(text: String, length: int) -> String:
 func _ready() -> void:
 	(multiplayer as SceneMultiplayer).server_relay = false
 	multiplayer.peer_connected.connect(func(id: int) -> void:
+		_open_valve(id)
 		if state == HOST:
 			_waiting[id] = 8.0)
 	multiplayer.peer_disconnected.connect(_on_gone)
@@ -118,6 +119,13 @@ func join(peer: MultiplayerPeer) -> void:
 	state = JOINING
 	_join_wait = 20.0
 	changed.emit()
+
+
+## ENet wirft nach einem Ruckler von sich aus Pakete weg, dann fehlen Stücke der Stimme. Hier darf alles durch.
+func _open_valve(id: int) -> void:
+	var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if peer and peer.get_peer(id):
+		peer.get_peer(id).throttle_configure(5000, 2, 0)
 
 
 func active() -> bool:

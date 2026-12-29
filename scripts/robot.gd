@@ -108,6 +108,9 @@ var _landing := 0.0
 var _map: Node3D                 ## Blaupause am Gürtel, solange sie nicht ausgerollt ist
 var _flames: Array[Node3D] = []
 var _radio_lamp: Node3D
+var _radio: Array[Node3D] = []   ## Funkgerät und Lämpchen, sonst an der Brust, beim Sprechen in der linken Hand
+var _talk := 0.0                 ## 0 Gerät an der Brust, 1 am Mund
+var _nod := 0.0                  ## beide Hände voll: nur der Kopf neigt sich zum Gerät
 var _gun := Transform3D()        ## Schubsgewehr im Raum der Figur
 var _box: Node3D                 ## Schwebekiste, folgt mit etwas Abstand
 var _box_at := Transform3D()
@@ -258,10 +261,12 @@ func equip(on: Dictionary, tiers: Array) -> void:
 		add.call("pelvis", "Kartenrolle")
 		_map = _gear[-1]
 	_radio_lamp = null
+	_radio.clear()
 	if on.wt:
 		add.call("chest", "Funkgeraet")
 		add.call("chest", "Funklicht")
 		_radio_lamp = _gear[-1]
+		_radio = [_gear[-2], _gear[-1]]
 		_radio_lamp.visible = false
 	if on.rh:
 		add.call("pelvis", "Schwebemodul")
@@ -399,6 +404,9 @@ func animate(delta: float) -> void:
 	_kneel = ease_in.call(_kneel, 1.0 if unroll >= 0.0 and not stunned else 0.0, 7.0)
 	_climb = ease_in.call(_climb, 1.0 if climbing and not stunned else 0.0, 16.0)
 	_work = ease_in.call(_work, 1.0 if action >= 0 and not (stunned or hang or haul or unroll >= 0.0) else 0.0, 12.0)
+	var hands := carry or rifle or hang or haul or unroll >= 0.0 or hook != Vector3.INF or throwing > 0.0 or drink > 0.0 or stunned or climbing
+	_talk = move_toward(_talk, 1.0 if on_air and not hands else 0.0, delta / 0.38)
+	_nod = ease_in.call(_nod, 1.0 if on_air and hands else 0.0, 10.0)
 	_soar = ease_in.call(_soar, 1.0 if boots and not grounded and not stunned else 0.0, 14.0)
 	_rise = ease_in.call(_rise, clampf(velocity.y * 0.5 + 0.5, 0.0, 1.0), 9.0)
 	_crouch = ease_in.call(_crouch, 1.0 if boots and grounded and thrust > 0.0 else 0.0, 18.0)
@@ -454,6 +462,7 @@ func animate(delta: float) -> void:
 	var look := clampf(pitch, -1.1, 0.9) * 0.8 * (1.0 - _sit)
 	look = lerpf(look, -0.75, _kneel)
 	var head := Basis(Vector3.RIGHT, look + swirl.y * 0.28 - 0.1 * _sit) * Basis(Vector3.BACK, swirl.x * 0.30 + sin(_time * 0.7) * 0.03)
+	head = Basis(Vector3.UP, 0.30 * _nod) * head * Basis(Vector3.RIGHT, -0.22 * _nod) * Basis(Vector3.BACK, 0.26 * _nod - 0.08 * _talk)
 	var neck := hip + body * Vector3(0, 0.525, 0)
 	_p.head.transform = Transform3D(head, neck)
 	_eyes.visible = not stunned
@@ -568,7 +577,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	goal.y = maxf(goal.y, 0.05)
 	_hand[0] = goal if not _started else (_hand[0] as Vector3).lerp(goal, ease_hand)
 	var pole := Vector3(-0.55, -0.6, 0.6)
-	var lower := maxf(LOWER, from.distance_to(_hand[0]) - UPPER * 0.98) if hang or haul or unroll >= 0.0 else LOWER      # beim Hängen und Ausrollen streckt sich der Arm
+	var lower := maxf(LOWER, from.distance_to(_hand[0]) - UPPER * 0.98) if hang or haul or unroll >= 0.0 or _talk > 0.0 else LOWER      # beim Hängen und Ausrollen streckt sich der Arm
 	var q := _reach(from, _hand[0], UPPER, lower, pole)
 	var front := aim.lerp(Vector3.FORWARD, 0.5)
 	_p.upper0.transform = _bone(from, q[0], front)
@@ -657,8 +666,6 @@ func _ahead() -> float:
 func _left_job(goal: Vector3, from: Vector3, body: Basis) -> Vector3:
 	if hang or haul or unroll >= 0.0:
 		return _busy(-1.0)
-	if on_air and not carry and not rifle:
-		return _p.chest.transform * Vector3(-0.115, 0.330, -0.165)
 	if hook != Vector3.INF:
 		return from + (to_local(hook) - from).normalized() * 0.50
 	if throwing > 0.0:
@@ -671,12 +678,41 @@ func _left_job(goal: Vector3, from: Vector3, body: Basis) -> Vector3:
 		if _shadow_layer:       # in der eigenen Sicht weiter vorn, sonst sieht man den Becher nicht
 			mouth += Vector3(0.02, -0.02, -0.17)
 		return goal.lerp(mouth, up)
+	if _talk > 0.0:              # erst zum Gerät an der Brust greifen, dann damit zum Mund
+		var back := Vector3(0, -0.03, 0.02)
+		return goal.lerp(_p.chest.transform * RADIO + back, smoothstep(0.0, 0.4, _talk)).lerp(_mouthpiece().origin + back, smoothstep(0.4, 1.0, _talk))
 	return goal
+
+
+const RADIO := Vector3(-0.078, 0.340, -0.153)      ## Mitte des Funkgeräts an der Brust
+
+## Wo das Funkgerät beim Sprechen ist: schräg vor dem Mund, der Lautsprecher zeigt zum Gesicht.
+## In der eigenen Sicht bleibt es unten links im Bild, damit es weder Fadenkreuz noch Arbeit verdeckt.
+func _mouthpiece() -> Transform3D:
+	if _shadow_layer:
+		var view := Basis(Vector3.RIGHT, pitch)
+		return Transform3D(view * Basis(Vector3.UP, PI - 0.55) * Basis(Vector3.BACK, 0.20), eye - Vector3(0, 0, position.z) + view * Vector3(-0.20, -0.165, -0.40))
+	var h: Transform3D = _p.head.transform
+	return h * Transform3D(Basis(Vector3.BACK, 0.45) * Basis(Vector3.UP, PI - 0.35) * Basis(Vector3.RIGHT, 0.25), Vector3(-0.065, 0.0, -0.215))
+
+
+func _hold_radio(palm: Vector3) -> void:
+	var k := smoothstep(0.4, 1.0, _talk)
+	if _talk < 0.4:
+		for n in _radio:
+			n.transform = Transform3D()
+		return
+	var to := _mouthpiece()
+	var turn: Basis = Basis(_p.chest.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), k))
+	var at: Vector3 = (_p.chest.transform * RADIO).lerp(palm, smoothstep(0.0, 0.3, k)).lerp(to.origin, smoothstep(0.7, 1.0, k) * 0.6)
+	for n in _radio:
+		n.transform = _p.chest.transform.affine_inverse() * Transform3D(turn, at - turn * RADIO)
 
 
 func _left_props(hand: Vector3) -> void:
 	var out: Vector3 = -_p.lower0.basis.y      # vom Ellbogen zur Hand
 	var palm := hand + out * 0.03
+	_hold_radio(palm)
 	var cup := _prop("Kaffeebecher", drink > 0.0 and drink < 1.0)
 	if cup and cup.visible:
 		var tip := smoothstep(0.25, 0.40, drink) - smoothstep(0.65, 0.80, drink)
