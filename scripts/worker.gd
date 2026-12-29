@@ -31,8 +31,8 @@ var target := -1                 ## Bauteil unter dem Fadenkreuz, zum Werkzeug p
 var other := -1                  ## Bauteil, das ein anderes Werkzeug braucht
 var use := {}                    ## {"bench"}, {"coffee"}, {"supply": 0..2}, {"mate": Spieler}, {"rack"}, {"pane": Nummer} oder {"slot": Bauteil}
 var held := false                ## linke Maustaste
-var take_held := false
-var back_held := false
+var take_held := false            ## linke Maustaste nimmt gerade Material
+var back_held := false            ## rechte Maustaste legt zurück, füllt ein oder gibt weiter
 
 var beat := 9.0                  ## Zeit seit dem letzten Schlag
 var gauge := 0.0                 ## Fortschritt der aktuellen Schraube
@@ -200,7 +200,14 @@ func select(i: int, by_hand := true) -> void:
 	sounds.play("swap")
 
 
+## Links baut, wo es etwas zu bauen gibt, sonst nimmt es Material. Was es ist, entscheidet der Moment des Drückens:
+## Eine gehaltene Taste geht nie vom Bauen ins Nehmen über oder umgekehrt.
 func press() -> void:
+	if target < 0 and (use.has("supply") or use.has("thing")) and site.carrying(player.pid) < 0 and site.field.hauling(player.pid) < 0:
+		take_held = true
+		if site.space(player.pid) <= 0:
+			sounds.play("deny")
+		return
 	if site.busy(player.pid):
 		if use.has("slot"):
 			_glass_pressed()
@@ -242,6 +249,7 @@ func can_whack() -> bool:
 
 func release() -> void:
 	held = false
+	take_held = false
 	if _chain and _press < 0.25:         # kurzer Klick während die Reihe läuft
 		return
 	if tool == Plan.SCREW and working and target >= 0 and _golden():
@@ -565,7 +573,7 @@ func _carry(delta: float) -> void:
 	_fetch -= delta
 	if _fetch > 0.0 or not (take_held or back_held):
 		return
-	if use.has("mate") and take_held:
+	if use.has("mate") and back_held:
 		_fetch = 0.09
 		if site.give(player.pid, use.mate, tool) > 0:
 			sounds.take(tool, 0.6)
@@ -594,7 +602,7 @@ func _carry(delta: float) -> void:
 		fetched.emit(m)
 
 
-## E oder Klick mit einer Scheibe in den Händen, oder E am Gestell und an einer abgestellten Scheibe
+## F oder Klick mit einer Scheibe in den Händen, oder F am Gestell und an einer abgestellten Scheibe
 func _glass_pressed() -> bool:
 	if site.carrying(player.pid) >= 0:
 		if use.has("slot"):
@@ -632,6 +640,13 @@ func _let_go_pane() -> void:
 		sounds.play("set_glass")
 
 
+## Gibt es an der angesehenen Stelle etwas zu tun? Sonst ist F für das gewählte Gerät da.
+func can_use() -> bool:
+	if site.carrying(player.pid) >= 0:
+		return true
+	return ["bench", "coffee", "lift", "zip", "rack", "pane"].any(func(k: String) -> bool: return use.has(k))
+
+
 func use_pressed() -> void:
 	if _glass_pressed():
 		return
@@ -651,8 +666,6 @@ func use_pressed() -> void:
 		else:
 			player.ride(site.field.zip, use.zip)
 			sounds.play("swap")
-	elif use.has("supply") and site.space(player.pid) <= 0:
-		sounds.play("deny")
 
 
 # --- Bewegung der Werkzeuge ---

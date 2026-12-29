@@ -15,6 +15,8 @@ func _ready() -> void:
 	await _wait(0.5)
 	for what: String in ["saw", "stuck", "screws", "glass", "scaffold"]:
 		if only in ["", what]:
+			game._start_over()       # der Teil davor hat das Haus vielleicht schon fertig gebaut
+			await _wait(0.3)
 			await call("_" + what)
 	print("OK" if fails == 0 else "FEHLER: %d" % fails)
 	get_tree().quit(int(fails > 0))
@@ -77,7 +79,7 @@ func _stuck() -> void:
 					id = q.id
 					break
 			var part: Plan.Part = s.plan.parts[id]
-			if part.solid and tried % 6 == 0:
+			if part.solid and tried % 9 == 0:
 				var at := part.xform.origin
 				await _put(Vector3(at.x, maxf(0.0, at.y - 0.8), at.z))
 				_finish(id)
@@ -186,7 +188,7 @@ func _glass() -> void:
 		s.pane_take(1)
 		await _wait(0.1)
 		p.face(p.global_position + Vector3(0, 3, -3))
-		await tap(KEY_E)
+		await tap(KEY_F)
 		check(s.carrying(1) < 0, "Aus %.1f m losgelassen" % q[0])
 		if q[0] > 1.0:
 			var id: int = s.panes.keys()[0]
@@ -212,6 +214,9 @@ func _glass() -> void:
 func _scaffold() -> void:
 	var s: Site = game.site
 	var p: Player = game.player
+	for old: int in s.panes.keys():      # Scheiben aus dem Teil davor
+		s.panes.erase(old)
+		s.pane_changed.emit(old)
 	await _build_to(2)
 	await _wait(0.3)
 	check(game.yard._scaffold != null, "Beim Dach steht das Gerüst")

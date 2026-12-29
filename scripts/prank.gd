@@ -59,6 +59,7 @@ func take_out() -> bool:
 		game.hud.toast("Peaceful is on, so the rifle stays packed. The host can change that in the menu")
 		return false
 	game.worker.release()
+	game.worker.back_held = false
 	out = true
 	aiming = false
 	_raise = 0.0
@@ -74,7 +75,7 @@ func put_away() -> void:
 
 
 func hint() -> String:
-	return "[Click]  %s     [Right mouse]  Aim     [G]  Put away" % ("Shoot" if reload <= 0.0 else "Reloading %d s" % ceili(reload))
+	return "[Click]  %s     [Right mouse]  Aim     [F]  Put away" % ("Shoot" if reload <= 0.0 else "Reloading %d s" % ceili(reload))
 
 
 func fire() -> void:

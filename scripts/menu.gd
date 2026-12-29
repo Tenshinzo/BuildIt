@@ -114,7 +114,7 @@ func setup() -> void:
 	_fps = UiKit.button("")
 	_fps.pressed.connect(func() -> void: fps = not fps; _apply())
 	rows.add_child(_fps)
-	rows.add_child(UiKit.wrap("1 2 3 or mouse wheel: tools     E: use, take     Q: put back\nSpace: jump     F11: fullscreen", 16, UiKit.MUTED, 440))
+	rows.add_child(UiKit.wrap("Left mouse: build, take material     Right mouse: put back, give\n1 2 3 or wheel: tools     F: use, gadgets     G: carry\nE: headlamp     Q: walkie-talkie     Space: jump     F11: fullscreen", 16, UiKit.MUTED, 440))
 	var bug := UiKit.button("Report a bug")
 	bug.pressed.connect(func() -> void: report.emit())
 	rows.add_child(bug)

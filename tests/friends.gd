@@ -67,10 +67,10 @@ func _ready() -> void:
 	await shot("give")
 	print("Hinweis: ", game.hud._prompt.text)
 	var had: int = game.site.players[1001].bag[0]
-	game.worker.take_held = true
+	game.worker.back_held = true
 	for i in 60:
 		await get_tree().process_frame
-	game.worker.take_held = false
+	game.worker.back_held = false
 	print("Mia hat jetzt %d Steine mehr" % (game.site.players[1001].bag[0] - had))
 	p.active = false
 	s.show_page("friends")

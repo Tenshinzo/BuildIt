@@ -367,7 +367,7 @@ func _voices() -> void:
 		return
 	_mic.text = "[V]  Microphone off" if not mic.enabled else ("[V]  Microphone on   •))" if mic.sending else "[V]  Microphone on")
 	if site.has(player.pid, "wt"):
-		_mic.text += "\n[X]  On the radio" + ("   •))" if mic.sending else "") if player.on_air else "\n[X]  Hold to use the radio"
+		_mic.text += "\n[Q]  On the radio" + ("   •))" if mic.sending else "") if player.on_air else "\n[Q]  Hold to use the radio"
 	_mic.add_theme_color_override("font_color", UiKit.GOOD if player.on_air else UiKit.MUTED if not mic.enabled else (UiKit.GOOD if mic.sending else UiKit.PAPER))
 	for pid: int in _names:
 		if net.people.has(pid):
@@ -425,38 +425,40 @@ func _hint() -> String:
 		return ""
 	if player.stun > 0.0:
 		return "Ouch! That was a long way down"
+	if player.rifle:
+		return ""
 	if site.carrying(player.pid) >= 0:
 		if worker.use.has("slot"):
-			return "[E]  Fit the pane"
-		return "[E]  Put it back" if worker.use.has("rack") else "[E]  Set the pane down"
+			return "[F]  Fit the pane"
+		return "[F]  Put it back" if worker.use.has("rack") else "[F]  Set the pane down"
 	if worker.use.has("thing") and site.field.things.has(worker.use.thing):
 		return _thing_hint(worker.use.thing)
 	if player.pushing:
 		if worker.use.has("supply"):
 			var full := site.space(player.pid) <= 0
-			return "The wheelbarrow is full" if full else "[E]  Hold to load %s     (%d of %d)" % [Yard.NAMES[worker.use.supply].to_lower(), Field.BARROW_SIZE - site.space(player.pid), Field.BARROW_SIZE]
-		return "Take the wheelbarrow to a supply pile or to a crate"
+			return "The wheelbarrow is full" if full else "[Hold left mouse]  Load %s     (%d of %d)" % [Yard.NAMES[worker.use.supply].to_lower(), Field.BARROW_SIZE - site.space(player.pid), Field.BARROW_SIZE]
+		return "Take the wheelbarrow to a supply pile or to a crate     [G]  Let go"
 	if player.hauling:
 		return ""
 	if worker.use.has("lift"):
-		return "[E]  Move the lift"
+		return "[F]  Move the lift"
 	if worker.use.has("zip"):
-		return "[E]  Ride the zip line"
+		return "[F]  Ride the zip line"
 	if worker.use.has("rack"):
-		return "[E]  Take a glass pane" if site.panes.size() < Site.MAX_PANES else "%d loose panes are enough. Use those first" % Site.MAX_PANES
+		return "[F]  Take a glass pane" if site.panes.size() < Site.MAX_PANES else "%d loose panes are enough. Use those first" % Site.MAX_PANES
 	if worker.use.has("pane"):
-		return "[E]  Pick up the pane"
+		return "[F]  Pick up the pane"
 	if worker.use.has("slot"):
 		return "%s     needs a pane from the glass rack" % site.plan.parts[worker.use.slot].label
 	if worker.use.has("bench"):
-		return "[E]  Open workbench"
+		return "[F]  Open workbench"
 	if worker.use.has("coffee"):
-		return "[E]  Have a coffee"
+		return "[F]  Have a coffee"
 	if worker.use.has("supply"):
 		var m: String = Yard.NAMES[worker.use.supply].to_lower()
 		if site.carried(player.pid) >= site.capacity(player.pid):
-			return "Bag is full     [Q]  Put %s back" % m
-		return "[E]  Hold to take %s     [Q]  Put back" % m
+			return "Bag is full     [Hold right mouse]  Put %s back" % m
+		return "[Hold left mouse]  Take %s     [Hold right mouse]  Put back" % m
 	if worker.use.has("mate") and net and net.people.has(worker.use.mate):
 		var to: int = worker.use.mate
 		var m: String = Yard.NAMES[worker.tool].to_lower()
@@ -465,7 +467,7 @@ func _hint() -> String:
 			return "%s has a full bag" % who
 		if site.players[player.pid].bag[worker.tool] <= 0:
 			return "%s     you have no %s to give" % [who, m]
-		return "[E]  Hold to give %s to %s   (has %d)" % [m, who, site.players[to].bag[worker.tool]]
+		return "[Hold right mouse]  Give %s to %s   (has %d)" % [m, who, site.players[to].bag[worker.tool]]
 	if worker.target >= 0:
 		if not site.supplied(player.pid, worker.tool):
 			return "Out of %s. Get more at the supply yard" % Yard.NAMES[worker.tool].to_lower()
@@ -489,11 +491,13 @@ func _thing_hint(id: int) -> String:
 	var inside := "%s   %d stone, %d wood, %d screws" % ["Wheelbarrow" if barrow else "Crate", bag[0], bag[1], bag[2]]
 	var m: String = Yard.NAMES[worker.tool].to_lower()
 	if player.pushing:
-		return inside + "\n[Q]  Hold to unload     [E]  Hold to load"
+		return inside + "\n[Hold left mouse]  Load     [Hold right mouse]  Unload"
 	if player.hauling:
 		return inside
-	inside += "\n[E]  Take %s     [Q]  Put %s in" % [m, m]
-	if not barrow:
+	inside += "\n" + ("" if worker.target >= 0 else "[Hold left mouse]  Take %s     " % m) + "[Hold right mouse]  Put %s in" % m
+	if barrow:
+		inside += "     [G]  Push"
+	else:
 		inside += "     [G]  Carry"
 		if site.shared.has("vx"):
 			inside += "\n[R]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")

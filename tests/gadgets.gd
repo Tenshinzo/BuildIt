@@ -13,7 +13,7 @@ func own(ids: String) -> void:
 
 ## Wählt ein Gerät mit B
 func pick(id: String) -> void:
-	for i in 12:
+	for i in 15:
 		if game.gadgets.current == id:
 			return
 		await tap(KEY_B)
@@ -75,7 +75,7 @@ func _ready() -> void:
 	get_tree().quit(int(fails > 0))
 
 
-const LIST := ["kiste", "karre", "lampen", "jetpack", "haken", "aufzug", "seil", "rueckruf", "kaffee", "rad", "drohne", "robos", "einsicht", "karte"]
+const LIST := ["kiste", "karre", "lampen", "jetpack", "haken", "aufzug", "seil", "rueckruf", "kaffee", "rad", "drohne", "tasten", "robos", "einsicht", "karte"]
 const HIGH := 6.0
 
 var _top := Vector3.INF
@@ -118,7 +118,7 @@ func _kiste() -> void:
 	await own("vk")
 	await _put(Vector3(0, 0.0, 6.0))
 	await aim(Vector3(0, 0.0, 3.9))
-	await tap(KEY_G)
+	await tap(KEY_F)
 	var crate := of_kind(Field.CRATE)
 	check(crate >= 0, "Kiste steht: %s" % (f.things[crate].at.origin if crate >= 0 else null))
 	s.players[1].bag = [12, 0, 0]
@@ -126,23 +126,22 @@ func _kiste() -> void:
 	await _wait(0.7)
 	await aim(f.things[crate].at.origin + Vector3(0, 0.3, 0))
 	check(game.worker.use.get("thing", -1) == crate, "Kiste ist anvisiert: %s" % game.worker.use)
-	key(KEY_Q, true)
+	_right(true)
 	await _wait(1.2)
-	key(KEY_Q, false)
-	check(f.load_of(crate) == 12 and s.carried(1) == 0, "Q füllt die Kiste: %s" % [f.things[crate].bag])
+	_right(false)
+	check(f.load_of(crate) == 12 and s.carried(1) == 0, "Rechts füllt die Kiste: %s" % [f.things[crate].bag])
 	f.things[crate].bag = [20, 14, 26]
 	f.changed.emit()
 	await shot("kiste")
-	key(KEY_E, true)
+	await mouse(true)
 	await _wait(0.4)
-	key(KEY_E, false)
-	check(s.players[1].bag[0] > 2, "E nimmt Steine heraus: %s" % [s.players[1].bag])
+	await mouse(false)
+	check(s.players[1].bag[0] > 2, "Links nimmt Steine heraus: %s" % [s.players[1].bag])
 
 
 	# Mit Inhalt tragen und woanders abstellen
 	var inside := f.load_of(crate)
-	key(KEY_G, true)
-	key(KEY_G, false)
+	await tap(KEY_G)
 	await _wait(0.5)
 	check(p.hauling and f.load_of(crate) == inside, "G hebt die volle Kiste auf")
 	await look("kiste_tragen", p.global_position + Vector3(1.9, 1.5, -1.6), p.global_position + Vector3(0, 0.9, -0.2))
@@ -150,7 +149,7 @@ func _kiste() -> void:
 	await shot("kiste_tragen_selbst")
 	await _put(Vector3(6.0, 0, 9.0))
 	await aim(Vector3(6.0, 0.0, 7.0))
-	await tap(KEY_G)
+	await tap(KEY_F)
 	check(not p.hauling and f.things[crate].at.origin.distance_to(Vector3(6.0, 0, 7.0)) < 0.5, "Und stellt sie wieder ab: %s" % f.things[crate].at.origin)
 	await own("vx")
 	await aim(f.things[crate].at.origin + Vector3(0, 0.3, 0))
@@ -170,16 +169,15 @@ func _karre() -> void:
 	await look("karre_steht", Field.BARROW_HOME + Vector3(1.6, 1.3, 1.6), Field.BARROW_HOME + Vector3(0, 0.4, -0.6))
 	await _put(Field.BARROW_HOME + Vector3(0, 0, 0.5))
 	await aim(Field.BARROW_HOME + Vector3(0, 0.5, -0.6))
-	await pick("vs")
 	await tap(KEY_G)
 	await _wait(0.4)
 	check(p.pushing, "Schubkarre wird geschoben")
 	s.players[1].bag = [0, 0, 0]
 	await _put(World.DEPOT + Vector3(0.6, 0, -2.2))
 	await aim(World.DEPOT + Vector3(2.5, 0.35, -2.2))
-	key(KEY_E, true)
+	await mouse(true)
 	await _wait(1.5)
-	key(KEY_E, false)
+	await mouse(false)
 	check(f.load_of(cart) > 20, "Schubkarre am Lager beladen: %d" % f.load_of(cart))
 	await _put(Vector3(0.0, 0, 12.0))
 	await aim(Vector3(0, 1.0, 5.0))
@@ -193,7 +191,7 @@ func _karre() -> void:
 	key(KEY_W, false)
 	key(KEY_SHIFT, false)
 	check(p.global_position.distance_to(from) > 1.0, "Schieben geht voran, %.1f m" % p.global_position.distance_to(from))
-	await tap(KEY_G)
+	await tap(KEY_F)
 	await _wait(0.2)
 	check(not p.pushing and f.things[cart].by == 0, "Schubkarre abgestellt")
 
@@ -206,11 +204,11 @@ func _lampen() -> void:
 	await _put(Vector3(3.0, 0, 9.0))
 	await aim(Vector3(3.0, 0.0, 6.5))
 	await pick("ia")
-	await tap(KEY_G)
+	await tap(KEY_F)
 	await _put(Vector3(-5.5, 0, 9.0))
 	await aim(Vector3(-5.5, 0.0, 7.0))
 	await pick("im")
-	await tap(KEY_G)
+	await tap(KEY_F)
 	check(f.count(Field.LAMP) == 1 and f.count(Field.MAST) == 1, "Baustrahler und Mast stehen")
 	var clock := s.clock
 	for i in 48:
@@ -266,9 +264,9 @@ func _haken() -> void:
 	await _put(top + Vector3(0, -HIGH, 9.0))
 	await aim(top + Vector3(0, -0.6, 3.0))
 	await pick("ms")
-	key(KEY_G, true)
+	key(KEY_F, true)
 	await _wait(0.12)
-	key(KEY_G, false)
+	key(KEY_F, false)
 	check(p.hook != Vector3.INF, "Seilhaken hängt")
 	await shot("haken")
 	await _wait(2.0)
@@ -290,7 +288,7 @@ func _aufzug() -> void:
 		f.call_lift(1, 1)
 		await _wait(2.0)
 	print("   Aufzug %s, Platte %s, Spieler %s" % [f.lifts, game.gear._lifts[1].global_position, p.global_position])
-	await tap(KEY_E)
+	await tap(KEY_F)
 	await _wait(2.5)
 	print("   Aufzug %s, Platte %s, Spieler %s" % [f.lifts, game.gear._lifts[1].global_position, p.global_position])
 	check(p.global_position.y > 1.7, "Aufzug trägt nach oben: %.2f" % p.global_position.y)
@@ -307,17 +305,17 @@ func _seil() -> void:
 	await pick("mz")
 	await _put(top)
 	await aim(top + Vector3(0, 0, 2.2))
-	await tap(KEY_G)
+	await tap(KEY_F)
 	await _put(top + Vector3(0, -HIGH, 16.0))
 	await aim(top + Vector3(0, -HIGH, 18.0))
-	await tap(KEY_G)
+	await tap(KEY_F)
 	check(f.zip.size() == 2, "Seilrutsche gespannt: %s" % [f.zip])
 	if f.zip.size() == 2:
 		await look("seil", top + Vector3(12, 1.0, 14), top + Vector3(0, -2.5, 8))
 		await _put(f.zip[0] + Vector3(0, 0.05, -0.9))
 		await aim(f.zip[0] + Vector3(0, 1.2, 0))
 		check(game.worker.use.has("zip"), "Seilpfosten ist anvisiert: %s" % game.worker.use)
-		await tap(KEY_E)
+		await tap(KEY_F)
 		await _wait(0.5)
 		check(p.hanging(), "Hängt am Seil")
 		await shot("seil_selbst")
@@ -334,10 +332,10 @@ func _rueckruf() -> void:
 	await own("mr")
 	from = p.global_position
 	await pick("mr")
-	await tap(KEY_G)
+	await tap(KEY_F)
 	await _wait(Warp.TIME + 0.2)
 	check(p.global_position.distance_to(World.DEPOT) < 3.0, "Rückruf zur Werkbank")
-	await tap(KEY_G)
+	await tap(KEY_F)
 	await _wait(Warp.TIME + 0.2)
 	check(p.global_position.distance_to(from) < 0.5, "Und zurück")
 
@@ -352,7 +350,7 @@ func _kaffee() -> void:
 	await aim(table)
 	check(game.worker.use.has("coffee"), "Kaffeetisch ist anvisiert: %s" % game.worker.use)
 	await look("kaffeetisch", game.yard.station.global_transform * Vector3(1.4, 1.7, -3.4), game.yard.station.global_transform * Vector3(0.7, 0.8, 0))
-	await tap(KEY_E)
+	await tap(KEY_F)
 	check(s.players[1].coffee > 0.0 and p.sip > 0.0, "Kaffee wirkt")
 	await _wait(0.8)
 	await shot("kaffee")
@@ -369,7 +367,7 @@ func _rad() -> void:
 	_middle(true)
 	await _wait(0.3)
 	check(game.wheel.open, "Mausradtaste öffnet das Rad")
-	var all := g.owned()
+	var all := g.choices()
 	var want := all.size() / 3
 	var pull := InputEventMouseMotion.new()
 	pull.relative = Vector2.from_angle(TAU * want / all.size() - PI * 0.5) * 80.0
@@ -392,6 +390,72 @@ func _middle(down: bool) -> void:
 	Input.parse_input_event(e)
 
 
+## Stirnlampe, Funk und Gewehr kommen sich mit F, E und Q nicht in die Quere.
+func _tasten() -> void:
+	var s: Site = game.site
+	var p: Player = game.player
+	await own("il sn wt")
+	await _put(World.DEPOT + Vector3(-0.8, 0, 0.0))
+	await aim(World.DEPOT + Vector3(0, 1.4, -8.0))
+	var lit: bool = p.lamp.visible
+	await tap(KEY_E)
+	check(p.lamp.visible != lit, "E schaltet die Stirnlampe")
+	await tap(KEY_E)
+	await pick("sn")
+	await tap(KEY_F)
+	check(game.prank.out, "F holt das Gewehr heraus")
+	await aim(World.DEPOT + Vector3(-2.9, 0.9, 0.0))
+	check(game.worker.use.has("bench") and game.hud._hint() == "", "Mit dem Gewehr bietet die Werkbank nichts an")
+	await tap(KEY_F)
+	check(not game.prank.out and not game.shop.visible, "F steckt es weg, auch vor der Werkbank")
+	await tap(KEY_F)
+	check(game.shop.visible, "Dann öffnet F die Werkbank")
+	await tap(KEY_F)
+	check(not game.shop.visible, "Und schließt sie")
+	# Ohne gewähltes Gerät löst F nichts aus und steckt das Gewehr weg
+	await aim(World.DEPOT + Vector3(0, 1.4, -8.0))
+	await tap(KEY_F)
+	check(game.prank.out, "Gewehr ist wieder draußen")
+	_middle(true)
+	await _wait(0.2)
+	for i in 3:
+		game.wheel.move(Vector2.UP * 40.0)
+	_middle(false)
+	await _wait(0.2)
+	check(game.gadgets.current == Gadgets.NONE and not game.prank.out, "Unequip steht oben im Rad und steckt das Gewehr weg")
+	await tap(KEY_F)
+	check(not game.prank.out, "F löst danach kein Gerät aus")
+	await aim(World.DEPOT + Vector3(-2.9, 0.9, 0.0))
+	await tap(KEY_F)
+	check(game.shop.visible, "Die Werkbank geht weiterhin auf")
+	await tap(KEY_F)
+	# Gehaltene Maustaste nimmt nur, was beim Drücken anvisiert war
+	s.players[1].bag = [0, 0, 0]
+	await _put(World.DEPOT + Vector3(0.6, 0, -2.2))
+	await aim(World.DEPOT + Vector3(0.6, 2.5, -9.0))
+	await mouse(true)
+	await aim(World.DEPOT + Vector3(2.5, 0.35, -2.2))
+	await _wait(0.6)
+	check(game.worker.use.has("supply") and s.carried(1) == 0, "Eine schon gehaltene Taste nimmt nichts")
+	await mouse(false)
+	await mouse(true)
+	await _wait(0.4)
+	await mouse(false)
+	var got := s.carried(1)
+	check(got > 2, "Neu gedrückt nimmt sie: %d" % got)
+	_right(true)
+	await _wait(1.0)
+	_right(false)
+	check(s.carried(1) < got, "Rechts legt zurück")
+
+
+func _right(down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_RIGHT
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
 func _drohne() -> void:
 	var s: Site = game.site
 	var p: Player = game.player
@@ -399,7 +463,7 @@ func _drohne() -> void:
 	await own("vd")
 	await pick("vd")
 	s.players[1].bag = [0, 0, 0]
-	await tap(KEY_G)
+	await tap(KEY_F)
 	await _wait(3.0)
 	check(f.drones.size() == 1, "Drohne ist unterwegs")
 	if f.drones.size():
@@ -484,7 +548,7 @@ func _einsicht() -> void:
 	await _put(Vector3(0.5, 0, 9.0))
 	await aim(Vector3(0, 1.5, 3.0))
 	await pick("iv")
-	await tap(KEY_G)
+	await tap(KEY_F)
 	await shot("vorschau")
 	check(game.views.any(func(v: PartView) -> bool: return v.preview), "Vorschau zeigt fertige Teile")
 	await _wait(6.5)

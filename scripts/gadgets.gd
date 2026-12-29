@@ -1,6 +1,8 @@
 class_name Gadgets
 extends Node
-## Alles, was man mit einer Taste auslöst: Das Auswahlrad auf der Mausradtaste oder B wählt eines der gekauften Geräte, G benutzt es.
+## Alles, was man mit einer Taste auslöst: Das Auswahlrad auf der Mausradtaste oder B wählt eines der gekauften Geräte, F benutzt es.
+## Schaut man etwas an, das man benutzen kann, gilt F dafür. G trägt Kisten und schiebt die Schubkarre.
+## Mit „Unequip“ ist kein Gerät gewählt, dann kann F auch keines aus Versehen auslösen.
 
 ## Kennung des Upgrades -> Hinweis
 const LIST := {
@@ -17,6 +19,7 @@ const LIST := {
 	"if": "Colour filter",
 	"sn": "Get out the sniper rifle",
 }
+const NONE := "none"             ## Feld „Unequip“
 const RECALL := 600.0
 const RECALL_BACK := 120.0       ## so lange kann man zurückspringen
 const HOOK := 20.0
@@ -47,7 +50,25 @@ func owned() -> Array[String]:
 	return out
 
 
+## Felder des Rads: oben immer „Unequip“, danach die Geräte. Leer, solange man keines besitzt.
+func choices() -> Array[String]:
+	var out := owned()
+	if out:
+		out.push_front(NONE)
+	return out
+
+
+## Das gewählte Gerät, NONE nach „Unequip“, leer ohne Geräte
+func _chosen() -> String:
+	var all := choices()
+	if current not in all:
+		current = "" if all.is_empty() else all[1]
+	return current
+
+
 func choose(id: String) -> void:
+	if id != "sn":
+		game.prank.put_away()
 	if id != current:
 		current = id
 		_first = Vector3.INF
@@ -55,34 +76,31 @@ func choose(id: String) -> void:
 
 
 func next() -> void:
-	var all := owned()
-	if all.is_empty():
-		return
-	if all.size() > 1:
-		choose(all[(all.find(current) + 1) % all.size()])
+	var all := choices()
+	if all:
+		choose(all[(all.find(_chosen()) + 1) % all.size()])
 
 
 ## Text für die Anzeige, leer ohne Geräte
 func hint() -> String:
-	var all := owned()
-	if all.is_empty():
+	if _chosen() == "":
 		return ""
-	if current not in all:
-		current = all[0]
 	var site: Site = game.site
 	var p: Player = game.player
-	var text: String = LIST[current]
 	if site.field.hauling(p.pid) >= 0:
 		return "[G]  Set the crate down"
 	if game.prank.out:
 		return game.prank.hint()
+	if current == NONE:
+		return "No gadget selected      [Hold middle mouse]  Choose"
+	var text: String = LIST[current]
 	match current:
 		"vk":
 			if site.field.count(Field.CRATE) >= site.field.most(Field.CRATE):
 				text = "Move an empty crate here"
 		"vs":
 			if p.pushing:
-				text = "Let go of the wheelbarrow"
+				return ""
 		"vd":
 			var wait: float = site.players[p.pid].drone
 			text = "Drone is back in %d s" % ceili(wait) if wait > 0.0 else "Drone: bring %s" % Yard.NAMES[game.worker.tool].to_lower()
@@ -98,7 +116,7 @@ func hint() -> String:
 				text = "Recall to the workbench"
 		"if":
 			text = "Colour filter: %s" % ("on" if filter else "off")
-	return "[G]  %s%s" % [text, "      [Hold middle mouse]  Choose" if all.size() > 1 else ""]
+	return "%s%s%s" % ["" if game.worker.can_use() else "[F]  ", text, "      [Hold middle mouse]  Choose"]
 
 
 func _process(delta: float) -> void:
@@ -154,17 +172,27 @@ func use() -> void:
 		var ok := at.origin.is_finite() and f.let_go(pid, at)
 		game.sounds.play("take_wood" if ok else "deny")
 		return
-	var aimed: int = game.worker.use.get("thing", -1)
-	if f.things.has(aimed) and f.things[aimed].kind == Field.CRATE:
-		game.sounds.play("take_wood" if f.grab(pid, aimed) else "deny")
+	if _chosen() in ["", NONE]:
 		return
-	var all := owned()
-	if all.is_empty():
-		return
-	if current not in all:
-		current = all[0]
 	if not _do(current):
 		game.sounds.play("deny")
+
+
+## G: Kiste oder Schubkarre nehmen und wieder abstellen
+func carry() -> void:
+	var f: Field = game.site.field
+	var pid: int = game.player.pid
+	if game.prank.out:
+		return
+	if f.hauling(pid) >= 0:
+		use()
+		return
+	var aimed: int = game.worker.use.get("thing", -1)
+	if f.pushing(pid) >= 0 or f.things.has(aimed) and f.things[aimed].kind == Field.BARROW:
+		if not _do("vs"):
+			game.sounds.play("deny")
+	elif f.things.has(aimed) and f.things[aimed].kind == Field.CRATE:
+		game.sounds.play("take_wood" if f.grab(pid, aimed) else "deny")
 
 
 func _do(id: String) -> bool:

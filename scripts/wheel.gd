@@ -2,7 +2,7 @@ class_name Wheel
 extends Control
 ## Auswahlrad für die Geräte: Mausradtaste halten, in eine Richtung ziehen, loslassen.
 ## Die Felder sind Platten aus Blaupause, darüber schweben die Geräte als Hologramm. Das gewählte Feld ist
-## sicherheitsgelb, sein Gerät wird von unten nach oben echt, hebt sich ab und dreht sich. Benutzt wird es danach mit G.
+## sicherheitsgelb, sein Gerät wird von unten nach oben echt, hebt sich ab und dreht sich. Benutzt wird es danach mit F.
 ## Alle Modelle stehen in einer gemeinsamen kleinen 3D-Szene. Sie wird schon beim Kauf gebaut und einmal gezeichnet,
 ## danach nur, solange das Rad offen ist. So stockt beim Öffnen nichts.
 
@@ -75,7 +75,7 @@ func _zoom() -> float:
 
 ## false, wenn es noch nichts auszuwählen gibt
 func start() -> bool:
-	_all = gadgets.owned()
+	_all = gadgets.choices()
 	if _all.is_empty():
 		return false
 	for id in _all:
@@ -130,7 +130,7 @@ func _process(delta: float) -> void:
 	_look -= delta
 	if _look < 0.0 and gadgets:
 		_look = 0.25
-		for id in gadgets.owned():
+		for id in gadgets.choices():
 			if not _models.has(id):        # je Blick nur eins, damit auch das Laden nicht stockt
 				_build(id)
 				_view.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -252,7 +252,8 @@ func _hub() -> void:
 	var d := Vector2.from_angle(_glide)
 	var side := d.orthogonal() * 10.0
 	draw_colored_polygon(PackedVector2Array([d * (INNER + 3.0), d * (INNER - 15.0) + side, d * (INNER - 15.0) - side]), Color(UiKit.SAFETY, _glide_on))
-	var words := String(Upgrades.find(_all[pick]).get("name", _all[pick])).split(" ")
+	var none := _all[pick] == Gadgets.NONE
+	var words := ("Unequip" if none else String(Upgrades.find(_all[pick]).get("name", _all[pick]))).split(" ")
 	var lines := PackedStringArray([""])
 	for w in words:
 		if lines[-1] and (lines[-1] + " " + w).length() > 11:
@@ -262,7 +263,7 @@ func _hub() -> void:
 	var px := roundi(25.0 + 5.0 * _beat)
 	for i in lines.size():
 		draw_string(UiKit.SIGN, Vector2(-100, (i - (lines.size() - 1) * 0.5) * 28.0), lines[i], HORIZONTAL_ALIGNMENT_CENTER, 200, px, UiKit.PAPER.lerp(UiKit.SAFETY, _beat))
-	draw_string(ThemeDB.fallback_font, Vector2(-80, 54), "then press G", HORIZONTAL_ALIGNMENT_CENTER, 160, 15, UiKit.MUTED)
+	draw_string(ThemeDB.fallback_font, Vector2(-80, 54), "no gadget on F" if none else "then press F", HORIZONTAL_ALIGNMENT_CENTER, 160, 15, UiKit.MUTED)
 
 
 func _edge(shape: PackedVector2Array, color: Color, width: float) -> void:
@@ -320,6 +321,14 @@ func _build(id: String) -> void:
 static func model(id: String) -> Array:
 	var n := Node3D.new()
 	match id:
+		Gadgets.NONE:            # Verbotszeichen
+			_part(n, Mats.coat(Color(0.80, 0.035, 0.025), 0.28), func(m: MeshKit) -> void:
+				var p := PackedVector3Array()
+				for j in 40:
+					p.append(Vector3(cos(TAU * j / 40.0), sin(TAU * j / 40.0), 0) * 0.20)
+				m.tube(p, 0.032, 12, true)
+				m.tube(MeshKit.seg(Vector3(-0.14, 0.14, 0), Vector3(0.14, -0.14, 0)), 0.028, 12))
+			return [n, 0.0]
 		"vk": return [Gear._crate(), 0.55]
 		"vs": return [Gear._barrow(), 2.2]
 		"vd": return [Gear._drone(), 0.5]

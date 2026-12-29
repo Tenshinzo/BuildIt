@@ -10,12 +10,12 @@ const HANDBOOK := [
 	["Saw", 1, "For beams, floorboards and planks. Uses wood. Hold the button and follow the bright dot with the crosshair. Staying close saws up to 50% faster."],
 	["Screwdriver", 2, "For brackets, boards and glass. Uses screws. Hold to turn, let go in the golden zone: the screw sits at once and the next one starts by itself. Click or let go in its golden zone to keep the streak going. Miss it and you have to press again for every screw."],
 	["Material", -1, "The hammer uses stone, the saw uses wood and the screwdriver uses screws. Sawing a part that is already in place is free. Supplies cost nothing and never run out, you only have to fetch them. With better tools you need fewer trips."],
-	["Glass", 3, "Panes come from the glass rack, one at a time. Carrying one fills both hands. Take it to the frame and press E, then screw it in. It breaks if you drop more than 1.2 metres. You can set panes down for later, up to 20 at once."],
-	["Gadgets", -1, "Crates, lamps, the grappling hook and other devices share one slot. Press B to choose one and G to use it. At crates and at the wheelbarrow, hold E to take material for the tool in your hand and Q to put it in. While you push the wheelbarrow, E at a supply pile loads it directly."],
+	["Glass", 3, "Panes come from the glass rack, one at a time. Carrying one fills both hands. Take it to the frame and press F, then screw it in. It breaks if you drop more than 1.2 metres. You can set panes down for later, up to 20 at once."],
+	["Gadgets", -1, "Crates, lamps, the grappling hook and other devices share one slot. Hold the middle mouse button or press B to choose one, F uses it. When you look at something you can use, F is for that instead. Unequip in the wheel leaves F free of gadgets. At crates and at the wheelbarrow, hold the left mouse button to take material for the tool in your hand and the right one to put it in. G picks up a crate or the wheelbarrow and sets it down again. While you push the wheelbarrow, hold the left mouse button at a supply pile to load it."],
 	["Blueprint map", -1, "Press M on flat ground to roll it out, press M again or walk away to pack it up. Coloured parts can be worked on now, the colour shows the tool. Pale parts are finished."],
 	["Jetpack", -1, "Jump, let go of Space, then press and hold it again. The tank refills on the ground. With hover jets you stay in the air when you let go, and Ctrl brings you down. Shift gives a push forward with the afterburner."],
 	["Robots", -1, "Every robot does one job and belongs to the player who bought it. It fetches its own material, stays out of the way of parts you are working on and earns for the shared purse. Without climbing feet it only reaches what can be done from the ground or the floor."],
-	["Talking", -1, "Press V to switch your microphone on or off. Players near you hear you. With a walkie-talkie, hold X and everybody else who has one hears you across the whole site."],
+	["Talking", -1, "Press V to switch your microphone on or off. Players near you hear you. With a walkie-talkie, hold Q and everybody else who has one hears you across the whole site."],
 	["Shoving", -1, "Hold the hammer, stand close to a teammate and click: a harmless shove. It only works when you are not aiming at a part. The sniper rifle does the same from far away. Falling after a shove never hurts, and carried glass stays whole. The host can switch all of this off with Peaceful in the menu."],
 	["Money", -1, "You are paid in nuts for everything you build. Later sections pay better: the last one pays ten times as much as the first. In multiplayer all players earn into one shared purse. Most upgrades belong to the player who buys them, those marked \"for everybody\" work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
 ]
@@ -53,7 +53,7 @@ func setup(s: Site, p: int) -> void:
 	_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	head.add_child(_rank)
 	head.add_child(_money)
-	var x := UiKit.button("Close  [E]", 17)
+	var x := UiKit.button("Close  [F]", 17)
 	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x.pressed.connect(func() -> void: closed.emit())
 	head.add_child(x)

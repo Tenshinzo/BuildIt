@@ -768,17 +768,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			wheel.finish()
 		elif player.can_act():
 			worker.release()
+			worker.back_held = false
 			if not wheel.start():
 				hud.toast("Buy a device at the workbench first, such as the material crate")
 	elif event is InputEventMouseButton:
 		if not player.can_act():
 			if not event.pressed:
 				worker.release()
+				worker.back_held = false
 				prank.aiming = false
 			return
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
 				prank.aiming = event.pressed and prank.out
+				worker.back_held = event.pressed and not prank.out
 			MOUSE_BUTTON_LEFT:
 				if event.pressed and prank.out:
 					prank.fire()
@@ -806,11 +809,7 @@ func _pick(i: int) -> void:
 
 
 func _key(key: Key, pressed: bool) -> void:
-	if key == KEY_E:
-		worker.take_held = pressed and player.active
-	if key == KEY_Q:
-		worker.back_held = pressed and player.active
-	if key == KEY_X:
+	if key == KEY_Q:             # geht neben allem anderen her
 		_radio(pressed and player.active)
 	if not pressed:
 		return
@@ -836,18 +835,25 @@ func _key(key: Key, pressed: bool) -> void:
 			menu.open(true)
 			_capture(false)
 	elif shop.visible:
-		if key == KEY_E:
+		if key == KEY_F:
 			shop.closed.emit()
 	elif player.active:
 		match key:
 			KEY_1, KEY_2, KEY_3:
 				prank.put_away()
 				worker.select(key - KEY_1)
-			KEY_E:
-				worker.use_pressed()
 			KEY_F:
+				if prank.out:                  # das Gewehr kommt immer zuerst weg
+					prank.put_away()
+				elif worker.can_use():
+					worker.use_pressed()
+				elif player.can_act():
+					gadgets.use()
+			KEY_E:
 				if site.has(player.pid, "il"):
 					player.lamp.visible = not player.lamp.visible
+				elif worker.can_use():         # bis Version 0.3.1 war E die Taste dafür
+					hud.toast("Press F to use things. E is for the headlamp from the workbench")
 			KEY_C:
 				if site.has(player.pid, "is"):
 					_scan = 6.0
@@ -861,7 +867,7 @@ func _key(key: Key, pressed: bool) -> void:
 				gadgets.next()
 			KEY_G:
 				if player.can_act():
-					gadgets.use()
+					gadgets.carry()
 			KEY_R:
 				var id: int = worker.use.get("thing", -1)
 				if site.shared.has("vx") and site.field.things.has(id) and site.field.set_auto(player.pid, id, not site.field.things[id].auto):
