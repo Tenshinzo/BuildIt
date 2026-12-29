@@ -145,6 +145,11 @@ func refilter() -> void:
 		_extra.visible = show
 
 
+## Ein einfacher Körper wirft den Schatten für viele Teile gemeinsam.
+func hide_shadow() -> void:
+	_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 func done() -> bool:
 	return _shown_step >= part.steps.size()
 
@@ -166,6 +171,8 @@ func _rebuild(step: int, open: bool) -> void:
 		_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
 		_solid.material_override = Mats.build(part.material, step == 0, part.steps[0].act)
+	if finished and part.shape == &"paving" and part.cuts.is_empty() and part.label != "Forecourt slab":
+		_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF       # liegt flach zwischen anderen
 	_fronts()
 	_holo.visible = step == 0
 	for s in _stubs:

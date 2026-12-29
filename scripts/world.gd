@@ -161,6 +161,8 @@ func _ground() -> void:
 	mat.shader = load("res://shaders/ground.gdshader")
 	mat.set_shader_parameter("tex_albedo", Mats.tex("plain_a"))
 	mat.set_shader_parameter("tex_normal", Mats.tex("plain_n"))
+	for q: Array in [["albedo", "a"], ["normal", "n"], ["orm", "o"]]:
+		mat.set_shader_parameter("gravel_" + q[0], Mats.tex("gravel_" + q[1]))
 	mat.set_shader_parameter("spot", spot)
 	mat.set_shader_parameter("path", path)
 	if _plan:

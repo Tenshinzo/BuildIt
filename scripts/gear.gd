@@ -332,7 +332,7 @@ func _build_lifts() -> void:
 	if site.plan.kind == Plan.STATION:         # einer, der zu allen Ebenen fährt, deshalb vier Rahmen übereinander
 		var x := Station.TO * Transform3D(Basis(Vector3.UP, -PI * 0.5), Station.LIFT)
 		for i in 4:
-			_lift_frame(x.translated_local(Vector3(0, i * 3.2, 0)), i + 1)
+			_lift_frame(x.translated_local(Vector3(0, i * 3.2, 0)), i + 1, i > 0, i < 3)
 		_lift_deck(x, 1)
 		return
 	for i in 2:
@@ -341,12 +341,18 @@ func _build_lifts() -> void:
 		_lift_deck(x, i)
 
 
-func _lift_frame(x: Transform3D, value: int) -> void:
+## Übereinander gestellt fehlt den oberen Rahmen die Bodenplatte und den unteren der Motor, sonst fährt die Plattform mitten hindurch.
+func _lift_frame(x: Transform3D, value: int, no_foot := false, no_motor := false) -> void:
 	var frame := Node3D.new()
 	_frames.append(frame)
 	frame.transform = x
 	add_child(frame)
-	Blend.put(Blend.SITE, "Aufzug_Rahmen", frame)
+	var model := Blend.put(Blend.SITE, "Aufzug_Rahmen", frame)
+	if no_foot or no_motor:
+		model.mesh = Blend.without(model.mesh, func(a: Vector3, b: Vector3, c: Vector3) -> bool:
+			var foot := maxf(a.y, maxf(b.y, c.y)) < 0.045
+			var motor := minf(a.y, minf(b.y, c.y)) > 2.79 and maxf(absf(a.x), maxf(absf(b.x), absf(c.x))) < 0.16
+			return no_foot and foot or no_motor and motor)
 	_body(frame, Vector3(0, 1.6, -0.46), Vector3(1.30, 3.2, 0.12), Yard.USE_LAYER | 1, "lift", value)
 
 

@@ -142,8 +142,9 @@ static func _paving(m: MeshKit, s: Vector3) -> void:
 
 
 ## Schotterbett: flacher Damm mit schrägen Flanken, darauf lose Steine
-static func gravel_bed(m: MeshKit, s: Vector3, stones := 420) -> void:
+static func gravel_bed(m: MeshKit, s: Vector3, stones := 110) -> void:
 	var h := s * 0.5
+	h.x += 0.012            # ohne Spalt zum nächsten Stück
 	var low := h.y - 0.035
 	var in_z := h.z - 0.32
 	m.quad(Vector3(-h.x, low, -in_z), Vector3(h.x, low, -in_z), Vector3(h.x, low, in_z), Vector3(-h.x, low, in_z), Vector3.UP)
@@ -155,7 +156,7 @@ static func gravel_bed(m: MeshKit, s: Vector3, stones := 420) -> void:
 	for i in stones:
 		var z := r.randf_range(-h.z + 0.04, h.z - 0.04)
 		var y := low if absf(z) < in_z else lerpf(low, -h.y, (absf(z) - in_z) / (h.z - in_z))
-		var a := r.randf_range(0.05, 0.10)
+		var a := r.randf_range(0.035, 0.065)
 		var turn := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU))
 		pebble(m, Vector3(r.randf_range(-h.x + 0.05, h.x - 0.05), y + a * 0.12, z), turn.scaled(Vector3(a, a * 0.7, a * 0.85)))
 

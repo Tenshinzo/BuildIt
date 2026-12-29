@@ -35,6 +35,25 @@ static func put(file: String, name: String, to: Node3D, at := Transform3D(), sha
 	return i
 
 
+## Dasselbe Modell ohne einzelne Stücke: drop bekommt die drei Ecken eines Dreiecks und sagt, ob es wegfällt.
+static func without(mesh: Mesh, drop: Callable) -> Mesh:
+	var out := ArrayMesh.new()
+	for s in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var all: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var keep := PackedInt32Array()
+		for i in range(0, all.size(), 3):
+			if not drop.call(v[all[i]], v[all[i + 1]], v[all[i + 2]]):
+				keep.append_array(all.slice(i, i + 3))
+		if keep.is_empty():
+			continue
+		a[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		out.surface_set_material(out.get_surface_count() - 1, mesh.surface_get_material(s))
+	return out
+
+
 ## Materialien, die das Spiel stellt. Alle anderen kommen so, wie sie in Blender eingestellt sind.
 static func _material(from: Material) -> Material:
 	match from.resource_name if from else "":

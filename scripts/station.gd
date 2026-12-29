@@ -389,6 +389,65 @@ static func work_level(site: Site) -> int:
 	return 0 if low < 4.6 else (1 if low < 7.4 else 2)
 
 
+## Das fertige Empfangsgebäude: Mauern und Dach verdecken, was dahinter liegt, und statt hunderter
+## Steine und Schiefer werfen wenige schlichte Quader den Schatten. Fenster und Tor bleiben offen.
+static func close_shell(house: Node3D, views: Array) -> void:
+	for v: PartView in views:
+		if v.part.stage == 2 and v.part.label in ["Wall stone", "Slate field", "Ridge cap", "Rafter", "Gable"]:
+			v.hide_shadow()
+	var root := Node3D.new()
+	root.transform = TO
+	house.add_child(root)
+	var kit := MeshKit.new()
+	var sill := ROW
+	var head := ROW * 6.0
+	for x: float in [HOUSE_X.y - THICK * 0.5, HOUSE_X.x + THICK * 0.5]:
+		var z0 := HOUSE_Z.x
+		_slab(root, kit, Vector3(x, (head + EAVE) * 0.5, 17), Vector3(THICK, EAVE - head, 38))
+		for q: Array in [[0, 2], [3, 5], [6, 8], [11, 13], [14, 16], [17, 19]]:
+			_slab(root, kit, Vector3(x, head * 0.5, z0 + q[0] + q[1]), Vector3(THICK, head, (q[1] - q[0]) * 2.0))
+		for k: int in [2, 5, 13, 16]:
+			_slab(root, kit, Vector3(x, sill * 0.5, z0 + k * 2.0 + 1.0), Vector3(THICK, sill, 2.0))
+	var unit := 12.8 / 6.0
+	for z: float in [HOUSE_Z.x + THICK * 0.5, HOUSE_Z.y - THICK * 0.5]:
+		_slab(root, kit, Vector3(-7, (head + EAVE) * 0.5, z), Vector3(12.8, EAVE - head, THICK))
+		for q: Array in [[0, 1], [2, 4], [5, 6]]:
+			_slab(root, kit, Vector3(-13.4 + (q[0] + q[1]) * 0.5 * unit, head * 0.5, z), Vector3((q[1] - q[0]) * unit, head, THICK))
+		for k: int in [1, 4]:
+			_slab(root, kit, Vector3(-13.4 + (k + 0.5) * unit, sill * 0.5, z), Vector3(unit, sill, THICK))
+	var long := 7.15 / cos(PITCH)
+	for s: float in [1.0, -1.0]:
+		var turn := Basis(Vector3(s * cos(PITCH), -sin(PITCH), 0), Vector3(s * sin(PITCH), cos(PITCH), 0), Vector3(0, 0, s))
+		_slab(root, kit, Vector3(-7.0 + s * 7.2, EAVE + 0.33, 17) - turn.x * long * 0.5 + turn.y * 0.17, Vector3(long, 0.05, 37.7), turn)
+	kit.box(Vector3(-7, EAVE + 0.33 + 7.2 * tan(PITCH) + 0.16, 17), Vector3(0.56, 0.3, 37.7), Basis(), 0.0)          # First, sonst scheint die Sonne durch den Spalt
+	var under := func(x: float) -> float: return 0.33 + (7.2 - x) * tan(PITCH) + 0.17 / cos(PITCH)          # bis ins Dach hinein
+	for z: float in [HOUSE_Z.x + 0.25, HOUSE_Z.y - 0.25]:          # Giebel, nur als Schatten
+		kit.xf = Transform3D(Basis(), Vector3(-7, EAVE, z))
+		var low: float = under.call(6.8)
+		kit.box(Vector3(0, low * 0.5, 0), Vector3(13.6, low, 0.36), Basis(), 0.0)
+		kit.prism(PackedVector2Array([Vector2(-6.8, low), Vector2(6.8, low), Vector2(0, under.call(0.0))]), 0.36)
+		kit.xf = Transform3D()
+	for s: float in [1.0, -1.0]:          # Traufe zwischen Mauerkrone und Dach
+		var tall: float = under.call(6.7)
+		kit.box(Vector3(-7 + s * 6.6, EAVE + tall * 0.5, 17), Vector3(0.2, tall, 37.7), Basis(), 0.0)
+	var shade := MeshInstance3D.new()
+	shade.mesh = kit.mesh()
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shade.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	root.add_child(shade)
+
+
+## Ein Stück Mauer: etwas dünner als das echte, damit es nirgends herausschaut
+static func _slab(root: Node3D, kit: MeshKit, at: Vector3, size: Vector3, turn := Basis()) -> void:
+	kit.box(at, Vector3(size.x - 0.04 if size.x == THICK else size.x, size.y, size.z - 0.04 if size.z == THICK else size.z), turn, 0.0)
+	var o := OccluderInstance3D.new()
+	var b := BoxOccluder3D.new()
+	b.size = (size - Vector3.ONE * 0.1).max(Vector3.ONE * 0.04)
+	o.occluder = b
+	o.transform = Transform3D(turn, at)
+	root.add_child(o)
+
+
 # --- Für Robos, Draisine und Anzeige ---
 
 ## Höhe des Bodens an dieser Stelle der Welt, nur aus Teilen, die schon liegen

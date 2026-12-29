@@ -93,6 +93,9 @@ func _shot(name: String, fast: bool) -> void:
 		"far":
 			_build(2, 0)
 			_view(Vector3(62, 2.4, 5.0), Vector3(95, 0.3, 14))
+		"gravel":
+			_build(2, 0)
+			_view(Vector3(40, 1.9, 5.7), Vector3(43.5, 0.0, 10.2))
 		"fence":
 			_build(0, 0)
 			_view(Vector3(21, 1.9, 1.9), Vector3(20.4, 0.9, 0.1))
@@ -111,6 +114,15 @@ func _shot(name: String, fast: bool) -> void:
 		"inside":
 			_build(3, 0)
 			_view(Vector3(-11, 1.8, 3), Vector3(-4, 3.6, 24))
+		"inside2":
+			_build(3, 0)
+			_view(Vector3(-2, 1.8, 30), Vector3(-9, 3.6, 8))
+		"lift":
+			_build(2, 5)
+			game.site.shared["ma"] = true
+			game.site.field.lifts[1] = 2
+			game.site.field.changed.emit()
+			_view(Vector3(5.5, 4.2, -9.5), Vector3(1.6, 6.0, -2.8))
 		"front":
 			_build(3, 0)
 			_view(Vector3(15, 6, -19), Vector3(-4, 5.0, 8))
@@ -142,8 +154,12 @@ func _shot(name: String, fast: bool) -> void:
 			game.player.set_physics_process(false)
 			game.player.global_position = Vector3(7.8, 0.6, 9.4)
 			game.player.face(Vector3(1.4, 2.0, 0))
+	if "noshell" in OS.get_cmdline_user_args():       # zum Vergleich: ohne Verdecker und Schattenquader
+		game._house.get_child(-1).free()
+		for v: PartView in game.views:
+			v._solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	game.site.clock = 0.62 if name == "housecard" else 0.40
-	for i in (640 if name in ["building", "inside", "front", "card"] else 200):          # so lange versinkt das Gerüst
+	for i in (640 if name in ["building", "inside", "inside2", "front", "card"] else 200):          # so lange versinkt das Gerüst
 		await get_tree().process_frame
 	print(name, " bereit nach ", Time.get_ticks_msec(), " ms")
 	RenderingServer.render_loop_enabled = true

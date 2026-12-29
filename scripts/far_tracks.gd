@@ -65,8 +65,8 @@ func _pebbles() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 17
 	var m := MeshKit.new()
-	for i in 90:
-		var a := r.randf_range(0.03, 0.085)
+	for i in 60:
+		var a := r.randf_range(0.03, 0.06)
 		var turn := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU))
 		Shapes.pebble(m, Vector3(r.randf_range(-1.6, 1.6), a * 0.15, r.randf_range(-1.6, 1.6)), turn.scaled(Vector3(a, a * 0.7, a * 0.85)))
 	var mesh := m.mesh()
@@ -78,7 +78,7 @@ func _pebbles() -> void:
 			if x > 69.0:
 				z = r.randf_range(4.8, 29.0)
 			all.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU), Station.TO * Vector3(x, 0, z)))
-		_many(mesh, Mats.build(&"gravel"), all, false, 45.0)
+		_many(mesh, Mats.build(&"pebble"), all, false, 45.0)
 
 
 func _many(mesh: Mesh, mat: Material, all: Array[Transform3D], shadow: bool, end := 0.0) -> void:

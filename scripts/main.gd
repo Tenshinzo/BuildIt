@@ -747,6 +747,7 @@ func _stage_look(stage: int) -> void:
 			yard.raise_scaffold(true)
 		elif stage == 2:
 			yard.drop_scaffold()
+			Station.close_shell(_house, views)
 		return
 	if plan.kind != Plan.HOUSE:
 		return
