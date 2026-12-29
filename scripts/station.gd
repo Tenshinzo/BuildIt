@@ -634,7 +634,8 @@ static var _treads := _stairs()
 ## Steht man im Empfangsgebäude, dessen Mauern und Dach fertig sind?
 static func in_hall(site: Site, at: Vector3) -> bool:
 	var q := TO.affine_inverse() * at
-	return site.stage >= 3 and q.x > HOUSE_X.x + 0.4 and q.x < HOUSE_X.y - 0.4 and q.z > HOUSE_Z.x and q.z < HOUSE_Z.y
+	# Erst drei Meter hinter der Mauer: An Tür und Fenster sähe man, wie das Gras draußen dünner wird.
+	return site.stage >= 3 and q.x > HOUSE_X.x + 3.0 and q.x < HOUSE_X.y - 3.0 and q.z > HOUSE_Z.x + 3.0 and q.z < HOUSE_Z.y - 3.0
 
 
 ## Höhe des Bodens an dieser Stelle der Welt, nur aus Teilen, die schon liegen
