@@ -151,12 +151,17 @@ func minute_wage() -> float:
 	return 60.0 * earned / busy_for if busy_for > 5.0 else 0.0
 
 
+## Hat ein anderer in diesem Spielstand das persönliche Upgrade schon? Auch wer gerade nicht da ist, zählt.
+func follows(pid: int, id: String) -> bool:
+	return players.keys().any(func(other: int) -> bool: return other != pid and players[other].up.has(id))
+
+
 func price(pid: int, id: String) -> float:
 	var full: float = Upgrades.find(id).price
 	if id == "eg":
 		full *= pow(1.5, gold)
-	if not Upgrades.find(id).get("shared", false) and players.keys().any(func(other: int) -> bool: return other != pid and players[other].up.has(id)):
-		full *= FOLLOW
+	if follows(pid, id):
+		full = roundf(full * FOLLOW / 10.0) * 10.0
 	return floorf(full * (0.9 if id != "er" and has(pid, "er") else 1.0))
 
 

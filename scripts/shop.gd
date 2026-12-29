@@ -20,7 +20,7 @@ const HANDBOOK := [
 	["Chat", -1, "Press {chat} to write to everybody on the site, no matter how far away they are. Enter sends the message, Esc closes the line."],
 	["Markers", -1, "Look at a spot and press {mark}: everybody sees a sign there in your helmet colour, even through walls. On a blueprint map it works too, the sign then stands at the real place. Markers fade after a few seconds."],
 	["Shoving", -1, "Hold the hammer, stand close to a teammate and click: a harmless shove. It only works when you are not aiming at a part. The sniper rifle does the same from far away. Falling after a shove never hurts, and carried glass stays whole. The host can switch all of this off with Peaceful in the menu."],
-	["Money", -1, "You are paid in nuts for everything you build. Later sections pay better: the last one pays ten times as much as the first. In multiplayer all players earn into one shared purse. Tools and personal gear belong to the player who buys them, and cost you 25% less once a teammate has them. Everything under Pay and others marked \"for everybody\" only need to be bought once and work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
+	["Money", -1, "You are paid in nuts for everything you build. Later sections pay better: the last one pays ten times as much as the first. In multiplayer all players earn into one shared purse. Tools and personal gear belong to the player who buys them, and cost you about 25% less once a teammate has them. Everything under Pay and others marked \"for everybody\" only need to be bought once and work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
 ]
 
 var site: Site
@@ -228,6 +228,9 @@ func _build_rows() -> void:
 			var all := UiKit.label("for everybody", 15, UiKit.GOOD)
 			all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			name_line.add_child(all)
+		var cheap := UiKit.label("cheaper, a teammate already has it", 15, UiKit.BRASS)
+		cheap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		name_line.add_child(cheap)
 		texts.add_child(name_line)
 		var text := UiKit.wrap("", 17, UiKit.MUTED, 510 if kind < 0 else 390)
 		texts.add_child(text)
@@ -238,7 +241,7 @@ func _build_rows() -> void:
 		buy.pressed.connect(_buy.bind(u.id))
 		line.add_child(buy)
 		_list.add_child(pc)
-		_rows[u.id] = {"card": pc, "text": text, "buy": buy, "state": ""}
+		_rows[u.id] = {"card": pc, "text": text, "buy": buy, "cheap": cheap, "state": ""}
 
 
 func _show_row(id: String, row: Dictionary) -> void:
@@ -255,6 +258,7 @@ func _show_row(id: String, row: Dictionary) -> void:
 	elif site.can_buy(pid, id):
 		state = "ready"
 	row.text.text = _effect(id)
+	row.cheap.visible = not owned and site.follows(pid, id)
 	var buy: Button = row.buy
 	if state in ["open", "ready"]:
 		Purse.price(buy, site.price(pid, id))

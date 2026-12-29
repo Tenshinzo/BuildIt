@@ -220,8 +220,12 @@ func _later(plan: Plan) -> void:
 	two.join(1)
 	two.join(2)
 	two._own(1, "h2")
-	two.money = 45.0
-	check(two.price(2, "h2") == 45.0 and two.price(2, "s2") == 60.0 and two.price(2, "e1") == 50.0, "Was ein Mitspieler schon hat, kostet ein Viertel weniger")
+	two.money = 50.0
+	check(two.price(2, "h2") == 50.0 and two.price(1, "h2") == 60.0 and two.price(2, "s2") == 60.0 and two.price(2, "e1") == 50.0, "Was ein Mitspieler schon hat, kostet ein Viertel weniger")
+	two._own(1, "h4")
+	two.shared["er"] = true
+	check(two.price(2, "h4") == 315.0, "Regular customer kommt noch dazu")
+	two.shared.erase("er")
 	check(two.buy(2, "h2") and two.money == 0.0 and two.has(2, "h2"), "Der Rabatt gilt auch beim Kaufen")
 	# Bis 0.4.0 kaufte jeder seinen Lohn selbst: Es gilt für alle, doppelt Gekauftes kommt zurück
 	var alone: Dictionary = JSON.parse_string(JSON.stringify(data))
