@@ -30,6 +30,47 @@ func _around(angle: float) -> void:
 			return
 
 
+## Das erste Upgrade mit echten Klicks kaufen, während nebenher ständig Geld hereinkommt
+func _bench() -> void:
+	check(game.beacons.lit() == ["Workbench"], "Die Werkbank leuchtet")
+	var s: Site = game.site
+	var shop: Shop = game.shop
+	game._capture(false)
+	shop.open()
+	await _wait(0.2)
+	await _slow_click(shop._sides["Moving"].button)
+	check(shop._group == "Moving", "Reiter wechselt beim ersten Klick, obwohl Geld hereinkommt")
+	await _wait(0.2)
+	var had := s.money
+	await _slow_click(shop._rows["m0"].buy)
+	check(s.has(1, "m0") and absf(had + 0.4 - 30.0 - s.money) < 0.01, "Kauft beim ersten Klick, genau einmal")
+	await _slow_click(shop._rows["m0"].buy)
+	check(absf(had + 0.8 - 30.0 - s.money) < 0.01, "Noch ein Klick kauft nicht noch einmal")
+	shop.closed.emit()
+	await _wait(0.2)
+
+
+## Drücken und Loslassen mit Bildern dazwischen, in denen sich das Geld ändert
+func _slow_click(b: Button) -> void:
+	var at := b.get_global_transform_with_canvas() * (b.size * 0.5)
+	for down: bool in [true, false]:
+		var move := InputEventMouseMotion.new()
+		move.position = at
+		move.global_position = at
+		get_viewport().push_input(move, true)
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = at
+		e.global_position = at
+		get_viewport().push_input(e, true)
+		if down:
+			for i in 4:
+				game.site.money += 0.1
+				game.site.money_changed.emit(game.site.money)
+				await get_tree().process_frame
+
+
 func _build() -> void:
 	var s: Site = game.site
 	var w: Worker = game.worker
@@ -37,12 +78,20 @@ func _build() -> void:
 	var c: Vector3 = game.plan.center
 	check(game.plan.kind == Plan.BIRDHOUSE, "Tutorial-Welt geladen")
 	check(await walk(Vector3(0.2, 0, 23.0)), "Weg zum Lager")
-	for m in 3:
+	await _wait(5.0)
+	check(game.guide.current() == "supply" and game.beacons.lit().size() == 3, "Alle drei Haufen leuchten: %s" % [game.beacons.lit()])
+	await fill(0, 10)
+	check(game.beacons.lit() == ["Wood", "Screws"], "Der erste ist aus: %s" % [game.beacons.lit()])
+	for m in [1, 2]:
 		await fill(m, 10)
+	await _wait(3.0)
+	check(game.beacons.lit() == ["Birdhouse"], "Jetzt leuchtet das Vogelhaus: %s" % [game.beacons.lit()])
 	check(await walk(Vector3(0.0, 0, 15.2), 0.35, 20.0), "Weg zum Vogelhaus")
 	var turn := 0
 	while not s.finished() and turn < 80:
 		turn += 1
+		if game.guide.current() == "bench" and not s.has(1, "m0"):
+			await _bench()
 		var id := -1
 		for q in s.plan.parts:
 			if s.is_open(q.id):
@@ -79,7 +128,7 @@ func _build() -> void:
 		if s.act(id) == act:
 			check(false, "%s: %s wird nicht fertig" % [part.label, Worker.NAMES[act]])
 			break
-	check(s.finished(), "Vogelhaus fertig nach %.1f min, %.0f Euro verdient" % [w.stats.time / 60.0, s.money])
+	check(s.finished(), "Vogelhaus fertig nach %.1f min, %.0f Muttern verdient" % [w.stats.time / 60.0, s.money])
 	check(game.start.trained, "Tutorial gilt als geschafft")
 	await _wait(13.0)
 	var bird: Array = game.get_children().filter(func(n: Node) -> bool: return n is Bird)

@@ -52,6 +52,7 @@ func _init() -> void:
 	_heavy(plan)
 	_crates(plan)
 	_day()
+	_texts()
 	# Ein grober Durchlauf: schätzt die Spielzeit und beweist, dass das Haus fertig wird
 	for perfect: float in [0.0, 0.6]:
 		_playthrough(plan, perfect)
@@ -137,6 +138,18 @@ func _crates(plan: Plan) -> void:
 			var mid := Field.along(PackedVector3Array([path[i - 1], path[i]]), 0.001)[0]
 			check(mid.distance_to(path[i - 1]) < 0.1, "Weg ohne Sprungstelle")
 		check(air <= (2 if f._inside(p) or p.stage >= 3 else 1), "%s: %d Sprünge auf dem Weg vom Lager" % [p.label, air])
+
+
+## Die Texte der Werkzeuge nennen das Tempo gegenüber der Stufe davor.
+func _texts() -> void:
+	for act in 3:
+		for t in 4:
+			var u := Upgrades.find(Site.TOOL_UPGRADE[act][t])
+			var more := roundi((Site.RATE[act][t + 1] / Site.RATE[act][t] - 1.0) * 100.0)
+			check(u.text.contains(" %d%% faster" % more), "%s: %d %% schneller" % [u.name, more])
+	for u in Upgrades.LIST:
+		if u.text.contains("points of work") or u.text.contains("€"):
+			check(false, "Unklarer Text: %s" % u.text)
 
 
 ## Licht und Uhr laufen ohne Sprung
@@ -281,6 +294,6 @@ func _playthrough(plan: Plan, quality: float) -> void:
 			working += 0.1
 	check(s.finished(), "Haus wird fertig")
 	check(shopped.size() >= 14 and shopped.size() < Upgrades.LIST.size(), "Geld reicht für vieles, aber nicht für alles: %d Käufe" % shopped.size())
-	print("Timing %.0f %%: %.1f min gesamt, %.1f min Arbeit, %d Wege zum Lager, %.0f Euro übrig" % [quality * 100, t / 60, working / 60, trips, s.money])
+	print("Timing %.0f %%: %.1f min gesamt, %.1f min Arbeit, %d Wege zum Lager, %.0f Muttern übrig" % [quality * 100, t / 60, working / 60, trips, s.money])
 	print("   Abschnitte: ", ", ".join(ends))
 	print("   Käufe mit Minute: ", ", ".join(shopped))

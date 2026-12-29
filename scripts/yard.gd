@@ -6,6 +6,14 @@ extends Node3D
 const NAMES: Array[String] = ["Stone", "Wood", "Screws"]
 const USE_LAYER := 16
 const SINK := 2.6                ## so lange fährt das Gerüst bis zum Boden hinunter
+## Ort eines Ladeplatzes für die Markierung im Tutorial: Material 0 bis 2, "bench" oder "rack"
+const SPOTS := {
+	0: ["Stone", Vector3(2.55, 0, -2.3), 1.35],
+	1: ["Wood", Vector3(2.8, 0, 0.6), 1.25],
+	2: ["Screws", Vector3(2.65, 0, 3.0), 0.95],
+	"bench": ["Workbench", Vector3(-2.9, 0, 0.0), 1.55],
+	"rack": ["Glass", Vector3(-2.7, 0, 3.0), 1.0],
+}
 const SIGNS := {"Workbench": "Schild_Werkbank", "Stone": "Schild_Stein", "Wood": "Schild_Holz", "Screws": "Schild_Schrauben", "Glass": "Schild_Glas"}
 
 var bench: StaticBody3D

@@ -77,7 +77,7 @@ func _stuck() -> void:
 					id = q.id
 					break
 			var part: Plan.Part = s.plan.parts[id]
-			if part.solid and tried % 3 == 0:
+			if part.solid and tried % 6 == 0:
 				var at := part.xform.origin
 				await _put(Vector3(at.x, maxf(0.0, at.y - 0.8), at.z))
 				_finish(id)
@@ -125,6 +125,7 @@ func _screws() -> void:
 		var at := s.screw_at(plate, i)
 		p.collision_mask = 0
 		p.set_physics_process(false)
+		await _wait(0.8)              # Werkzeugwechsel abwarten
 		await _put(at + Vector3(1.0, -1.2, 0))
 		await aim(at)
 		await _wait(0.2)

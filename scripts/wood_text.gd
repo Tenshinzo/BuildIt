@@ -1,6 +1,6 @@
 class_name WoodText
 extends Control
-## Überschrift aus gesägten Holzbuchstaben mit dicker, dunkler Sägekante.
+## Überschrift aus gesägten Holzbuchstaben mit dicker, dunkler Sägekante. Mit metal aus gebürstetem Stahl.
 
 static var _mat: ShaderMaterial
 
@@ -19,10 +19,12 @@ var tint := Color.WHITE:
 		_face.queue_redraw()
 var align := HORIZONTAL_ALIGNMENT_LEFT
 
+var metal := false
 var _face := Control.new()
 
 
-func _init(t := "", px := 40) -> void:
+func _init(t := "", px := 40, steel := false) -> void:
+	metal = steel
 	size_px = px
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _mat == null:
@@ -30,6 +32,12 @@ func _init(t := "", px := 40) -> void:
 		_mat.shader = load("res://shaders/wood_text.gdshader")
 		_mat.set_shader_parameter("wood", load("res://textures/oak_a.webp"))
 	_face.material = _mat
+	if metal:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/metal_text.gdshader")
+		m.set_shader_parameter("iron", load("res://textures/iron_a.webp"))
+		m.set_shader_parameter("tall", UiKit.SIGN.get_ascent(px) * 1.05)
+		_face.material = m
 	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_face.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_face.draw.connect(_draw_face)
@@ -65,9 +73,11 @@ func _draw() -> void:
 	var p := _at()
 	var d := _depth()
 	draw_string_outline(UiKit.SIGN, p + Vector2(d * 0.7, d * 1.6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, d, Color(0, 0, 0, 0.30))
+	var deep := Color(0.09, 0.10, 0.12) if metal else Color(0.26, 0.13, 0.05)
+	var near := Color(0.30, 0.33, 0.37) if metal else Color(0.40, 0.21, 0.08)
 	for i in range(d, 0, -1):
-		draw_string(UiKit.SIGN, p + Vector2(i * 0.55, i), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, Color(0.26, 0.13, 0.05).lerp(Color(0.40, 0.21, 0.08), 1.0 - float(i) / d))
-	draw_string(UiKit.SIGN, p + Vector2(-0.8, -1.2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, Color(1.0, 0.90, 0.70))
+		draw_string(UiKit.SIGN, p + Vector2(i * 0.55, i), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, deep.lerp(near, 1.0 - float(i) / d))
+	draw_string(UiKit.SIGN, p + Vector2(-0.8, -1.2), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, Color(1.0, 1.0, 1.0) if metal else Color(1.0, 0.90, 0.70))
 
 
 func _draw_face() -> void:

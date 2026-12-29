@@ -105,5 +105,18 @@ static func primary(b: Button) -> Button:
 	return b
 
 
-static func euro(v: float) -> String:
-	return "€%d" % int(v + 0.001)
+## Nimmt das gelbe Schild wieder ab
+static func plain(b: Button) -> Button:
+	var fresh := button("")
+	for k: String in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(k, fresh.get_theme_stylebox(k))
+	for k: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(k, fresh.get_theme_color(k))
+	b.remove_theme_font_override("font")
+	fresh.free()
+	return b
+
+
+## Geldbetrag im laufenden Text. Die Währung sind Schraubenmuttern.
+static func nuts(v: float) -> String:
+	return ("%.1f nuts" if v < 10.0 else "%.0f nuts") % v

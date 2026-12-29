@@ -9,7 +9,7 @@ var player: Player
 var worker: Worker
 var show_fps := false
 
-var _money := UiKit.title("€0", 46)
+var _money := Purse.new(46)
 var _stage := UiKit.label("", 21)
 var _bar := ProgressBar.new()
 var _count := UiKit.label("", 16, UiKit.MUTED)
@@ -266,7 +266,7 @@ func announce(title: String, sub: String, seconds := 5.0) -> void:
 
 ## Geld, das nicht direkt aus der Arbeit kommt, kurz unter der Kasse
 func earn(what: String, amount: float) -> void:
-	_earned.text = "%s  +€%s" % [what, ("%.2f" if amount < 10.0 else "%.0f") % amount]
+	_earned.text = "%s  +%s" % [what, UiKit.nuts(amount)]
 	_earned.visible = true
 	_earned.modulate.a = 1.0
 	var t := create_tween()
@@ -284,7 +284,7 @@ func _boosting() -> String:
 	if p.coffee > 0.0:
 		out.append("Coffee  %d:%02d" % [int(p.coffee) / 60, int(p.coffee) % 60])
 	if p.boost > 1.03:
-		out.append("Speed +%d %%" % roundi((p.boost - 1.0) * 100.0))
+		out.append("Speed +%d%%" % roundi((p.boost - 1.0) * 100.0))
 	if player.site.has(player.pid, "mj") and (player.fuel < 0.99 or player.flown):
 		out.append("Jetpack  %d %%" % roundi(player.fuel * 100.0))
 	return "     ".join(out)
@@ -314,7 +314,7 @@ func _process(delta: float) -> void:
 	_shown_money = lerpf(_shown_money, site.money, 1.0 - exp(-delta * 10.0))
 	if absf(_shown_money - site.money) < 0.5:
 		_shown_money = site.money
-	_money.text = UiKit.euro(_shown_money)
+	_money.amount = _shown_money
 	if site.finished():
 		var small := site.plan.kind == Plan.BIRDHOUSE
 		_stage.text = "Birdhouse finished" if small else "House finished"
