@@ -72,6 +72,7 @@ godot --headless --path . -- run=net user=host    Mehrspieler, gleichzeitig mit 
 godot --path . -- run=robot                      Bilder der Figur in allen Haltungen
 godot --path . -- run=look names=hud,shop,start   Bilder der Oberfläche ohne 3D-Welt, geht auch ohne Grafikkarte
 godot --path . -- run=bench names=bench3,yard,house   Bilder von Werkbank, Lager und Haus in kleiner Testszene
+godot --path . -- run=wheel counts=1,5,11      Bilder vom Auswahlrad mit verschieden vielen Geräten
 godot --path . -- run=friends user=bild          Bilder der Mehrspieler-Fenster, Bildrate mit 8 Figuren
 godot --path . -- run=shots names=yard,room      Bilder und Bildrate, landen in shots/
 godot --headless --fixed-fps 97 --path . -- run=hold   Werkzeug liegt ruhig in der Hand
