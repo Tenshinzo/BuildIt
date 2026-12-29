@@ -321,6 +321,7 @@ func _process(delta: float) -> void:
 		var small := site.plan.kind == Plan.BIRDHOUSE
 		var station := site.plan.kind == Plan.STATION
 		_stage.text = "Station building finished" if station else "%s finished" % site.plan.title.capitalize()
+		_bar.max_value = 100
 		_bar.value = 100
 		_count.text = "Someone is moving in" if small else "More tracks and the big hall come in a later update" if station else "Walk around and enjoy the light"
 	else:

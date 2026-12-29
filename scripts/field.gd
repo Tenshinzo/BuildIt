@@ -949,7 +949,7 @@ static func _around(from: Vector3, to: Vector3, ring := RING) -> PackedVector3Ar
 
 ## Weg von einer Stelle zur anderen, außen ums Haus. Hinauf und hinunter geht es erst zuletzt, mit einem Sprung.
 func route(from: Vector3, to: Vector3) -> PackedVector3Array:
-	if site.plan.kind == Plan.BIRDHOUSE or from.distance_to(to) < 1.6:
+	if site.plan.kind == Plan.BIRDHOUSE or from.distance_to(to) < 1.6 and not Station.indoors(site, from, to):
 		return PackedVector3Array([from, to])
 	if site.plan.kind == Plan.TEST:
 		return _across(from, to)

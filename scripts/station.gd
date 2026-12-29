@@ -643,9 +643,9 @@ const RING := Rect2(-16.8, -5.4, 20.0, 43.6)     ## so weit außen gehen Robos u
 
 
 ## Vom Bau bis auf den Ring darum. Aus der Halle geht es durch das Tor.
-static func _exit(q: Vector3, rooms := false) -> Array:
-	if rooms and Interior.contains(q):
-		return Interior.way_out(q) + [Vector3(-1.4, 0, 17), Vector3(RING.end.x, 0, 17)]
+static func _exit(site: Site, q: Vector3) -> Array:
+	if site.stage >= Interior.STAGE and Interior.contains(q):
+		return Interior.way(site, q, Vector3(-1.4, 0, 17)).slice(1) + [Vector3(RING.end.x, 0, 17)]
 	if q.y < 2.0 and q.x > HOUSE_X.x + 0.4 and q.x < HOUSE_X.y - 0.4 and q.z > HOUSE_Z.x + 0.4 and q.z < HOUSE_Z.y - 0.4:
 		return [Vector3(-1.4, 0, 17), Vector3(RING.end.x, 0, 17)]
 	return [Field._gate(q * Vector3(1, 0, 1), RING)]
@@ -655,6 +655,12 @@ static func _at_house(q: Vector3) -> bool:
 	return q.x < 0.2 and q.x > RING.position.x and q.z > RING.position.y and q.z < RING.end.y or q.y > 2.5 and q.x < 3.0
 
 
+## Beide Stellen in den Sälen, wo Wände und Möbel im Weg stehen können?
+static func indoors(site: Site, from: Vector3, to: Vector3) -> bool:
+	var inv := TO.affine_inverse()
+	return site.plan.kind == Plan.STATION and site.stage >= Interior.STAGE and Interior.contains(inv * from) and Interior.contains(inv * to)
+
+
 ## Weg zu Fuß: über die Stufen durch die Lücke im Geländer, sonst geradeaus und über die Kanten
 static func route(site: Site, from: Vector3, to: Vector3) -> PackedVector3Array:
 	var inv := TO.affine_inverse()
@@ -662,12 +668,11 @@ static func route(site: Site, from: Vector3, to: Vector3) -> PackedVector3Array:
 	var b := inv * to
 	var pass_by := [from]
 	var along := func(q: Vector3) -> bool: return q.x > FROM and q.x < FROM + LONG
-	if Interior.contains(a) and Interior.contains(b) and site.stage >= Interior.STAGE:
-		if a.distance_to(b) > 1.6:
-			pass_by.append_array(Interior.inside(a, b).map(func(q: Vector3) -> Vector3: return TO * q))
+	if indoors(site, from, to):
+		pass_by.append_array(Interior.way(site, a, b).slice(1, -1).map(func(q: Vector3) -> Vector3: return TO * q))
 	elif (_at_house(a) or _at_house(b)) and a.distance_to(b) > 1.6:
-		var leave := _exit(a, site.stage >= Interior.STAGE)
-		var enter := _exit(b, site.stage >= Interior.STAGE)
+		var leave := _exit(site, a)
+		var enter := _exit(site, b)
 		enter.reverse()
 		var way := leave + Array(Field._around(leave[-1], enter[0], RING)).slice(1) + enter.slice(1)
 		pass_by.append_array(way.map(func(q: Vector3) -> Vector3: return TO * q))

@@ -389,9 +389,9 @@ static func glow(size: Vector3) -> Node3D:
 	var l := OmniLight3D.new()
 	l.position = Vector3(0, 0.12, size.z + 0.25)
 	l.light_color = Color(1.0, 0.76, 0.48)
-	l.light_energy = 1.6
-	l.omni_range = 7.0
-	l.light_volumetric_fog_energy = 0.4
+	l.light_energy = 1.8
+	l.omni_range = 5.2           # weiter oder mit Schein im Nebel kosten die Lampen zusammen eine Millisekunde mehr
+	l.light_volumetric_fog_energy = 0.0
 	l.shadow_enabled = false
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 30.0
@@ -422,38 +422,94 @@ static func contains(q: Vector3) -> bool:
 	return q.y < 4.4 and q.x > IN_X.x and q.x < IN_X.y and q.z > IN_Z.x and q.z < IN_Z.y
 
 
-## Vom Platz in einem Saal bis in die Mitte der Halle, um Theken und Bänke herum
-static func way_out(q: Vector3) -> Array:
-	var out := []
-	var middle := (OPEN.x + OPEN.y) * 0.5
-	if q.z < WALLS[0]:
-		if q.z < BAR and q.x > -9.6 and q.x < -4.4:
-			out.append_array([Vector3(-4.4, 0, 0.0), Vector3(-4.4, 0, 2.0)])
-		out.append_array([Vector3(middle, 0, clampf(q.z, 2.0, 9.8)), Vector3(middle, 0, 12.4)])
-	elif q.z > WALLS[1]:
-		if q.z > DESK:
-			out.append_array([Vector3(-2.6, 0, maxf(q.z - 0.3, 30.2)), Vector3(-2.6, 0, 27.6)])
-		out.append_array([Vector3(middle, 0, clampf(q.z, 24.2, 27.6)), Vector3(middle, 0, 21.6)])
-	out.append(Vector3(-4.6, 0, 17))
+const CELL := 0.20                               ## Raster, auf dem die Robos ihren Weg suchen
+const ROOM_FOR := 0.24                           ## so weit bleibt die Mitte eines Robos von allem weg, was schon steht
+static var _grid: AStarGrid2D
+static var _grid_of := 0
+
+
+## Weg innerhalb des Gebäudes, um alles herum, was schon steht. Beide Enden gehören dazu.
+static func way(site: Site, a: Vector3, b: Vector3) -> Array:
+	_prepare(site)
+	var from := _free(a)
+	var to := _free(b)
+	var ids := _grid.get_id_path(from, to)
+	if ids.is_empty():
+		return [a, b]
+	var out := [a]
+	var at := 0
+	if from != _cell(a):                 # steht noch in etwas drin, erst einmal heraus
+		out.append(_middle(from))
+	while at < ids.size() - 1:           # so weit geradeaus, wie nichts im Weg ist
+		var next := at + 1
+		while next < ids.size() - 1 and _clear(_middle(ids[at]), _middle(ids[next + 1])):
+			next += 1
+		at = next
+		if at < ids.size() - 1:
+			out.append(_middle(ids[at]))
+	if to != _cell(b):
+		out.append(_middle(to))
+	out.append(b)
 	return out
 
 
-## Weg innerhalb des Gebäudes, ohne den Umweg über das Tor
-static func inside(a: Vector3, b: Vector3) -> Array:
-	var from := way_out(a)
-	var to := way_out(b)
-	if room(a) == room(b):
-		while from.size() > 1 and to.size() > 1 and from[-1].is_equal_approx(to[-1]) and from[-2].is_equal_approx(to[-2]):
-			from.pop_back()
-			to.pop_back()
-		if from[-1].is_equal_approx(to[-1]) and room(a) != 1:
-			from.pop_back()
-			to.pop_back()
-	else:
-		to.pop_back()
-	to.reverse()
-	return from + to
+static func _prepare(site: Site) -> void:
+	var now := site.get_instance_id()
+	var there: Array[Plan.Part] = []
+	for p in site.plan.parts:
+		if p.stage == STAGE and p.solid and site.is_done(p.id):
+			there.append(p)
+			now = hash([now, p.id])
+	if _grid and now == _grid_of:
+		return
+	_grid_of = now
+	_grid = AStarGrid2D.new()
+	_grid.region = Rect2i(0, 0, int((IN_X.y - IN_X.x) / CELL), int((IN_Z.y - IN_Z.x) / CELL))
+	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_grid.update()
+	for p in there:
+		var box: AABB = (Station.TO.affine_inverse() * p.xform) * AABB(p.size * -0.5, p.size)
+		if box.position.y > 1.6 or box.end.y < 0.2:
+			continue
+		var low := Vector2(box.position.x - IN_X.x, box.position.z - IN_Z.x) - Vector2.ONE * ROOM_FOR
+		var far := low + Vector2(box.size.x, box.size.z) + Vector2.ONE * ROOM_FOR * 2.0
+		var u := Vector2i((low / CELL - Vector2.ONE * 0.5).ceil())           # alle Zellen, deren Mitte zu nah liegt
+		var v := Vector2i((far / CELL - Vector2.ONE * 0.5).floor())
+		_grid.fill_solid_region(Rect2i(u, v - u + Vector2i.ONE).intersection(_grid.region))
 
 
-static func room(q: Vector3) -> int:
-	return 0 if q.z < WALLS[0] else (1 if q.z < WALLS[1] else 2)
+static func _cell(q: Vector3) -> Vector2i:
+	return Vector2i(((Vector2(q.x - IN_X.x, q.z - IN_Z.x)) / CELL).floor()).clamp(Vector2i.ZERO, _grid.region.size - Vector2i.ONE)
+
+
+static func _middle(c: Vector2i) -> Vector3:
+	return Vector3(IN_X.x + (c.x + 0.5) * CELL, 0, IN_Z.x + (c.y + 0.5) * CELL)
+
+
+## Nächste freie Zelle
+static func _free(q: Vector3) -> Vector2i:
+	var c := _cell(q)
+	if not _grid.is_point_solid(c):
+		return c
+	for r in range(1, 12):
+		var best := c
+		var near := INF
+		for x in range(-r, r + 1):
+			for y in range(-r, r + 1):
+				var n := c + Vector2i(x, y)
+				if _grid.region.has_point(n) and not _grid.is_point_solid(n):
+					var d := _middle(n).distance_squared_to(q * Vector3(1, 0, 1))
+					if d < near:
+						near = d
+						best = n
+		if near < INF:
+			return best
+	return c
+
+
+static func _clear(a: Vector3, b: Vector3) -> bool:
+	var n := ceili(a.distance_to(b) / (CELL * 0.25))
+	for i in range(1, n):
+		if _grid.is_point_solid(_cell(a.lerp(b, float(i) / n))):
+			return false
+	return true

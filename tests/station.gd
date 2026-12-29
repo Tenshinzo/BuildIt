@@ -112,6 +112,7 @@ func _init() -> void:
 	check(is_equal_approx(Site.new(Plan.new()).done.size(), 249), "Haus unverändert")
 	_track_first()
 	_low()
+	_rooms()
 	_wood_is_sawn()
 	_crew()
 	print("OK" if failed == 0 else "%d Fehler" % failed)
@@ -152,6 +153,36 @@ func _track_first() -> void:
 
 
 ## Holz entsteht überall durch Sägen, Schrauben befestigt es nur
+## Im fertigen Innenausbau führt kein Weg der Robos durch Wände oder Möbel.
+func _rooms() -> void:
+	var s := Site.new(Plan.new(Plan.STATION))
+	s.join(1)
+	for p in s.plan.parts:
+		s.done[p.id] = p.total()
+	s._check_stage()
+	var inv := Station.TO.affine_inverse()
+	var solid := s.plan.parts.filter(func(p: Plan.Part) -> bool: return p.stage == Interior.STAGE and p.solid).map(func(p: Plan.Part) -> AABB: return (inv * p.xform) * AABB(p.size * -0.5, p.size)).filter(func(b: AABB) -> bool: return b.position.y < 1.5)
+	var spots := [Station.TO * Vector3(1.5, 0, 17)]
+	for p in s.plan.parts:
+		if p.stage == Interior.STAGE and s.field.height(p, p.steps[0].act) == 0 and p.label != "Partition stone":
+			spots.append(Station.spot(s, p, 0))
+	var bad := 0
+	var n := 0
+	for i in spots.size():
+		for far: int in [1, 23, 71]:
+			var way := s.field.route(spots[i], spots[(i + far) % spots.size()])
+			n += 1
+			var whole := Field.length(way, false)
+			var at := 0.4
+			while at < whole - 0.4:
+				var q: Vector3 = inv * Field.along(way, at, false)[0]
+				if solid.any(func(b: AABB) -> bool: return b.grow(0.05).has_point(Vector3(q.x, clampf(1.0, b.position.y, b.end.y), q.z))):
+					bad += 1
+					break
+				at += 0.1
+	check(bad == 0, "%d von %d Wegen der Robos gehen durch Möbel" % [bad, n])
+
+
 func _wood_is_sawn() -> void:
 	for kind: StringName in [Plan.HOUSE, Plan.STATION, Plan.BIRDHOUSE, Plan.TEST]:
 		var plan := Plan.new(kind)

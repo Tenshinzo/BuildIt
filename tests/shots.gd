@@ -165,6 +165,14 @@ func _shot(name: String) -> void:
 		"station0", "station1", "station2", "station3":       # mit kind=station: leer, Gleis 1 fertig, Bahnsteige fertig (Gerüst steht), auch das Empfangsgebäude fertig
 			_build(int(name.right(1)))
 			_stand(Station.TO * Vector3(6.2, 0.6, 4.2), Station.TO * Vector3(24, 1.3, 7.0))
+		"roomhall", "roomwait", "roomtickets", "roomnight":       # mit kind=station: die fertigen Säle mit Möbeln und Lampen
+			_build(4)
+			var q: Array = {"roomwait": [Vector3(-4.6, 0.5, 10.3), Vector3(-8, 1.6, 0)], "roomtickets": [Vector3(-4.6, 0.5, 23.8), Vector3(-9.5, 1.7, 30)]}.get(name, [Vector3(-3.4, 0.5, 21.5), Vector3(-8.6, 2.3, 8)])
+			if name == "roomnight":
+				game.site.clock = 0.95
+			game.hud.visible = false
+			game.board.modulate.a = 0.0
+			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
 		"stationhall":                    # mit kind=station: in der fertigen Halle des Empfangsgebäudes
 			_build(3)
 			_stand(Station.TO * Vector3(-2, 0.2, 30), Station.TO * Vector3(-9, 3.6, 8))
