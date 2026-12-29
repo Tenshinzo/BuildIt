@@ -152,6 +152,16 @@ func _shot(name: String, fast: bool) -> void:
 		"slants":             # Fenster mit Schrägen von außen, eine Bank noch ohne
 			_build(3, 0)
 			_view(Vector3(5.0, 2.6, 6.2), Vector3(0, 3.1, 3.0))
+		"portal":             # Torbalken halb gesägt
+			_build(2, 0)
+			var beam: int = game.site.plan.first("Portal beam", 2)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.id < beam:
+					game.site.done[p.id] = p.total()
+			game.site.done[beam] = game.site.plan.parts[beam].steps[0].pts * 0.6
+			for v: PartView in game.views:
+				v.refresh()
+			_view(Vector3(5.5, 3.4, 13.5), Vector3(0, 4.6, 17.2))
 		"railhead":           # Gleisbau mit Draisine und kleinem Lager
 			_build(0, 74)
 			for p: Plan.Part in game.site.plan.parts:

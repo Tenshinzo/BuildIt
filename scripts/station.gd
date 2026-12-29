@@ -323,7 +323,8 @@ func _openings(from: Vector3, dir: Vector3, out: Vector3, unit: float, holes: Ar
 				plan._bracket(p, Vector3(0, -2.16, s * 0.17), Vector3(0, 0, s), Vector3.UP, 0.30, 2, 0.12)
 			p.high = 1
 			posts.append(p)
-		var b := _put("Portal beam", 6, &"beam", Vector3(5.98, 0.50, 0.50), from + dir * 19.0 + Vector3(0, 5.135, 0), &"oak", [[Plan.SCREW, 60]], posts + beside.call(16.0, 22.0), turn)
+		var b := _put("Portal beam", 6, &"beam", Vector3(5.98, 0.50, 0.50), from + dir * 19.0 + Vector3(0, 5.135, 0), &"oak", [[Plan.SAW, 36], [Plan.SCREW, 24]], posts + beside.call(16.0, 22.0), turn)      # die Summe ist wie früher, als nur geschraubt wurde: So passen alte Spielstände
+		plan._long_cut(b, Vector3(-2.75, 0.20, 0.251), Vector3(2.75, 0.20, 0.251), Vector3.UP, Vector3.BACK)       # längs, an den Enden stehen schon Steine
 		for x: float in [-2.8, -0.9, 0.9, 2.8]:
 			plan._bracket(b, Vector3(x, 0, 0.25), Vector3.BACK, Vector3.RIGHT, 0.34, 2, 0.12)
 		b.high = 1

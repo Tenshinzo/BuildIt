@@ -109,6 +109,7 @@ func _init() -> void:
 	check(house.from_dict(copy.to_dict()), "Nach dem Wechsel lädt der Bahnhof")
 	check(is_equal_approx(Site.new(Plan.new()).done.size(), 249), "Haus unverändert")
 	_track_first()
+	_wood_is_sawn()
 	_crew()
 	print("OK" if failed == 0 else "%d Fehler" % failed)
 	quit(int(failed > 0))
@@ -144,6 +145,31 @@ func _track_first() -> void:
 		while not t.is_done(i):
 			t.push(1, i, 2.0)
 	check(t.stage == 1 and t.stage_progress(1).x == 240 and t.is_open(Station.SECOND), "danach geht es mit Bahnsteig 2 weiter")
+
+
+## Holz entsteht überall durch Sägen, Schrauben befestigt es nur
+func _wood_is_sawn() -> void:
+	for kind: StringName in [Plan.HOUSE, Plan.STATION, Plan.BIRDHOUSE, Plan.TEST]:
+		var plan := Plan.new(kind)
+		for p in plan.parts:
+			if p.material == &"oak":
+				check(p.steps[0].act == Plan.SAW and not p.cut_of(0).is_empty(), "%s %d entsteht nicht durch Sägen" % [p.label, p.id])
+	# Der Torbalken wurde früher nur geschraubt, 60 Punkte. Halb fertig bleibt er halb fertig.
+	var s := Site.new(Plan.new(Plan.STATION))
+	s.join(1)
+	var beam := s.plan.first("Portal beam", 2)
+	for p in s.plan.parts:
+		if p.id < beam:
+			s.done[p.id] = p.total()
+	s._check_stage()
+	for share: float in [0.5, 0.8, 1.0]:
+		s.done[beam] = 60.0 * Station.EFFORT.building * share
+		var t := Site.new(Plan.new(Plan.STATION))
+		check(t.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and t.is_done(beam) == (share == 1.0) and absf(t.done[beam] - s.done[beam]) < 0.01, "Torbalken zu %.0f %%" % (share * 100.0))
+		t.join(1)
+		check(t.act(beam) == {0.5: Plan.SAW, 0.8: Plan.SCREW}.get(share, -1), "Torbalken zu %.0f %%: Arbeitsgang %d" % [share * 100.0, t.act(beam)])
+		while not t.is_done(beam):
+			t.push(1, beam, 2.0)
 
 
 ## Robos allein müssen bauen können, auch oben am Dach.
