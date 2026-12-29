@@ -812,6 +812,10 @@ static func _leaf(m: MeshKit, v: Vector3) -> void:
 	for f in 2:
 		_side(m, PI * f)
 		_panelled(m, Rect2(-h.x, -h.y, v.x, v.y), h.z, 0.0, 0.125, ROWS.map(func(r: Vector2) -> Vector2: return r - Vector2.ONE * h.y), [1, 2, 2], Mats.BRASS, Mats.GREEN)
+	# Anschlagleiste an der freien Kante: Beide Leisten treffen sich in der Mitte, sonst schaut man durch den Spalt
+	m.xf = Transform3D()
+	m.tone = NONE
+	m.box(Vector3(h.x + 0.0008, 0, 0), Vector3(0.008, v.y - 0.01, 0.040))
 
 
 ## Beschläge: Trittblech, Griffstange mit Kugeln, Schlossplatte und Türbänder
@@ -897,5 +901,5 @@ static func writing(p: Plan.Part) -> Node3D:
 			var x := (Station.TO.affine_inverse() * p.xform.origin).x
 			return _text(str(1 + roundi((x + 12.55) / 1.5)), 0.07, Vector3(0, h.y + 0.095, 0.030), Color(0.12, 0.12, 0.12), 14.0)
 		&"entablature":
-			return _text("CENTRAL STATION", 0.25, Vector3(0, 0.005, h.z + 0.004), gold, 70.0)
+			return _text("CENTRAL STATION", 0.19, Vector3(0, 0.0, h.z + 0.004), gold, 70.0)
 	return null
