@@ -63,6 +63,12 @@ func setup(p: Plan.Part, s: Site) -> void:
 		b.size = p.size.max(Vector3.ONE * 0.02)
 		_shape.shape = b
 	_body.add_child(_shape)
+	for q in p.steps_at:
+		var c := CollisionShape3D.new()
+		c.shape = BoxShape3D.new()
+		c.shape.size = q.size
+		c.position = q.get_center()
+		_body.add_child(c)
 	_body.collision_mask = 0
 	_body.set_meta("part", p.id)
 	add_child(_body)

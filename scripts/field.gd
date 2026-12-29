@@ -421,6 +421,24 @@ func clear_scaffold() -> void:
 	changed.emit()
 
 
+## Wo neuer Boden liegt, stehen lose Kisten, Scheiben und Stahl darauf statt darin.
+func raise_loose() -> void:
+	if site.plan.kind != Plan.STATION or site.remote.is_valid():
+		return
+	for all: Dictionary in [things, site.panes]:
+		for id: int in all:
+			var q: Dictionary = all[id]
+			if q.by != 0 or q.kind == CAR and all == things or q.get("fall", 0.0) > 0.0 or q.at.origin.y > Station.HIGH:
+				continue
+			var y := Station.deck(site, q.at.origin)
+			if q.at.origin.y < y - 0.03:
+				q.at.origin.y = y
+				if all == things:
+					changed.emit()
+				else:
+					site.pane_changed.emit(id)
+
+
 ## Bodenhöhe unter dem Gerüst
 func ground(at: Vector3) -> float:
 	return Station.deck(site, at) if site.plan.kind == Plan.STATION else 0.0
@@ -1016,6 +1034,8 @@ func unpack(a: Array, moving: Array = []) -> void:
 				zip = [one, two]
 		if a[2].size() == 2:
 			lifts = [bool(a[2][0]), clampi(int(a[2][1]), 0, 3) if site.plan.kind == Plan.STATION else bool(a[2][1])]
+	if moving.is_empty():
+		raise_loose()
 	if moving.size() == 4 and moving[3] is Dictionary and moving[0] is Array and moving[1] is Array and moving[2] is Dictionary:
 		var old := bots
 		bots = {}

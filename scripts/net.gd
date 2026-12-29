@@ -14,7 +14,7 @@ signal ended(why: String)               ## Verbindung weg oder abgelehnt
 
 enum { SOLO, JOINING, GUEST, HOST }
 
-const PROTOCOL := 13                     ## Hochzählen, sobald alte Versionen nicht mehr mitspielen können
+const PROTOCOL := 14                     ## Hochzählen, sobald alte Versionen nicht mehr mitspielen können
 const MAX_PLAYERS := 8
 const PORT := 47810
 const NAME_LENGTH := 18

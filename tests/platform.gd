@@ -162,6 +162,35 @@ func _shot(name: String, fast: bool) -> void:
 			for v: PartView in game.views:
 				v.refresh()
 			_view(Vector3(5.5, 3.4, 13.5), Vector3(0, 4.6, 17.2))
+		"window", "window_empty":      # Fenster aus der Nähe, mit und ohne Scheibe
+			_build(2, 0)
+			var g: int = game.site.plan.first("Window pane", 2)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.id < g + int(name == "window"):
+					game.site.done[p.id] = p.total()
+			for v: PartView in game.views:
+				v.refresh()
+			var c: Vector3 = Station.TO.affine_inverse() * game.site.plan.parts[g].xform.origin
+			_view(c + Vector3(1.5, -0.7, 0.5), c + Vector3(0, -1.35, -0.45))
+		"house_window":
+			_build(5, 0)
+			var back := Station.TO.affine_inverse()
+			_view(back * Vector3(0.5, 2.0, -1.7), back * Vector3(0.45, 1.65, -2.9))
+		"entrance":           # fertiger Haupteingang
+			_build(3, 0)
+			_view(Vector3(8.0, 2.3, 15.2), Vector3(-1.5, 2.75, 17.3))
+		"gate", "gate_back", "court", "sill":      # Tore von vorn und hinten, hinteres Ende des Vorplatzes, Schwelle
+			_build(2, 0)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.stage == 2 and (p.label in ["Floor slab", "Threshold", "Forecourt slab", "Portal post", "Portal beam", "Portal arch", "Door leaf", "Window frame", "Window pane", "Window sill"] or p.label == "Wall stone" and p.xform.origin.y < 5.4):
+					game.site.done[p.id] = p.total()
+			for v: PartView in game.views:
+				v.refresh()
+			match name:
+				"gate": _view(Vector3(8.5, 2.2, 15.5), Vector3(-1, 2.7, 17.1))
+				"gate_back": _view(Vector3(-22, 1.9, 13.0), Vector3(-14, 2.2, 17))
+				"court": _view(Vector3(11.5, 2.4, 41), Vector3(3, 0.4, 33.5))
+				"sill": _view(Vector3(2.4, 2.1, 14.8), Vector3(-1.0, 0.5, 17.4))
 		"railhead":           # Gleisbau mit Draisine und kleinem Lager
 			_build(0, 74)
 			for p: Plan.Part in game.site.plan.parts:
@@ -210,7 +239,7 @@ func _shot(name: String, fast: bool) -> void:
 		for v: PartView in game.views:
 			v._solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	game.site.clock = 0.62 if name == "housecard" else 0.40
-	for i in (640 if name in ["building", "inside", "inside2", "front", "card", "slants"] else 200):          # so lange versinkt das Gerüst
+	for i in (640 if name in ["building", "inside", "inside2", "front", "card", "slants", "entrance"] else 200):          # so lange versinkt das Gerüst
 		await get_tree().process_frame
 	print(name, " bereit nach ", Time.get_ticks_msec(), " ms")
 	RenderingServer.render_loop_enabled = true

@@ -295,17 +295,28 @@ func _station_scaffold() -> void:
 		var x := lerpf(a.position.x, a.end.x, i / 4.0)
 		feet.append([Vector2(x, a.position.y), Vector2(x, b.position.y)])
 		feet.append([Vector2(x, a.end.y), Vector2(x, b.end.y)])
+	var gate := 17.0                 # vor beiden Toren steht unten nichts, ein Träger unter der ersten Ebene fängt die Stangen ab
 	for q: Array in feet:
-		var u := Vector3(q[0].x, 0, q[0].y)
-		var v := Vector3(q[1].x, 0, q[1].y)
-		steel.tube(MeshKit.seg(u, u + Vector3.UP * top), 0.028, 8)
-		steel.tube(MeshKit.seg(v, v + Vector3.UP * (top + 1.05)), 0.028, 8)
+		var low: float = Station.DECKS[0] - 0.42 if is_equal_approx(q[0].y, gate) else 0.0
+		var u := Vector3(q[0].x, low, q[0].y)
+		var v := Vector3(q[1].x, low, q[1].y)
+		steel.tube(MeshKit.seg(u, u * Vector3(1, 0, 1) + Vector3.UP * top), 0.028, 8)
+		steel.tube(MeshKit.seg(v, v * Vector3(1, 0, 1) + Vector3.UP * (top + 1.05)), 0.028, 8)
+		u.y = 0.0
+		v.y = 0.0
 		for y: float in Station.DECKS:
 			steel.tube(MeshKit.seg(u + Vector3.UP * (y - 0.06), v + Vector3.UP * (y - 0.06)), 0.024, 6)
+	for x: float in [a.position.x, b.position.x, a.end.x, b.end.x]:
+		var half := a.size.y / 10.0
+		for h: float in [0.08, 0.42]:
+			steel.tube(MeshKit.seg(Vector3(x, Station.DECKS[0] - h, gate - half), Vector3(x, Station.DECKS[0] - h, gate + half)), 0.026, 8)
+		for i in 8:
+			var up := i % 2 == 0
+			steel.tube(MeshKit.seg(Vector3(x, Station.DECKS[0] - (0.42 if up else 0.08), gate + half * (i / 4.0 - 1.0)), Vector3(x, Station.DECKS[0] - (0.08 if up else 0.42), gate + half * ((i + 1) / 4.0 - 1.0))), 0.016, 6)
 	for x: float in [b.position.x, b.end.x]:
 		for l in 3:
 			var y0: float = 0.1 if l == 0 else Station.DECKS[l - 1]
-			for i: int in [0, 4, 8]:
+			for i: int in [0, 3, 6, 9]:         # nie vor den Toren, die liegen in den Feldern 4 und 5
 				steel.tube(MeshKit.seg(Vector3(x, y0, lerpf(a.position.y, a.end.y, i / 10.0)), Vector3(x, Station.DECKS[l], lerpf(a.position.y, a.end.y, (i + 1) / 10.0))), 0.020, 6)
 	# Treppe: jede Stufe führt weiter nach links, dazwischen Absätze auf Höhe der Ebenen
 	var flights := [[1.0, -3.4], [-4.6, -9.0], [-10.2, -14.6]]

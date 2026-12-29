@@ -154,6 +154,9 @@ func _wood_is_sawn() -> void:
 		for p in plan.parts:
 			if p.material == &"oak":
 				check(p.steps[0].act == Plan.SAW and not p.cut_of(0).is_empty(), "%s %d entsteht nicht durch Sägen" % [p.label, p.id])
+			if p.shape in [&"glass", &"pane"]:           # Schrauben neben dem sichtbaren Glas, im Holz
+				var pane := Shapes.body(p).get_aabb().grow(0.006)
+				check(p.screws.all(func(x: Transform3D) -> bool: return absf(x.origin.x) > pane.end.x and x.origin.z > 0.03), "%s %d: Schraube im Glas" % [p.label, p.id])
 	# Der Torbalken wurde früher nur geschraubt, 60 Punkte. Halb fertig bleibt er halb fertig.
 	var s := Site.new(Plan.new(Plan.STATION))
 	s.join(1)

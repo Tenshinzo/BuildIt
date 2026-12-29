@@ -48,6 +48,7 @@ class Part:
 	var was := 0.0                         ## Punkte vor Version 3, für alte Spielstände. 0 heißt unverändert
 	var screws: Array[Transform3D] = []    ## Schraubenkopf zeigt nach +Y
 	var seams: Array[Dictionary] = []      ## Schweißnähte {a, b, n}: Anfang, Ende und Normale in lokalen Koordinaten. Gegenüberliegende stehen nebeneinander
+	var steps_at: Array[AABB] = []         ## Stufen, die fest am Teil hängen, in lokalen Koordinaten
 	var plates: Array = []                 ## [Transform3D, Größe] der Beschläge
 	var solid := true                      ## Spieler stößt dagegen
 	var area := 0                          ## Bereich auf der Karte, siehe Plan.areas
@@ -437,9 +438,9 @@ func _interior() -> void:
 			frame.screws.append(_screw_at(Vector3(x, y, 0.08), Vector3.BACK))
 	for s: float in [-1.0, 1.0]:
 		var g := _add("Stained glass", 3, &"glass", PANE, Vector3(s * 0.40, 2.05, -HALF_Z), &"glass", [[PLACE, 1], [SCREW, 8]], [frame])
-		for x: float in [-0.33, 0.33]:
-			for y: float in [-0.80, 0.80]:
-				g.screws.append(_screw_at(Vector3(x, y, 0.02), Vector3.BACK))
+		for x: float in [-0.353, 0.353]:       # durch die Leisten im Rahmen, neben der Glaskante
+			for y: float in [-0.75, 0.75]:
+				g.screws.append(_screw_at(Vector3(x, y, Shapes.LIP_Z), Vector3.BACK))
 
 	var door := _add("Door", 3, &"door", Vector3(1.04, 2.06, 0.06), Vector3(-0.56, FLOOR + 1.05, 2.22), &"oak", [[SAW, 8], [SCREW, 8]], [], Basis(Vector3.UP, PI * 0.5 - 0.06))
 	_heavy(door, [[SAW, 14], [SCREW, 16]], 16.0)

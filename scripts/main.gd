@@ -673,6 +673,8 @@ func _on_part_changed(id: int) -> void:
 	views[id].refresh()
 	if glass.has(id):
 		_on_glass()
+	if site.is_done(id) and before < plan.parts[id].steps.size():
+		site.field.raise_loose()
 	for i in range(maxi(before, 0), site.step(id)):
 		if plan.parts[id].steps[i].act == Plan.SAW:
 			_drop_offcut(id, i)

@@ -12,7 +12,7 @@ static func body(p: Plan.Part, holo := false, layer := -1) -> Mesh:
 	holo = p.shape == &"stone" and holo
 	var flush := p.shape == &"stone" and not p.cuts.is_empty()      # an einer Schnittfläche steht kein Mörtel über
 	var waste: Array = p.cuts[0].get("waste", []) if p.cuts and p.shape == &"stone" else []
-	var key := "%s%s%d%s%s%d%s" % [p.shape, p.size, p.variant if varied else 0, holo, flush, layer, waste if waste else ""]
+	var key := "%s%s%d%s%s%d%s%s" % [p.shape, p.size, p.variant if varied else 0, holo, flush, layer, waste if waste else "", p.steps_at if p.steps_at else ""]
 	if not _cache.has(key):
 		_cache[key] = _make(p, holo, flush, layer)
 	return _cache[key]
@@ -33,6 +33,12 @@ static func trim(p: Plan.Part, layer := -1) -> Mesh:
 				if layer < 1:
 					_bench_arms(m, s)
 			&"skin", &"skin_low", &"skin_high": _skin(m, s, what)
+			&"gateleaf": _leaf_trim(m, s)
+			&"flitch":           # Eisen unter und um den Torbalken, er trägt die Mauer über der breiten Öffnung
+				m.box(Vector3(0, -s.y * 0.5 - 0.008, 0), Vector3(s.x - 0.70, 0.018, s.z - 0.10), Basis(), 0.004)
+				for x: float in [-1.9, 0.0, 1.9]:
+					for z: float in [-1.0, 1.0]:
+						m.box(Vector3(x, -0.01, z * (s.z * 0.5 + 0.004)), Vector3(0.09, s.y + 0.02, 0.012), Basis(), 0.003)
 		_cache[key] = m.mesh() if m._v.size() else null
 	return _cache[key]
 
@@ -125,16 +131,20 @@ static func _make(p: Plan.Part, holo: bool, flush := false, layer := -1) -> Mesh
 			_rails(m, s)
 		&"archframe":
 			_arch_frame(m, s)
+		&"gateleaf":
+			_leaf(m, s)
 		&"roofing":
 			_roofing(m, s)
 		&"ridge":
 			for side: float in [-1.0, 1.0]:
 				m.box(Vector3(side * s.x * 0.23, -0.055, 0), Vector3(s.x * 0.54, 0.022, s.z), Basis(Vector3.BACK, -side * Station.PITCH), 0.004)
 			m.box(Vector3(0, 0.022, 0), Vector3(0.07, 0.04, s.z), Basis(), 0.006)
-		&"glass", &"pane":
+		&"glass", &"pane":           # die Kante steckt in der Nut des Rahmens, vor den Schrauben
+			var h := s * 0.5 - (Vector3(0.045, 0.050, 0) if p.shape == &"glass" else Vector3(0.03, 0.03, 0))
 			for z: float in [-1.0, 1.0]:
-				var h := s * 0.5
 				m.quad(Vector3(-h.x, -h.y, z * h.z), Vector3(h.x, -h.y, z * h.z), Vector3(h.x, h.y, z * h.z), Vector3(-h.x, h.y, z * h.z), Vector3(0, 0, z))
+	for q in p.steps_at:
+		m.box(q.get_center(), q.size, Basis(), 0.014)
 	return m.mesh()
 
 
@@ -160,10 +170,52 @@ static func _arch_frame(m: MeshKit, s: Vector3) -> void:
 			m.quad(Vector3(a.x, a.y, z * f), Vector3(b.x, b.y, z * f), Vector3(b.x, top, z * f), Vector3(a.x, top, z * f), Vector3(0, 0, f), a, b, Vector2(b.x, top), Vector2(a.x, top))
 		var down := (Vector2(0, base) - (a + b) * 0.5).normalized()
 		m.quad(Vector3(a.x, a.y, -z), Vector3(b.x, b.y, -z), Vector3(b.x, b.y, z), Vector3(a.x, a.y, z), Vector3(down.x, down.y, 0), Vector2(i * 0.15, -z), Vector2(i * 0.15 + 0.15, -z), Vector2(i * 0.15 + 0.15, z), Vector2(i * 0.15, z))
+		var c := a + (Vector2(0, base) - a).normalized() * LIP       # die Leisten der Nut laufen im Bogen weiter
+		var d := b + (Vector2(0, base) - b).normalized() * LIP
+		for f: float in [-1.0, 1.0]:
+			var near := f * 0.011
+			var out := f * LIP_Z
+			for e: float in [near, out]:
+				m.quad(Vector3(a.x, a.y, e), Vector3(b.x, b.y, e), Vector3(d.x, d.y, e), Vector3(c.x, c.y, e), Vector3(0, 0, f if e == out else -f), a, b, d, c)
+			m.quad(Vector3(c.x, c.y, near), Vector3(d.x, d.y, near), Vector3(d.x, d.y, out), Vector3(c.x, c.y, out), Vector3(down.x, down.y, 0), Vector2(i * 0.15, near), Vector2(i * 0.15 + 0.15, near), Vector2(i * 0.15 + 0.15, out), Vector2(i * 0.15, out))
+	_groove(m, Vector2(-r, w - h.y), Vector2(r, base), false)
 	var tall := base + r + h.y - w
 	m.box(Vector3(0, -h.y + w + tall * 0.5, 0), Vector3(0.07, tall, 0.10), Basis(), 0.008)
 	for y: float in [base, base - 1.05, base - 2.1]:
 		m.box(Vector3(0, y, 0), Vector3(s.x - w * 2.0, 0.07 if y == base else 0.05, 0.10), Basis(), 0.006, Vector2(y, 0.3))
+
+
+const LEAF_ROWS: Array[Vector2] = [Vector2(0.34, 1.05), Vector2(1.24, 2.86), Vector2(3.04, 4.10)]      ## Füllungen des Türflügels, von und bis über der Unterkante
+
+## Türflügel aus Rahmen und sechs Füllungen mit erhabenem Spiegel
+static func _leaf(m: MeshKit, s: Vector3) -> void:
+	var foot := -s.y * 0.5
+	var w := 0.17
+	for x: float in [-1.0, 0.0, 1.0]:
+		m.box(Vector3(x * (s.x - w) * 0.5, 0, 0), Vector3(w, s.y, s.z), Basis(), 0.010, Vector2(x, 0.2))
+	var y := 0.0
+	for r: Vector2 in LEAF_ROWS + [Vector2(s.y, s.y)]:
+		m.box(Vector3(0, foot + (y + r.x) * 0.5, 0), Vector3(s.x - w * 2.0 + 0.02, r.x - y, s.z - 0.004), Basis(), 0.010, Vector2(0.4, y))
+		y = r.y
+	var wide := (s.x - w * 3.0) * 0.5
+	for r: Vector2 in LEAF_ROWS:
+		for x: float in [-1.0, 1.0]:
+			var at := Vector3(x * (wide + w) * 0.5, foot + (r.x + r.y) * 0.5, 0)
+			m.box(at, Vector3(wide + 0.02, r.y - r.x + 0.02, 0.034), Basis(), 0.0, Vector2(x, r.x))
+			m.box(at, Vector3(wide - 0.14, r.y - r.x - 0.14, 0.066), Basis(), 0.016, Vector2(x * 0.7, r.y))
+
+
+## Beschläge des Türflügels: Trittblech, Stoßgriff und Bandrollen
+static func _leaf_trim(m: MeshKit, s: Vector3) -> void:
+	var foot := -s.y * 0.5
+	for z: float in [-1.0, 1.0]:
+		m.box(Vector3(0, foot + 0.17, z * (s.z * 0.5 + 0.002)), Vector3(s.x - 0.10, 0.26, 0.008), Basis(), 0.002)
+		var x := s.x * 0.5 - 0.11
+		m.tube(MeshKit.seg(Vector3(x, foot + 0.75, z * 0.115), Vector3(x, foot + 1.75, z * 0.115)), 0.018, 10)
+		for y: float in [0.85, 1.65]:
+			m.tube(MeshKit.seg(Vector3(x, foot + y, z * 0.04), Vector3(x, foot + y, z * 0.115)), 0.012, 8)
+	for y: float in [-1.55, -0.45, 0.55, 1.75]:
+		m.tube(MeshKit.seg(Vector3(-s.x * 0.5 - 0.012, y - 0.09, 0), Vector3(-s.x * 0.5 - 0.012, y + 0.09, 0)), 0.026, 10)
 
 
 ## Dachfeld: fünf überlappende Reihen Schiefer auf dünner Schalung
@@ -545,6 +597,23 @@ static func _counter_arch(m: MeshKit, s: Vector3) -> void:
 		m.quad(Vector3(x * h.x, -mid, -h.z), Vector3(x * h.x, top, -h.z), Vector3(x * h.x, top, h.z), Vector3(x * h.x, -mid, h.z), Vector3(x, 0, 0), Vector2(-mid, -h.z), Vector2(top, -h.z), Vector2(top, h.z), Vector2(-mid, h.z))
 
 
+const LIP := 0.065                    ## so breit sind die Leisten beiderseits der Nut, in der das Glas steckt
+const LIP_Z := 0.042                 ## bis hierher stehen sie vor, dort sitzen die Schrauben
+
+## Nut für eine Scheibe: vorn und hinten eine Leiste rundum in der Öffnung, dazwischen Platz fürs Glas.
+## Gehört zum Modell des Rahmens und kostet deshalb keinen Zeichenaufruf. top: auch oben eine Leiste
+static func _groove(m: MeshKit, from: Vector2, to: Vector2, top := true) -> void:
+	var deep := LIP_Z - 0.011
+	var mid := (from + to) * 0.5
+	var high := to.y - from.y
+	for f: float in [-1.0, 1.0]:
+		var z := f * (0.011 + deep * 0.5)
+		for x: float in [from.x + LIP * 0.5, to.x - LIP * 0.5]:
+			m.box(Vector3(x, mid.y, z), Vector3(LIP, high, deep), Basis(), 0.004, Vector2(x, 0.4))
+		for y: float in ([from.y + LIP * 0.5, to.y - LIP * 0.5] if top else [from.y + LIP * 0.5]):
+			m.box(Vector3(mid.x, y, z), Vector3(to.x - from.x - LIP * 2.0, LIP, deep), Basis(), 0.004, Vector2(0.3, y))
+
+
 static func _frame(m: MeshKit, s: Vector3) -> void:
 	var w := 0.075
 	for x: float in [-1.0, 1.0]:
@@ -552,6 +621,9 @@ static func _frame(m: MeshKit, s: Vector3) -> void:
 	for y: float in [-1.0, 1.0]:
 		m.box(Vector3(0, y * (s.y - w) * 0.5, 0), Vector3(s.x - w * 2.0, w, s.z))
 	m.box(Vector3(), Vector3(0.05, s.y - w * 2.0, 0.09))
+	var h := s * 0.5
+	_groove(m, Vector2(w - h.x, w - h.y), Vector2(-0.025, h.y - w))
+	_groove(m, Vector2(0.025, w - h.y), Vector2(h.x - w, h.y - w))
 
 
 ## Giebelwand des Vogelhauses, mit rundem Loch oder ohne
