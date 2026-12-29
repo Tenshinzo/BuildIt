@@ -855,6 +855,7 @@ func _process(delta: float) -> void:
 	var aside := 0.25 if Vector2(player.velocity.x, player.velocity.z).length() > 1.0 else 0.0
 	jet.fly(flying, 1.0 if player._dash > 0.0 else maxf(aside, player.velocity.y / 4.3))
 	world.grass.walk(player.global_position)
+	world.grass.indoors(site.plan.kind == Plan.STATION and Station.in_hall(site, player.global_position), delta)
 	_tick -= delta
 	var dim := move_toward(_dim, float(guide.dark()), delta / 3.0)
 	world.apply_time(site.clock if World.is_night(site.clock) else lerpf(site.clock, 0.82, smoothstep(0.0, 1.0, dim)), _tick <= 0.0 or dim != _dim)

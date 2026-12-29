@@ -4,6 +4,8 @@ extends Node3D
 ## Außerhalb des Blicks fallen ganze Felder weg. Überall steht eine einfache Schicht, zum Betrachter
 ## hin wachsen zwei feinere dazu. Die Halme schrumpfen an der Grenze, darum springt nichts.
 
+signal calmed(to: float)       ## 0 draußen bis 1 im Saal, für alles, was drinnen weniger weit reichen muss
+
 const CELL := 5.0
 const FAR_COUNT := 520        ## Büschel je Feld überall
 const MID_COUNT := 420        ## zusätzlich bis 34 m
@@ -14,6 +16,8 @@ var _far: Array[MultiMesh] = []
 var _mid: Array[MultiMesh] = []
 var _near: Array[MultiMesh] = []
 var _near_cells: Array[MultiMeshInstance3D] = []
+var _mid_cells: Array[MultiMeshInstance3D] = []
+var _calm := 0.0              ## 1 = der Betrachter steht in einem fertigen Saal
 var _mats: Array[ShaderMaterial] = []
 var _flat := {}               ## wo etwas auf dem Gras liegt
 
@@ -63,7 +67,7 @@ func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4, plan: Plan = null) -
 			var at := Transform3D(Basis(Vector3(1, gx, 0), Vector3.UP, Vector3(0, gz, 1)), Vector3(x, h - 0.01, z))
 			var k := r.randi() % 4
 			_cell(_far[k], _mats[0], at, 0.0)
-			_cell(_mid[(k + 3) % 4], _mats[3], at, 38.0)
+			_mid_cells.append(_cell(_mid[(k + 3) % 4], _mats[3], at, 38.0))
 			_near_cells.append(_cell(_near[(k + 1) % 4], _mats[1], at, 21.0))
 			_cell(blooms[(k + 2) % 4], _mats[2], at, 36.0)
 
@@ -143,6 +147,27 @@ func set_quality(q: int) -> void:
 		m.visible_instance_count = int(NEAR_COUNT * [0.0, 0.6, 1.0][q])
 	for c in _near_cells:
 		c.visible = q > 0
+
+
+## Hinter Mauern sieht man die Wiese nur durch die Fenster. Dort reichen die feinen Schichten weniger weit.
+## Die Halme schrumpfen langsam, erst danach fallen die Felder weg.
+func indoors(on: bool, delta: float) -> void:
+	var to := move_toward(_calm, float(on), delta * 0.7)
+	if to == _calm:
+		return
+	var limits := func(near: float, mid: float) -> void:
+		for c in _near_cells:
+			c.visibility_range_end = near
+		for c in _mid_cells:
+			c.visibility_range_end = mid
+	if _calm == 1.0:
+		limits.call(21.0, 38.0)
+	elif to == 1.0:
+		limits.call(12.0, 23.0)
+	_calm = to
+	calmed.emit(to)
+	_mats[1].set_shader_parameter("reach", lerpf(17.0, 8.0, to))
+	_mats[3].set_shader_parameter("reach", lerpf(34.0, 19.0, to))
 
 
 ## Halme weichen den Füßen aus.

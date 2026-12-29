@@ -11,6 +11,7 @@ var _trains := {}                    ## Gleis -> {node, engine, wagon, sound, x,
 var _pieces := {}                    ## Nummer -> {node, body, item}
 var _ghosts := {}                    ## Platzhalter -> {node, item, body}
 var _plan: Plan
+var _night := false
 
 
 func _ready() -> void:
@@ -30,6 +31,10 @@ func _process(delta: float) -> void:
 	if _plan.kind != Plan.STATION:
 		return
 	var f := site.field.freight
+	var night := World.is_night(site.clock)
+	if night != _night:
+		_night = night
+		RollingStock.light(night)
 	for k: int in _trains.keys():
 		if not f.trains.has(k) and k >= 0:
 			_trains[k].node.queue_free()
@@ -57,11 +62,9 @@ func run_train(key: int, t: float, delta: float) -> void:
 	v.x = x
 	var speed := absf(step) / maxf(delta, 0.001)
 	v.sound.move(speed / 14.0 if absf(step) < 5.0 else 0.0)
-	v.turn = fposmod(v.turn + step / 0.42, TAU)
-	for w: Node3D in v.wheels:
-		w.rotation.x = v.turn * (0.42 / 0.32 if w.is_in_group("small") else 1.0)
-	for r: Node3D in v.rods:
-		r.position = Vector3(r.position.x, 0.42 + cos(v.turn) * 0.20, 0.10 + sin(v.turn) * 0.20)
+	v.turn = (x - Freight.engine_at(Freight.ARRIVE)) / RollingStock.BIG + PI * 0.75      # im Stand liegt das Gestänge unten und ist gut zu sehen
+	RollingStock.pose(v.engine, v.turn)
+	RollingStock.pose(v.wagon, v.turn)
 	v.steam.amount_ratio = clampf(0.25 + speed * 0.12, 0.0, 1.0)
 	if not v.called and t > 1.0:
 		v.called = true
@@ -87,12 +90,13 @@ func end_show() -> void:
 func _build_train(x: float) -> Dictionary:
 	var n := Node3D.new()
 	add_child(n)
-	var engine := Decor.engine()
+	var engine := RollingStock.engine()
+	for l in engine.find_children("*", "SpotLight3D", true, false):
+		l.visible = _night
 	n.add_child(engine)
-	var wagon := Decor.wagon()
+	var wagon := RollingStock.wagon()
 	wagon.position.z = Freight.WAGON
 	n.add_child(wagon)
-	var all := engine.get_children() + wagon.get_children()
 	var body := StaticBody3D.new()
 	for q: Array in [[Vector3(0, 1.4, 0), Vector3(2.3, 2.8, 5.8)], [Vector3(0, 0.45, Freight.WAGON), Vector3(2.4, 0.86, 6.3)]]:
 		var c := CollisionShape3D.new()
@@ -110,7 +114,7 @@ func _build_train(x: float) -> Dictionary:
 	steam.position = Vector3(0, 2.75, -2.20)
 	n.add_child(steam)
 	var out := {"node": n, "sound": sound, "x": x, "turn": 0.0, "body": body, "steam": steam, "off": false, "called": false, "hissed": false,
-		"wheels": all.filter(func(c: Node) -> bool: return c.is_in_group("big") or c.is_in_group("small")), "rods": all.filter(func(c: Node) -> bool: return c.is_in_group("rod"))}
+		"engine": engine, "wagon": wagon}
 	for key: String in ["whistle", "hiss"]:
 		var p: AudioStreamPlayer3D = game.sounds.in_space("train_" + key)
 		p.unit_size = 22.0
@@ -122,14 +126,45 @@ func _build_train(x: float) -> Dictionary:
 	return out
 
 
+static var _puff: ShaderMaterial
+
+
+## Dampf aus vielen ungleichen Wolken, die drehen, zerfasern und verwehen
 func _steam() -> GPUParticles3D:
-	var p := Cigarette._smoke(40, 2.6, 0.30, 1.5, Vector2(1.6, 2.4), 9.0)
+	if _puff == null:
+		_puff = ShaderMaterial.new()
+		_puff.shader = load("res://shaders/steam.gdshader")
+		var nz := FastNoiseLite.new()
+		nz.frequency = 0.013
+		nz.fractal_octaves = 5
+		nz.seed = 8
+		var t := NoiseTexture2D.new()
+		t.width = 256
+		t.height = 256
+		t.seamless = true
+		t.generate_mipmaps = true
+		t.noise = nz
+		_puff.set_shader_parameter("noise", t)
+	var p: GPUParticles3D = Cigarette._smoke(56, 3.0, 0.30, 2.1, Vector2(1.3, 2.7), 13.0)
 	p.local_coords = false
 	p.emitting = true
+	p.randomness = 0.6
+	p.lifetime = 3.0
+	p.draw_order = GPUParticles3D.DRAW_ORDER_VIEW_DEPTH
 	p.visibility_aabb = AABB(Vector3(-20, -3, -20), Vector3(40, 16, 40))
+	(p.draw_pass_1 as QuadMesh).material = _puff
 	var m: ParticleProcessMaterial = p.process_material
 	m.direction = Vector3.UP
-	m.gravity = Vector3(0.3, 0.6, 0.2)
+	m.gravity = Vector3(0.45, 0.35, 0.2)
+	m.angle_min = -180.0
+	m.angle_max = 180.0
+	m.angular_velocity_min = -22.0
+	m.angular_velocity_max = 22.0
+	m.scale_min = 0.6
+	m.scale_max = 1.5
+	(m.scale_curve as CurveTexture).curve.set_point_value(0, 0.24)
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 0.07
 	return p
 
 
@@ -175,7 +210,7 @@ func _show_pieces(f: Freight, delta: float) -> void:
 			var k := f._track_of(id)
 			seen = _trains.has(k)
 			if seen:
-				goal = (_trains[k].node as Node3D).global_transform * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.45, Decor.FLOOR, Freight.WAGON))
+				goal = (_trains[k].node as Node3D).global_transform * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.45, RollingStock.FLOOR, Freight.WAGON))
 		elif q.by != 0:
 			var holder: Transform3D = game.gear._holder(q.by)
 			seen = holder != Transform3D()

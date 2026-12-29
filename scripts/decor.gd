@@ -1,6 +1,6 @@
 class_name Decor
 extends RefCounted
-## Deko für den Bahnhof: der Katalog, die Modelle und der Zug, der sie bringt. Was wo steht und unterwegs ist, weiß Freight.
+## Deko für den Bahnhof: der Katalog und die Modelle. Was wo steht und unterwegs ist, weiß Freight.
 ## Alle Modelle stehen mit der Unterkante auf y = 0, ihre Vorderseite zeigt nach +z.
 ## Die Nummer im Katalog steht in Spielständen, Neues kommt also immer ans Ende.
 
@@ -220,7 +220,7 @@ static func make(i: int, packed := false) -> Node3D:
 					k.box(Vector3(0, 0.068, z), Vector3(0.74, 0.016, 0.010), Basis(), 0.002)
 				for r in 13:
 					k.box(Vector3(-0.36 + r * 0.06, 0.062, 0), Vector3(0.022, 0.006, 0.23), Basis(), 0.001))
-			var small := engine()
+			var small := RollingStock.engine(true)
 			small.transform = Transform3D(Basis(Vector3.UP, PI * 0.5).scaled(Vector3.ONE * 0.104), Vector3(0, 0.076, 0))
 			n.add_child(small)
 		"chandelier": _chandelier(n)
@@ -445,173 +445,76 @@ static func _statue(n: Node3D, key: String, mat: Material, lift: float, bend: fl
 		_m[key + "_arm"] = st.commit()
 	_figure(n, key, mat, pose, 1.0, Vector3(0, FOOT, 0))
 	_show(n, key + "_arm", mat, Callable(), Transform3D(Basis(Vector3.UP, PI), Vector3(0, FOOT, 0)))
+	_show(n, key + "_coat", mat, _dress.bind(pose, key == "guard"), Transform3D(Basis(Vector3.UP, PI), Vector3(0, FOOT, 0)))
 
 
-# --- Lok und Wagen: Ursprung mitten auf den Schienen, sie fahren nach -z ---
-
-static func _wheel(k: MeshKit, at: Vector3, r: float, spokes: int) -> void:
-	var turn := Basis(Vector3.BACK, PI * 0.5)
-	var rim := PackedVector3Array()
-	for i in 32:
-		rim.append(at + Vector3(0, cos(TAU * i / 32.0), sin(TAU * i / 32.0)) * (r - 0.04))
-	k.tube(rim, 0.04, 8, true)
-	for i in spokes:
-		var a := TAU * i / spokes
-		k.tube(PackedVector3Array([at, at + Vector3(0, cos(a), sin(a)) * (r - 0.05)]), 0.022, 6)
-	for e: float in [-0.05, 0.05]:
-		k.box(at + Vector3(e, 0, 0), Vector3(0.04, 0.16, 0.16), turn, 0.02)
-
-
-static func engine() -> Node3D:
-	var n := Node3D.new()
-	_show(n, "loco_green", _solid(Color(0.045, 0.17, 0.105), 0.28, 0.08), func(k: MeshKit) -> void:
-		var bar := Basis(Vector3.RIGHT, PI * 0.5)
-		var pr := [Vector2(0, -1.75), Vector2(0.50, -1.75), Vector2(0.52, -1.72), Vector2(0.52, 1.35)]
-		_barrel(k, Vector3(0, 1.42, -0.35), bar, pr)
-		for s: float in [-1.0, 1.0]:         # Führerhaus: Seiten mit Fenster
-			k.box(Vector3(s * 1.14, 1.35, 1.75), Vector3(0.06, 1.10, 1.60), Basis(), 0.01)
-			k.box(Vector3(s * 1.14, 2.52, 1.75), Vector3(0.06, 0.24, 1.60), Basis(), 0.01)
-			for z: float in [1.03, 2.47]:
-				k.box(Vector3(s * 1.14, 2.15, z), Vector3(0.06, 0.52, 0.16), Basis(), 0.01)
-			k.box(Vector3(s * 0.88, 1.00, -0.10), Vector3(0.50, 0.62, 2.10), Basis(), 0.03)       # Wasserkästen
-			k.box(Vector3(s * 0.84, 1.75, 0.98), Vector3(0.62, 1.90, 0.06), Basis(), 0.01)
-		k.box(Vector3(0, 1.30, 2.52), Vector3(2.28, 1.0, 0.06), Basis(), 0.01))
-	_show(n, "loco_black", Mats.graphite(), func(k: MeshKit) -> void:
-		k.box(Vector3(0, 0.66, 0), Vector3(1.96, 0.12, 5.30), Basis(), 0.01)
-		k.box(Vector3(0, 0.52, 0), Vector3(0.90, 0.30, 4.90), Basis(), 0.01)
-		k.box(Vector3(0, 0.76, 1.75), Vector3(2.28, 0.08, 1.62), Basis(), 0.01)
-		var bar := Basis(Vector3.RIGHT, PI * 0.5)
-		_barrel(k, Vector3(0, 1.42, -2.35), bar, [Vector2(0, -0.30), Vector2(0.20, -0.27), Vector2(0.44, -0.20), Vector2(0.55, -0.18), Vector2(0.55, 0.42), Vector2(0.52, 0.42)])
-		k.lathe(Vector3(0, 1.90, -2.20), [Vector2(0.20, 0), Vector2(0.15, 0.10), Vector2(0.14, 0.62), Vector2(0.21, 0.72), Vector2(0.21, 0.80), Vector2(0.15, 0.80), Vector2(0.13, 0.60)], 28)
-		for i in 7:                          # gewölbtes Dach
-			var a := (i - 3) * 0.13
-			k.box(Vector3(sin(a) * 2.75, 2.70 - 2.75 + cos(a) * 2.75, 1.75), Vector3(0.375, 0.05, 1.95), Basis(Vector3.BACK, -a), 0.01)
-		for s: float in [-1.0, 1.0]:
-			k.box(Vector3(s * 0.86, 0.46, -1.95), Vector3(0.34, 0.36, 0.66), Basis(), 0.04)      # Zylinder
-			for z: float in [-2.72, 2.72]:   # Puffer
-				k.tube(PackedVector3Array([Vector3(s * 0.62, 0.66, z - signf(z) * 0.10), Vector3(s * 0.62, 0.66, z + signf(z) * 0.18)]), 0.06, 12)
-				k.box(Vector3(s * 0.62, 0.66, z + signf(z) * 0.20), Vector3(0.30, 0.30, 0.04), Basis(), 0.018)
-			k.box(Vector3(s * 0.95, 0.34, 1.75), Vector3(0.24, 0.03, 0.36), Basis(), 0.006)
-			k.box(Vector3(s * 0.95, 0.50, 1.58), Vector3(0.24, 0.36, 0.02), Basis(), 0.004))
-	_show(n, "loco_red", _solid(Color(0.50, 0.045, 0.03), 0.38, 0.08), func(k: MeshKit) -> void:
-		for z: float in [-2.68, 2.68]:
-			k.box(Vector3(0, 0.66, z), Vector3(2.10, 0.30, 0.06), Basis(), 0.01))
-	for z: float in [-1.05, 0.10, 1.25]:
-		for s: float in [-1.0, 1.0]:
-			_show(n, "loco_wheel", _solid(Color(0.50, 0.045, 0.03), 0.38, 0.08), func(k: MeshKit) -> void: _wheel(k, Vector3.ZERO, 0.42, 10), Transform3D(Basis(), Vector3(s * 0.76, 0.42, z))).add_to_group("big")
-	for s: float in [-1.0, 1.0]:
-		_show(n, "loco_rod", Mats.bright(), func(k: MeshKit) -> void:
-			k.box(Vector3.ZERO, Vector3(0.035, 0.09, 2.46), Basis(), 0.01)
-			for z: float in [-1.15, 0.0, 1.15]:
-				k.box(Vector3(0, 0, z), Vector3(0.06, 0.14, 0.14), Basis(), 0.03), Transform3D(Basis(), Vector3(s * 0.88, 0.42, 0.10))).add_to_group("rod")
-	_show(n, "loco_brass", Mats.brass(), func(k: MeshKit) -> void:
-		var bar := Basis(Vector3.RIGHT, PI * 0.5)
-		for z: float in [-1.55, -0.75, 0.05]:
-			_barrel(k, Vector3(0, 1.42, z), bar, [Vector2(0.52, -0.03), Vector2(0.532, -0.025), Vector2(0.532, 0.025), Vector2(0.52, 0.03)])
-		k.lathe(Vector3(0, 1.90, -0.95), [Vector2(0.24, 0), Vector2(0.20, 0.06), Vector2(0.20, 0.24), Vector2(0.17, 0.33), Vector2(0.09, 0.39), Vector2(0, 0.41)], 28)
-		k.lathe(Vector3(0, 1.90, 0.35), [Vector2(0.10, 0), Vector2(0.06, 0.06), Vector2(0.06, 0.26), Vector2(0.075, 0.27), Vector2(0.075, 0.31), Vector2(0, 0.33)], 18)
-		k.lathe(Vector3(0, 2.70, -2.20), [Vector2(0.205, -0.05), Vector2(0.222, -0.04), Vector2(0.222, 0.0), Vector2(0.205, 0.01)], 28)
-		for s: float in [-1.0, 1.0]:
-			k.tube(PackedVector3Array([Vector3(s * 0.56, 1.62, -2.4), Vector3(s * 0.56, 1.62, 0.92)]), 0.016, 8)
-			k.tube(PackedVector3Array([Vector3(s * 0.72, 0.86, -2.66), Vector3(s * 0.72, 0.86, -2.82)]), 0.105, 18)
-		k.box(Vector3(0, 1.42, -2.665), Vector3(0.05, 0.34, 0.03), Basis(Vector3.BACK, 0.6), 0.01))
-	# Zierlinien, Fensterrahmen, Schilder, Griffe und Nieten
-	_show(n, "loco_trim", Mats.brass(), func(k: MeshKit) -> void:
-		for s: float in [-1.0, 1.0]:
-			var out := Basis(Vector3.UP, s * PI * 0.5)
-			for r: Array in [[Vector3(s * 1.171, 1.36, 1.75), Vector2(1.44, 0.86)], [Vector3(s * 1.131, 1.00, -0.10), Vector2(1.94, 0.46)]]:
-				_line(k, r[0], out, r[1], 0.007)
-			_line(k, Vector3(s * 1.171, 2.15, 1.75), out, Vector2(1.29, 0.53), 0.016)
-			k.box(Vector3(s * 1.174, 1.36, 1.75), Vector3(0.62, 0.17, 0.012), out, 0.004)
-			for z: float in [0.93, 2.56]:    # Griffstangen am Einstieg
-				k.tube(PackedVector3Array([Vector3(s * 1.15, 1.02, z), Vector3(s * 1.20, 1.05, z), Vector3(s * 1.20, 1.78, z), Vector3(s * 1.15, 1.81, z)]), 0.013, 8)
-			for z: float in [-0.95, 0.0, 0.75]:      # Deckel der Wasserkästen
-				k.lathe(Vector3(s * 0.88, 1.31, z), [Vector2(0.075, 0), Vector2(0.075, 0.02), Vector2(0.03, 0.035), Vector2(0, 0.036)], 18)
-			k.tube(PackedVector3Array([Vector3(s * 0.56, 1.20, -2.0), Vector3(s * 0.62, 1.02, -2.0), Vector3(s * 0.80, 0.66, -1.95)]), 0.028, 10)
-		_line(k, Vector3(0, 1.30, 2.551), Basis(), Vector2(2.02, 0.80), 0.007)
-		k.lathe(Vector3(0.30, 1.98, 0.62), [Vector2(0.03, 0), Vector2(0.018, 0.02), Vector2(0.018, 0.10), Vector2(0.045, 0.13), Vector2(0.050, 0.20), Vector2(0.036, 0.21), Vector2(0, 0.215)], 16))
-	for s: float in [-1.0, 1.0]:
-		var sign_ := Fittings._text("CENTRAL No. 1", 0.10, Vector3(s * 1.182, 1.36, 1.75), Color(0.10, 0.09, 0.07), 40.0)
-		sign_.rotation.y = s * PI * 0.5
-		n.add_child(sign_)
-	_show(n, "loco_iron", Mats.graphite(), func(k: MeshKit) -> void:
-		for s: float in [-1.0, 1.0]:
-			for z in 17:                     # Nieten am Rahmen
-				k.box(Vector3(s * 0.985, 0.66, -2.40 + z * 0.30), Vector3(0.022, 0.030, 0.030), Basis(), 0.010)
-			for z: float in [-1.05, 0.10, 1.25]:     # Kotflügel über den Rädern
-				var arc := PackedVector3Array()
-				for e in 9:
-					var a := PI * (0.12 + 0.76 * e / 8.0)
-					arc.append(Vector3(s * 0.80, 0.42 + sin(a) * 0.475, z + cos(a) * 0.475))
-				k.tube(arc, 0.020, 6)
-			k.box(Vector3(s * 0.86, 0.46, -1.60), Vector3(0.10, 0.10, 0.06), Basis(), 0.02)
-			k.tube(PackedVector3Array([Vector3(s * 0.88, 0.46, -1.65), Vector3(s * 0.88, 0.46, -1.12)]), 0.022, 10)
-		for z: float in [0.86, 1.30, 1.75, 2.20, 2.64]:      # Dachrippen
-			for i in 6:
-				var a := (i - 2.5) * 0.13
-				k.box(Vector3(sin(a) * 2.785, 2.70 - 2.75 + cos(a) * 2.785, z), Vector3(0.37, 0.022, 0.035), Basis(Vector3.BACK, -a), 0.006)
-		for i in 14:                         # Bolzen an der Rauchkammertür
-			var a := TAU * i / 14.0
-			k.box(Vector3(cos(a) * 0.47, 1.42 + sin(a) * 0.47, -2.555), Vector3(0.026, 0.026, 0.03), Basis(), 0.010)
-		k.box(Vector3(0, 0.66, -2.76), Vector3(0.07, 0.10, 0.16), Basis(), 0.02)
-		k.box(Vector3(0, 1.62, 0.96), Vector3(1.00, 0.70, 0.08), Basis(), 0.03))       # Stehkessel im Führerhaus
-	_show(n, "loco_lamp", _solid(Color(1.0, 0.93, 0.76), 0.2, 0.0), func(k: MeshKit) -> void:
-		for s: float in [-1.0, 1.0]:
-			_barrel(k, Vector3(s * 0.72, 0.86, -2.825), Basis(Vector3.RIGHT, -PI * 0.5), [Vector2(0.088, 0.0), Vector2(0.05, 0.022), Vector2(0, 0.03)]))
-	return n
+## Stoff um einen Körper: Ringe von oben nach unten, je [Höhe, Halbmesser x, Halbmesser z, Mitte z, Tiefe der Falten], dazwischen weich.
+static func _cloth(k: MeshKit, xf: Transform3D, rings: Array, folds: int, phase := 0.0) -> void:
+	var at := func(j: int, i: int) -> Vector3:
+		var t := clampf(j / 5.0, 0.0, rings.size() - 1.0)
+		var n := mini(int(t), rings.size() - 2)
+		var v := []
+		for c in 5:
+			v.append(cubic_interpolate(rings[n][c], rings[n + 1][c], rings[maxi(n - 1, 0)][c], rings[mini(n + 2, rings.size() - 1)][c], t - n))
+		var a := TAU * i / 56.0
+		var w: float = 1.0 + v[4] * (sin(a * folds + phase + v[0] * 2.0) * 0.7 + sin(a * (folds * 0.5 + 2.0 if folds % 2 == 0 else folds - 3.0) + v[0] * 9.0) * 0.3)
+		return xf * Vector3(sin(a) * v[1] * w, v[0], cos(a) * v[2] * w + v[3])
+	var normal := func(j: int, i: int) -> Vector3:
+		var up: Vector3 = at.call(j - 1, i) - at.call(j + 1, i)
+		return (up.cross(at.call(j, i + 1) - at.call(j, i - 1))).normalized() * -1.0
+	for j in (rings.size() - 1) * 5:
+		for i in 56:
+			k.quads(at.call(j, i), at.call(j, i + 1), at.call(j + 1, i + 1), at.call(j + 1, i), normal.call(j, i), normal.call(j, i + 1), normal.call(j + 1, i + 1), normal.call(j + 1, i))
 
 
-## Drehteil um eine beliebige Achse
-static func _barrel(k: MeshKit, at: Vector3, turn: Basis, pr: Array) -> void:
-	for i in pr.size() - 1:
-		var a: Vector2 = pr[i]
-		var b: Vector2 = pr[i + 1]
-		var no := Vector2(b.y - a.y, a.x - b.x).normalized()
-		for s in 36:
-			var c := Vector3(cos(TAU * s / 36.0), 0, sin(TAU * s / 36.0))
-			var d := Vector3(cos(TAU * (s + 1) / 36.0), 0, sin(TAU * (s + 1) / 36.0))
-			k.quads(at + turn * (c * a.x + Vector3.UP * a.y), at + turn * (d * a.x + Vector3.UP * a.y), at + turn * (d * b.x + Vector3.UP * b.y), at + turn * (c * b.x + Vector3.UP * b.y), turn * (c * no.x + Vector3.UP * no.y), turn * (d * no.x + Vector3.UP * no.y), turn * (d * no.x + Vector3.UP * no.y), turn * (c * no.x + Vector3.UP * no.y))
-
-
-## Schmaler Rahmen auf einer Fläche. out: seine Vorderseite ist +z
-static func _line(k: MeshKit, at: Vector3, out: Basis, size: Vector2, wide: float) -> void:
-	for s: float in [-1.0, 1.0]:
-		k.box(at + out * Vector3(0, s * size.y * 0.5, 0), Vector3(size.x + wide, wide * 2.0, 0.008), out, 0.002)
-		k.box(at + out * Vector3(s * size.x * 0.5, 0, 0), Vector3(wide * 2.0, size.y + wide, 0.008), out, 0.002)
-
-
-const FLOOR := 0.80                  ## Ladefläche über den Schienen
-
-static func wagon() -> Node3D:
-	var n := Node3D.new()
-	_show(n, "wagon_wood", Mats.build(&"offcut"), func(k: MeshKit) -> void:
-		for i in 20:
-			k.box(Vector3(0, FLOOR - 0.03, -2.85 + i * 0.30), Vector3(2.40, 0.06, 0.292), Basis(), 0.006, Vector2(i * 0.4, i * 0.9))
-		for y: float in [0.13, 0.35]:        # niedrige Bordwände, zum Bahnsteig hin offen
-			k.box(Vector3(-1.17, FLOOR + y, 0), Vector3(0.05, 0.20, 5.90), Basis(), 0.006, Vector2(y, y * 3.0))
-			for e: float in [-2.95, 2.95]:
-				k.box(Vector3(0, FLOOR + y, e), Vector3(2.30, 0.20, 0.05), Basis(), 0.006, Vector2(y, e)))
-	_show(n, "wagon_steel", Mats.graphite(), func(k: MeshKit) -> void:
-		for s: float in [-1.0, 1.0]:
-			k.box(Vector3(s * 0.62, FLOOR - 0.17, 0), Vector3(0.10, 0.22, 5.90), Basis(), 0.01)
-			for z: float in [-2.98, 2.98]:
-				k.tube(PackedVector3Array([Vector3(s * 0.62, 0.66, z - signf(z) * 0.08), Vector3(s * 0.62, 0.66, z + signf(z) * 0.16)]), 0.06, 12)
-				k.box(Vector3(s * 0.62, 0.66, z + signf(z) * 0.18), Vector3(0.30, 0.30, 0.04), Basis(), 0.018)
-			for z: float in [-1.9, 1.9]:
-				k.box(Vector3(s * 0.86, 0.42, z), Vector3(0.08, 0.40, 0.44), Basis(), 0.02)
-			k.box(Vector3(s * 1.175, FLOOR - 0.13, 0), Vector3(0.05, 0.17, 5.98), Basis(), 0.01)       # Langträger mit Sprengwerk darunter
-			k.tube(PackedVector3Array([Vector3(s * 1.10, 0.60, -2.5), Vector3(s * 1.10, 0.34, -0.9), Vector3(s * 1.10, 0.34, 0.9), Vector3(s * 1.10, 0.60, 2.5)]), 0.018, 8)
-			for z: float in [-0.9, 0.9]:
-				k.box(Vector3(s * 1.10, 0.48, z), Vector3(0.05, 0.28, 0.06), Basis(), 0.01)
-			for z: float in [-1.9, 1.9]:     # Blattfedern über den Achsen
-				for e in 4:
-					k.box(Vector3(s * 0.94, 0.66 - e * 0.022, z), Vector3(0.07, 0.018, 0.92 - e * 0.18), Basis(), 0.004)
-			for z in 11:
-				k.box(Vector3(s * 1.203, FLOOR - 0.13, -2.75 + z * 0.55), Vector3(0.02, 0.03, 0.03), Basis(), 0.009)
-		for z: float in [-1.9, 0.0, 1.9]:
-			k.box(Vector3(-1.21, FLOOR + 0.22, z), Vector3(0.04, 0.52, 0.07), Basis(), 0.006)
-		k.box(Vector3(0, 0.66, -3.25), Vector3(0.10, 0.10, 0.70), Basis(), 0.02))
-	for z: float in [-1.9, 1.9]:
-		for s: float in [-1.0, 1.0]:
-			_show(n, "wagon_wheel", Mats.dark(), func(k: MeshKit) -> void: _wheel(k, Vector3.ZERO, 0.32, 8), Transform3D(Basis(), Vector3(s * 0.76, 0.32, z))).add_to_group("small")
-	return n
+## Kleidung über den dünnen Gelenken, damit eine Statue Masse hat: der Baumeister in Joppe, Hose und Schürze, der Schaffner im langen Mantel.
+static func _dress(k: MeshKit, pose: Dictionary, coat: bool) -> void:
+	var body := Transform3D(Basis(), Vector3(0, HIP, 0))
+	for i in 2:
+		var arm: Transform3D = pose["upper%d" % i]
+		var low: Transform3D = pose["lower%d" % i]
+		k.xf = arm
+		k.lathe(Vector3.ZERO, _ball(0.074, 10), 20)
+		k.xf = low
+		k.lathe(Vector3.ZERO, _ball(0.060, 10), 20)
+		k.xf = Transform3D()
+		_cloth(k, arm, [[0.01, 0.072, 0.074, 0.0, 0.0], [-0.07, 0.069, 0.072, 0.0, 0.03], [-0.16, 0.060, 0.062, 0.0, 0.06], [-0.23, 0.062, 0.063, 0.0, 0.10], [-0.275, 0.056, 0.056, 0.0, 0.04]], 5, i)
+		_cloth(k, low, [[0.0, 0.058, 0.058, 0.0, 0.03], [-0.06, 0.060, 0.060, 0.0, 0.09], [-0.15, 0.050, 0.050, 0.0, 0.05], [-0.215, 0.049, 0.049, 0.0, 0.02], [-0.222, 0.057, 0.057, 0.0, 0.0], [-0.265, 0.058, 0.058, 0.0, 0.0], [-0.272, 0.030, 0.030, 0.0, 0.0]], 5, i + 2.0)
+		k.xf = low                       # kräftige Hand im Handschuh
+		k.lathe(Vector3(0, -0.315, 0), [Vector2(0, -0.050), Vector2(0.026, -0.044), Vector2(0.041, -0.022), Vector2(0.043, 0.010), Vector2(0.034, 0.045)], 18)
+		k.xf = Transform3D()
+		# Hose und Stiefel
+		var thigh: Transform3D = pose["thigh%d" % i]
+		var shin: Transform3D = pose["shin%d" % i]
+		_cloth(k, thigh, [[0.05, 0.088, 0.098, 0.0, 0.0], [-0.10, 0.090, 0.098, 0.0, 0.03], [-0.25, 0.080, 0.086, 0.0, 0.04], [-0.38, 0.073, 0.078, 0.0, 0.05], [-0.44, 0.070, 0.074, 0.0, 0.03]], 6, i)
+		_cloth(k, shin, [[0.03, 0.068, 0.073, 0.0, 0.03], [-0.05, 0.072, 0.077, 0.0, 0.06], [-0.18, 0.071, 0.080, 0.006, 0.05], [-0.275, 0.078, 0.082, 0.004, 0.10], [-0.305, 0.060, 0.064, 0.0, 0.02]], 6, i + 1.0)
+		_cloth(k, shin, [[-0.27, 0.058, 0.064, 0.0, 0.0], [-0.33, 0.053, 0.062, 0.0, 0.02], [-0.37, 0.055, 0.080, -0.012, 0.03], [-0.40, 0.057, 0.112, -0.042, 0.0], [-0.445, 0.060, 0.128, -0.052, 0.0], [-0.462, 0.062, 0.130, -0.052, 0.0], [-0.468, 0.0, 0.0, -0.052, 0.0]], 4, i)
+	# Hals mit Kragen
+	_cloth(k, body, [[0.585, 0.052, 0.054, -0.004, 0.0], [0.53, 0.054, 0.056, 0.0, 0.0], [0.50, 0.075, 0.070, 0.0, 0.0]], 4)
+	_cloth(k, body, [[0.548, 0.078, 0.074, 0.0, 0.0], [0.552, 0.086, 0.082, 0.0, 0.0], [0.515, 0.112, 0.098, 0.0, 0.0], [0.488, 0.128, 0.106, 0.0, 0.0]], 4)
+	if coat:
+		# Langer Mantel, der nach unten ausschwingt, darüber ein Schulterumhang
+		_cloth(k, body, [[0.525, 0.085, 0.080, 0.0, 0.0], [0.48, 0.195, 0.115, 0.0, 0.0], [0.38, 0.205, 0.138, 0.0, 0.01], [0.24, 0.182, 0.134, 0.0, 0.015], [0.12, 0.160, 0.122, 0.0, 0.02], [0.02, 0.182, 0.142, 0.0, 0.04], [-0.15, 0.212, 0.182, 0.0, 0.07], [-0.35, 0.236, 0.214, 0.0, 0.10], [-0.55, 0.262, 0.240, 0.0, 0.12], [-0.56, 0.250, 0.226, 0.0, 0.12], [-0.45, 0.10, 0.10, 0.0, 0.0]], 11)
+		_cloth(k, body, [[0.535, 0.090, 0.086, 0.0, 0.0], [0.49, 0.205, 0.124, 0.0, 0.0], [0.42, 0.258, 0.158, 0.0, 0.02], [0.32, 0.272, 0.176, 0.0, 0.05], [0.24, 0.278, 0.186, 0.0, 0.075], [0.236, 0.264, 0.174, 0.0, 0.075], [0.32, 0.20, 0.13, 0.0, 0.0]], 13)
+		for y: float in [0.19, 0.08, -0.03, -0.14]:
+			for x: float in [-0.050, 0.050]:
+				k.box(Vector3(x, HIP + y, -lerpf(0.186, 0.126, clampf((y + 0.14) / 0.28, 0.0, 1.0)) - 0.004), Vector3(0.026, 0.026, 0.016), Basis(), 0.008)
+	else:
+		# Joppe bis zur Hüfte, Gürtel mit Schnalle, Schürze bis zum Knie
+		_cloth(k, body, [[0.525, 0.085, 0.080, 0.0, 0.0], [0.48, 0.195, 0.115, 0.0, 0.0], [0.38, 0.208, 0.140, 0.0, 0.015], [0.24, 0.186, 0.136, 0.0, 0.03], [0.10, 0.166, 0.126, 0.0, 0.05], [0.04, 0.166, 0.128, 0.0, 0.03], [-0.04, 0.188, 0.146, 0.0, 0.05], [-0.12, 0.198, 0.156, 0.0, 0.07], [-0.13, 0.186, 0.144, 0.0, 0.07], [-0.08, 0.10, 0.09, 0.0, 0.0]], 9)
+		_cloth(k, body, [[0.095, 0.160, 0.120, 0.0, 0.0], [0.093, 0.178, 0.139, 0.0, 0.0], [0.045, 0.178, 0.141, 0.0, 0.0], [0.043, 0.160, 0.120, 0.0, 0.0]], 4)
+		k.box(Vector3(0, HIP + 0.07, -0.143), Vector3(0.070, 0.060, 0.016), Basis(), 0.006)
+		var at := func(i: int, j: int) -> Vector3:
+			var u := i / 24.0 * 2.0 - 1.0
+			var v := j / 16.0
+			var a := u * lerpf(0.95, 1.05, v)
+			var r := lerpf(1.0, 1.22, v)
+			return Vector3(sin(a) * 0.182 * r, HIP + 0.06 - v * 0.44, -cos(a) * 0.152 * r - 0.006 - 0.008 * v * sin(u * 11.0 + v * 2.0))
+		for i in 24:
+			for j in 16:
+				var normal := func(p: int, q: int) -> Vector3: return ((at.call(p + 1, q) - at.call(p - 1, q)).cross(at.call(p, q + 1) - at.call(p, q - 1))).normalized()
+				var one := func(p: int, q: int) -> Vector3:
+					var w: Vector3 = normal.call(p, q)
+					return w if w.z < 0.0 else -w
+				k.quads(at.call(i, j), at.call(i + 1, j), at.call(i + 1, j + 1), at.call(i, j + 1), one.call(i, j), one.call(i + 1, j), one.call(i + 1, j + 1), one.call(i, j + 1))
+				k.quads(at.call(i, j) * Vector3(0.96, 1, 0.94), at.call(i + 1, j) * Vector3(0.96, 1, 0.94), at.call(i + 1, j + 1) * Vector3(0.96, 1, 0.94), at.call(i, j + 1) * Vector3(0.96, 1, 0.94), -one.call(i, j), -one.call(i + 1, j), -one.call(i + 1, j + 1), -one.call(i, j + 1))

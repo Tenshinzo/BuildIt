@@ -48,6 +48,7 @@ common/physics_interpolation=true
 [rendering]
 
 anti_aliasing/quality/use_taa=true
+environment/glow/upscale_mode=0
 environment/volumetric_fog/volume_depth=80
 environment/volumetric_fog/volume_size=96
 occlusion_culling/use_occlusion_culling=true

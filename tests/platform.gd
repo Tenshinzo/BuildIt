@@ -320,6 +320,48 @@ func _shot(name: String, fast: bool) -> void:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var im := get_viewport().get_texture().get_image()
+	if "parts" in OS.get_cmdline_user_args():       # was in diesem Blick wie viel kostet
+		await _parts()
 	RenderingServer.render_loop_enabled = false
 	im.save_png("res://shots/%s.png" % name)
 	print(name, " ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " Zeichenaufrufe, ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " Dreiecke")
+
+
+## Blendet nacheinander Teile der Welt aus und schreibt auf, wie viele Zeichenaufrufe und Dreiecke dadurch wegfallen.
+func _parts() -> void:
+	var list: Array[Node] = []
+	var look := func(n: Node, deep: int, me: Callable) -> void:
+		for c in n.get_children():
+			if c is Node3D and c.visible:
+				list.append(c)
+			if deep > 0:
+				me.call(c, deep - 1, me)
+	look.call(game, 0, look)
+	var count := func() -> Vector2:
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		return Vector2(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var all: Vector2 = await count.call()
+	var out := []
+	var views := {}
+	for v in game.views:
+		views.get_or_add(v.part.label, []).append(v)
+	var groups := {}
+	for n in list:
+		if not n is PartView and not n is Player:
+			groups["%s %s %s" % [n.name, n.get_script().resource_path.get_file() if n.get_script() else "", n.get_children().slice(0, 4).map(func(c: Node) -> String: return c.name)]] = [n]
+	for k: String in views:
+		if k in ["Paving slab", "Roof boards"] or views[k].any(func(v: PartView) -> bool: return v.global_position.distance_to(game.player.global_position) < 9.0):
+			groups[k] = views[k]
+	for k: String in groups:
+		for n in groups[k]:
+			n.visible = false
+		var now: Vector2 = await count.call()
+		for n in groups[k]:
+			n.visible = true
+		if all.x - now.x > 4 or all.y - now.y > 4000:
+			print("  .. ", k, " ", int(all.y - now.y), " Dreiecke")
+			out.append([int(all.y - now.y), int(all.x - now.x), k])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for o in out:
+		print("  %8d Dreiecke %5d Aufrufe  %s" % o)

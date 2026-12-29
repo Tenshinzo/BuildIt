@@ -20,6 +20,8 @@ var _bounce := OmniLight3D.new()
 var _dust := FogVolume.new()
 var grass: Meadow
 var _plan: Plan
+var _far_shadow := 55.0
+var _calm := 0.0                         ## 1 = im fertigen Saal, die Schatten reichen dann nur so weit wie der Saal
 var _land: Node3D                       ## Boden, Gras und Wald dieser Baustelle
 
 
@@ -118,7 +120,11 @@ func lay() -> void:
 		_land.queue_free()
 	_land = Node3D.new()
 	add_child(_land)
+	_calm = 0.0
 	grass = Meadow.new()
+	grass.calmed.connect(func(to: float) -> void:
+		_calm = to
+		sun.directional_shadow_max_distance = lerpf(_far_shadow, minf(_far_shadow, 36.0), to))
 	_ground()
 	_forest()
 	if valley:
@@ -214,12 +220,11 @@ func _forest() -> void:
 			var n := Vector3(cos(am), 0.8, sin(am)).normalized()
 			m.tri(top, Vector3(cos(a) * w * 0.62, y - 0.02, sin(a) * w * 0.55), tip, n, n, n)
 			m.tri(top, tip, Vector3(cos(a2) * w * 0.62, y - 0.02, sin(a2) * w * 0.55), n, n, n)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = m.mesh()
-	mm.instance_count = 520
-	for i in mm.instance_count:
+	# Der Wald steht rundum. In Sektoren geteilt fällt weg, was hinter dem Betrachter oder hinter Mauern liegt.
+	var sectors: Array[Array] = []
+	for i in 20:
+		sectors.append([])
+	for i in 520:
 		var a := r.randf() * TAU
 		var d := r.randf_range(radius + 14.0, radius + 129.0)
 		var x := cos(a) * d + middle.x
@@ -229,19 +234,29 @@ func _forest() -> void:
 			x = cos(a) * d + middle.x
 			z = sin(a) * d + middle.y
 		var s := r.randf_range(0.7, 1.7)
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.9, 1.3), s)), Vector3(x, height(x, z, nz) - 0.2, z)))
+		var tree := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.9, 1.3), s)), Vector3(x, height(x, z, nz) - 0.2, z))
 		var v := r.randf()
-		mm.set_instance_color(i, Color(0.030 + 0.03 * v, 0.060 + 0.035 * v, 0.030 + 0.012 * v))
-	var t := MultiMeshInstance3D.new()
-	t.multimesh = mm
+		sectors[int(fposmod(a, TAU) / TAU * 19.999)].append([tree, Color(0.030 + 0.03 * v, 0.060 + 0.035 * v, 0.030 + 0.012 * v)])
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.roughness = 1.0
-	t.material_override = mat
-	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	t.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	_land.add_child(t)
+	var mesh := m.mesh()
+	for trees in sectors:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = trees.size()
+		for i in trees.size():
+			mm.set_instance_transform(i, trees[i][0])
+			mm.set_instance_color(i, trees[i][1])
+		var t := MultiMeshInstance3D.new()
+		t.multimesh = mm
+		t.material_override = mat
+		t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		t.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		_land.add_child(t)
 
 
 ## clock: 0 Mitternacht, 0,25 Sonnenaufgang, 0,5 Mittag, 0,75 Sonnenuntergang
@@ -313,7 +328,8 @@ func set_quality(q: int) -> void:
 	RenderingServer.environment_set_volumetric_fog_volume_size([48, 72, 96][q], [48, 64, 80][q])
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 4096][q], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
-	sun.directional_shadow_max_distance = [30.0, 45.0, 55.0][q]
+	_far_shadow = [30.0, 45.0, 55.0][q]
+	sun.directional_shadow_max_distance = lerpf(_far_shadow, minf(_far_shadow, 36.0), _calm)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	grass.set_quality(q)
 	clouds.set_quality(q)
