@@ -767,7 +767,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
 	_size = lerpf(_size, size, k)
-	var full := player.rifle or player.loaded or player.hauling or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
+	var full := player.welding or player.rifle or player.loaded or player.hauling or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
 	if full:
 		_swap = 1.0
 	for i in 3:

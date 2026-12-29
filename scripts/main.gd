@@ -29,6 +29,7 @@ var gear := Gear.new()
 var gadgets := Gadgets.new()
 var chart := Chart.new()
 var prank := Prank.new()
+var weld := Weld.new()
 var wheel := Wheel.new()
 var jet := JetSound.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
@@ -146,6 +147,8 @@ func _ready() -> void:
 	add_child(gadgets)
 	prank.game = self
 	add_child(prank)
+	weld.game = self
+	add_child(weld)
 	hud.gadgets = gadgets
 	wheel.gadgets = gadgets
 	ui.add_child(wheel)

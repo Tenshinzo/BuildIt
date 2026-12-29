@@ -52,6 +52,9 @@ var unroll := -1.0               ## Verlauf der Blaupause (MapRoll.progress), so
 var map_out := false             ## die Karte liegt am Boden, am Gürtel fehlt sie dann
 var hook := Vector3.INF          ## Seilhaken in der Welt, INF ist keiner
 var rifle := false               ## hält das Schubsgewehr im Anschlag
+var welding := false             ## Schweiß-Set in der linken Hand, Brenner in der rechten, Visier am Helm
+var arc := false                 ## der Lichtbogen brennt an spot, das Visier ist unten
+var hose_end := Vector3.INF      ## eigene Figur: dort (Welt) endet der Schlauch, sonst am Brenner
 var on_air := false              ## spricht ins Funkgerät: Lämpchen an, linke Hand am Gerät
 var throwing := 0.0              ## Weitwurf, läuft von 1 auf 0
 var warp := 0.0                  ## Verlauf des Rückrufs, 0 bis 1
@@ -111,7 +114,12 @@ var _radio_lamp: Node3D
 var _radio: Array[Node3D] = []   ## Funkgerät und Lämpchen, sonst an der Brust, beim Sprechen in der linken Hand
 var _talk := 0.0                 ## 0 Gerät an der Brust, 1 am Mund
 var _nod := 0.0                  ## beide Hände voll: nur der Kopf neigt sich zum Gerät
+var _torch := Transform3D()      ## Schweißbrenner im Raum der Figur
+var _hose: Weld.Hose
+var _flash: Weld.Flash
+var _lid := 0.0                  ## Visier: 0 hochgeklappt, 1 vor dem Gesicht
 var _gun := Transform3D()        ## Schubsgewehr im Raum der Figur
+var _visor: Node3D
 var _box: Node3D                 ## Schwebekiste, folgt mit etwas Abstand
 var _box_at := Transform3D()
 var _props := {}                 ## Name -> Node3D: Becher, Haken, Seil, Seilrolle
@@ -404,7 +412,7 @@ func animate(delta: float) -> void:
 	_kneel = ease_in.call(_kneel, 1.0 if unroll >= 0.0 and not stunned else 0.0, 7.0)
 	_climb = ease_in.call(_climb, 1.0 if climbing and not stunned else 0.0, 16.0)
 	_work = ease_in.call(_work, 1.0 if action >= 0 and not (stunned or hang or haul or unroll >= 0.0) else 0.0, 12.0)
-	var hands := carry or rifle or hang or haul or unroll >= 0.0 or hook != Vector3.INF or throwing > 0.0 or drink > 0.0 or stunned or climbing
+	var hands := welding or carry or rifle or hang or haul or unroll >= 0.0 or hook != Vector3.INF or throwing > 0.0 or drink > 0.0 or stunned or climbing
 	_talk = move_toward(_talk, 1.0 if on_air and not hands else 0.0, delta / 0.38)
 	_nod = ease_in.call(_nod, 1.0 if on_air and hands else 0.0, 10.0)
 	_soar = ease_in.call(_soar, 1.0 if boots and not grounded and not stunned else 0.0, 14.0)
@@ -555,7 +563,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var both := hang or haul or unroll >= 0.0         # beide Hände belegt, alle Werkzeuge am Gürtel
 	for i in 3:
 		if _belt[i]:
-			_belt[i].visible = i != _in_hand or carry or both or rifle
+			_belt[i].visible = i != _in_hand or carry or both or rifle or welding
 	# Linke Hand: schwingt mit, hilft bei der Arbeit, geht beim Sturz an den Helm
 	var from := hip + body * Vector3(-SHOULDER.x, SHOULDER.y, 0)
 	var free := Vector3(-0.05, -0.47 + 0.10 * _walk, -0.05 - sin(_phase) * 0.24 * _walk)
@@ -573,6 +581,8 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		if _shadow_layer:        # das eigene zeichnet prank.gd, hier zählt nur der Schatten
 			(gun as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		goal = _gun * Prank.FORE
+	if welding:                  # das Set hängt am Arm
+		goal = from + Vector3(-0.085, -0.475, -0.05 - sin(_phase) * 0.05 * _walk)
 	goal = _left_job(goal, from, body)
 	goal.y = maxf(goal.y, 0.05)
 	_hand[0] = goal if not _started else (_hand[0] as Vector3).lerp(goal, ease_hand)
@@ -601,6 +611,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		_arm.pose(from, _hand[1], Vector3.RIGHT if hang or unroll >= 0.0 else Vector3.FORWARD, pole)
 		_started = true
 		return
+	_weld(delta, from, aim)
 	if grip_at != Vector3.INF:
 		_arm.pose(from, grip_at, Vector3.UP, pole)
 		_started = true
@@ -626,7 +637,12 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 			_tool.queue_free()
 		_tool = ToolModels.make(_in_hand, t)
 		add_child(_tool)
-	_tool.visible = not carry and not rifle
+	_tool.visible = not carry and not rifle and not welding
+	if welding:
+		_hand[1] = _torch * Weld.GRIP
+		_arm.pose(from, _hand[1], _torch.basis * Weld.AXIS, pole)
+		_started = true
+		return
 	if rifle:
 		_hand[1] = _gun * Vector3(0, -0.03, 0.012)
 		_arm.pose(from, _hand[1], _gun.basis.y, pole)
@@ -641,6 +657,49 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	ToolPose.run(_tool, _in_hand, t, _time * 9.5 * _work, _spin)
 	_arm.pose(from, x * grip[0], x.basis * grip[1], pole)
 	_started = true
+
+
+## Schweiß-Set in der linken Hand, Brenner, Schlauch, Visier und Lichtbogen
+func _weld(delta: float, from: Vector3, aim: Vector3) -> void:
+	var kit := _prop("Schweissset", welding)
+	var torch := _prop("Schweissbrenner", welding)
+	if not welding:
+		if _hose:
+			_hose.visible = false
+		if _flash:
+			_flash.burn(false, Vector3.ZERO, Vector3.UP, delta)
+		_lid = 0.0
+		if _visor:
+			_visor.visible = false
+		return
+	if _visor == null:
+		_visor = _show(_p.head, gear("Visier"))
+		_visor.position = Vector3(0, 0.200, 0)
+		_dress(_visor)
+		_hose = Weld.Hose.new()
+		add_child(_hose)
+		_dress(_hose)
+		if _shadow_layer == 0:   # in der eigenen Sicht zeichnet weld.gd Licht und Funken
+			_flash = Weld.Flash.new()
+			add_child(_flash)
+	_visor.visible = true
+	_lid = move_toward(_lid, 1.0 if arc else 0.0, delta * 5.0)
+	_visor.rotation.x = lerpf(1.35, 0.0, smoothstep(0.0, 1.0, _lid))
+	var down: Vector3 = _hand[0]
+	kit.transform = Transform3D(Basis(Vector3.UP, 0.04), down - Vector3(0, Weld.HANDLE.y, 0))
+	var rest := Weld.resting(from + Vector3(0.03, -0.20, -0.42) + aim * 0.06, pitch * 0.5)
+	if arc and spot.size() == 3:
+		var to := global_transform.affine_inverse()
+		rest = Weld.torch(to * spot[0], (to.basis * spot[1]).normalized(), (to.basis * spot[2]).normalized(), eye, Vector3.RIGHT, _time, TOOL_SIZE)
+	_torch = rest if not _hose.visible else _torch.interpolate_with(rest, 1.0 - exp(-delta * 18.0))
+	torch.transform = _torch
+	_hose.visible = true
+	var tail := _torch * Weld.TAIL if hose_end == Vector3.INF else to_local(hose_end)
+	_hose.lay(kit.transform * Weld.SOCKET, Vector3(0, 0, -1), tail, _torch.basis.z.normalized() if hose_end == Vector3.INF else Vector3(0, -0.5, 1).normalized())
+	if _shadow_layer:            # den eigenen Brenner zeichnet weld.gd
+		(torch as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	elif _flash:
+		_flash.burn(arc and spot.size() == 3, spot[0] if spot.size() == 3 else Vector3.ZERO, spot[1] if spot.size() == 3 else Vector3.UP, delta)
 
 
 ## Mündung des Schubsgewehrs in der Welt

@@ -49,6 +49,7 @@ const LOOPS := {
 	"impact_loop": [-12.0, true],
 	"jigsaw_loop": [-11.0, true],
 	"circular_loop": [-10.0, true],
+	"weld_loop": [-17.0, false],
 }
 ## Meldungen der Oberfläche hallen nicht im Raum.
 const FLAT: Array[String] = ["deny", "perfect", "done", "stage", "buy", "radio_on", "radio_off"]
@@ -213,8 +214,14 @@ static func _db(gain: float) -> float:
 
 
 func _loop(key: String, bus: StringName) -> AudioStreamPlayer:
-	var s: AudioStreamOggVorbis = load("res://sounds/%s.ogg" % key)
-	s.loop = true
+	var s: AudioStream
+	if ResourceLoader.exists("res://sounds/%s.ogg" % key):
+		s = load("res://sounds/%s.ogg" % key)
+		s.loop = true
+	else:                          # selbst gerechnet
+		s = load("res://sounds/%s.wav" % key)
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_end = roundi(s.get_length() * s.mix_rate)
 	var p := AudioStreamPlayer.new()
 	p.stream = s
 	p.volume_db = SILENT

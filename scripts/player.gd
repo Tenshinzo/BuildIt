@@ -53,6 +53,10 @@ var sip := 0.0                 ## trinkt gerade Kaffee, Sekunden bis zum Ende
 var warp := 0.0                ## Rückruf, läuft von 0 auf 1, versetzt wird in der Mitte
 var _warp_goal := Vector3.ZERO
 var _veil: ColorRect
+var welding := false           ## hat das Schweiß-Set in den Händen
+var hose_end := Vector3.INF    ## Ende des Brenners in der eigenen Sicht, setzt weld.gd
+var arc := false               ## und der Lichtbogen brennt
+var seam: Array[Vector3] = []  ## Schweißnaht in der Welt: Stelle, Normale und Richtung
 var rifle := false             ## hat das Schubsgewehr in der Hand, setzt prank.gd
 var zoom := 0.0                ## Blick durchs Zielfernrohr, 0 bis 1, setzt prank.gd
 var settling := false          ## nach dem Chat: Tasten vom Tippen zählen erst wieder, wenn alle losgelassen sind

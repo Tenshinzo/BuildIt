@@ -34,6 +34,9 @@ func _process(delta: float) -> void:
 	robot.hook = player.hook
 	robot.rifle = player.rifle
 	robot.on_air = player.on_air
+	robot.welding = player.welding
+	robot.arc = player.welding and player.arc
+	robot.hose_end = player.hose_end
 	robot.unroll = player.unroll
 	robot.warp = player.warp
 	robot.map_out = player.map_out

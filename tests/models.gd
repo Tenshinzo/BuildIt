@@ -43,7 +43,7 @@ func _init() -> void:
 			"Faust_Finger", "Tasche_klein", "Tasche_gross", "Weste", "Tragegestell", "Schuh", "Schuhschaft", "Sohle", "Sprintstreifen", "Stirnlampe", "Suchantenne"],
 		Blend.BENCH: ["Stufe1", "Stufe2", "Lochwand_Loecher", "Stufe3", "Bildschirm", "Matte_Raster", "Stufe4", "Stufe5", "Hologramm"],
 		Blend.GEAR: ["Frachtrucksack", "Jetpack", "Flamme", "Zusatztanks", "Schwebeduesen", "Leitflossen", "Energiezelle", "Klettermanschette_links", "Klettermanschette_rechts",
-			"Schwebekiste", "Kaffeebecher", "Haken", "Seilrolle", "Kletterfuss", "Schwebemodul", "Fussduese", "Funkgeraet", "Funklicht", "Schubsgewehr", "Kartenrolle"],
+			"Schwebekiste", "Kaffeebecher", "Haken", "Seilrolle", "Kletterfuss", "Schwebemodul", "Fussduese", "Funkgeraet", "Funklicht", "Schubsgewehr", "Kartenrolle", "Schweissset", "Schweissbrenner", "Visier"],
 		Blend.SITE: ["Materialkiste", "Baustrahler", "Flutlichtmast", "Seilpfosten", "Aufzug_Plattform", "Aufzug_Rahmen", "Baustrahler_Glas", "Flutlichtmast_Glas", "Drohne", "Drohnenrotor", "Drohnenladung", "Auftragsmarke", "Spendenbox", "Kaffeetisch"],
 		Blend.YARD: ["Lager_Stein", "Lager_Holz", "Lager_Schrauben", "Lager_Glas"] + Yard.SIGNS.values(),
 	}
