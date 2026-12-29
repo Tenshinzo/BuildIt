@@ -51,7 +51,18 @@ func _ready() -> void:
 				await get_tree().physics_frame
 			if not _climb():
 				bad += 1
-		if wide:
+		if wide and s.stage == Interior.STAGE:       # die ganze Halle, vom Platz hinter dem Gebäude aus
+			if high:
+				for i in 20:
+					await get_tree().physics_frame
+				high = false
+				layout = -1
+			middle = Station.TO * Vector3(-7.5, 0, 17)
+			across = Rect2i(-30, -64, 61, 129)
+			if layout < 0 or checked % 10 == 0:
+				layout = s.stage
+				spots = _spots()
+		elif wide:
 			var c: Vector3 = s.plan.parts[id].xform.origin
 			if s.plan.parts[id].label == "Purlin":       # so lang, dass man am Ende arbeitet
 				c = s.plan.parts[id].xform * s.plan.parts[id].plates[0][0].origin

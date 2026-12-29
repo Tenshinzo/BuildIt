@@ -19,7 +19,7 @@ const GAP := Vector2(11.0, 17.0)     ## hier fehlt das Geländer, davor liegen d
 const RAIL := 2.6                    ## Länge eines Gleisstücks, so lang wie ein Stahlträger aus dem Regal
 const SLEEPERS := 69
 ## Arbeit je Bauwerk, mit WAGES zusammen aus der Zeitrechnung im Levelplan. Das Gleis geht leicht von der Hand, damit die Draisine bald fährt.
-const EFFORT := {"track": 0.45, "platform 1": 0.55, "platform 2": 0.80, "building": 1.15, "interior": 1.0}
+const EFFORT := {"track": 0.45, "platform 1": 0.55, "platform 2": 0.80, "building": 1.15, "interior": 2.0}
 const WAGES: Array[float] = [0.35, 0.25, 0.26, 0.22]
 const STONE_CUT := 40.0             ## Stein wird nur für Schrägen gesägt. Das dauert lange, dafür gibt es das Diamantblatt
 
@@ -588,7 +588,7 @@ static func deck(site: Site, at: Vector3) -> float:
 static func spot(site: Site, p: Plan.Part, high := p.high) -> Vector3:
 	var o := p.xform.origin
 	if p.stage == Interior.STAGE:
-		return Interior.spot(site, p)
+		return Interior.spot(site, p, high)
 	if p.stage == 2:
 		return _house_spot(site, p, high)
 	if p.high == 2:              # schwebt unter dem Dach

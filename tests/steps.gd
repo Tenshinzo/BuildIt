@@ -57,6 +57,26 @@ func _ready() -> void:
 		f.things.erase(901)
 		f.changed.emit()
 		await _wait(0.2)
+	var last := s.plan.parts[-1].id           # die letzte Lampe fehlt, sonst öffnet sich die Abschlusstafel
+	_raise(func(q: Plan.Part) -> bool: return q.id != last)
+	await _wait(1.0)
+	check(s.stage == Interior.STAGE and s.stage_progress(s.stage).x == s.stage_progress(s.stage).y - 1, "Innenausbau steht")
+	for way: Array in [
+			["von Tor zu Tor", Vector3(1, 0, 18.6), Vector3(-15, 0, 18.6)],
+			["in den Wartesaal", Vector3(-7, 0, 13), Vector3(-7, 0, 2.2)],
+			["zwischen den Bänken", Vector3(-7, 0, 5.3), Vector3(-12.6, 0, 5.3)],
+			["hinter die Theke", Vector3(-4.2, 0, 3), Vector3(-4.2, 0, -0.2)],
+			["hinter der Theke", Vector3(-4.2, 0, -0.1), Vector3(-9.6, 0, -0.1)],
+			["Cafétisch", Vector3(-7, 0, 10.4), Vector3(-12.9, 0, 10.4)],
+			["in den Fahrkartensaal", Vector3(-7, 0, 21), Vector3(-7, 0, 27.4)],
+			["am Schalter vorbei", Vector3(-2.6, 0, 26), Vector3(-2.6, 0, 33)],
+			["hinter den Schaltern", Vector3(-2.6, 0, 31.5), Vector3(-12.6, 0, 31.5)]]:
+		for back in 2:
+			var goal: Vector3 = Station.TO * way[2 - back]
+			await _put(Station.TO * way[1 + back] + Vector3.UP * (Station.deck(s, Station.TO * way[1 + back]) + 0.02))
+			await walk(goal, 0.4, 8.0)
+			var p: Vector3 = game.player.global_position
+			check(Vector2(p.x - goal.x, p.z - goal.z).length() < 0.8, "%s %s, Rest %.2f m" % [way[0], "zurück" if back else "hin", Vector2(p.x - goal.x, p.z - goal.z).length()])
 	print("OK" if fails == 0 else "FEHLER: %d" % fails)
 	get_tree().quit(int(fails > 0))
 

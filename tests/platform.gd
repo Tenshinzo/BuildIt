@@ -146,6 +146,26 @@ func _shot(name: String, fast: bool) -> void:
 			var cut: Dictionary = game.views[raft].cut_spot(game.player.global_position)
 			var from: Vector3 = Station.TO.affine_inverse() * cut.pos
 			_view(from + Vector3(signf(-7.0 - from.x) * 3.0, -1.6, 1.5), from)
+		"room", "room_back", "waiting", "cafe", "tickets", "tickets_back", "room_night", "clock":
+			_build(2, 0)
+			var old: Node3D = game.yard._scaffold
+			_build(4, 0)
+			if old:                  # für das Bild gleich weg, statt es abzubauen
+				old.visible = false
+			match name:
+				"room": _view(Vector3(-3.4, 2.1, 14.8), Vector3(-8.6, 2.3, 21))
+				"room_back": _view(Vector3(-12, 2.1, 19.4), Vector3(-5.5, 2.3, 11.2))
+				"clock": _view(Vector3(-3.6, 2.1, 18.2), Vector3(-7, 2.6, 17))
+				"waiting": _view(Vector3(-7, 2.1, 10.4), Vector3(-7.6, 1.5, 0))
+				"cafe": _view(Vector3(-4.3, 2.1, 3.6), Vector3(-8.5, 1.4, -0.8))
+				"tickets": _view(Vector3(-4.6, 2.1, 23.8), Vector3(-9.5, 1.7, 30))
+				"tickets_back": _view(Vector3(-2.0, 2.1, 34.4), Vector3(-8, 1.4, 28))
+				"room_night":
+					game.site.clock = 0.95
+					_view(Vector3(-3.4, 2.1, 14.8), Vector3(-8.6, 2.3, 21))
+		"interior_plan":
+			_build(3, 0)
+			_view(Vector3(-1.6, 2.1, 14.9), Vector3(-9, 1.6, 21))
 		"lift":
 			_build(2, 5)
 			game.site.shared["ma"] = true

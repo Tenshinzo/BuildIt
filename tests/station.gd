@@ -97,13 +97,14 @@ func _init() -> void:
 	# Version 5: Steine über den Fenstern und Giebel waren ohne Schräge fertig
 	old = JSON.parse_string(JSON.stringify(s.to_dict()))
 	old.plan = 5
+	old.done = old.done.slice(0, 1392)
 	for p in plan.parts:
 		if p.held > 0.0:
 			old.done[p.id] = p.held
 	later = Site.new(Plan.new(Plan.STATION))
-	check(later.from_dict(old) and later.finished(), "Fertiger Bahnhof aus Version 5 bleibt fertig")
+	check(later.from_dict(old) and later.stage == Interior.STAGE and later.stage_progress(3).x == 0, "Fertiger Bahnhof aus Version 5 geht mit dem Innenausbau weiter")
 	var slants := plan.parts.filter(func(p: Plan.Part) -> bool: return p.material == &"stone" and not p.cuts.is_empty())
-	check(slants.size() == 28 and slants.all(func(p: Plan.Part) -> bool: return p.cuts[0].has("waste")), "Stein wird nur schräg gesägt: %d" % slants.size())
+	check(slants.size() == 32 and slants.all(func(p: Plan.Part) -> bool: return p.cuts[0].has("waste")), "Stein wird nur schräg gesägt: %d" % slants.size())
 	var house := Site.new(Plan.new())
 	check(not house.from_dict(s.to_dict()) and not s.from_dict(house.to_dict()), "Bahnhof und Haus lassen sich nicht verwechseln")
 	house.replan(Plan.new(Plan.STATION))
@@ -138,6 +139,7 @@ func _track_first() -> void:
 	# Spielstand aus der alten Reihenfolge: Bahnsteig 1 fertig, vom Gleis nur der Anfang
 	var old := s.to_dict()
 	old.plan = 5
+	old.done = old.done.slice(0, 1392)
 	for i in Station.SECOND:
 		old.done[i] = plan.parts[i].total() * (1.7 if i >= 240 else 1.0) if i < 270 else 0.0
 	old.field = []

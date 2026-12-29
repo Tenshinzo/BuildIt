@@ -231,6 +231,8 @@ func _lamps() -> void:
 		var out := Vector3(signf(-7.0 - x), 0, 0)
 		for z: float in [0.3, 6.5, 33.7]:
 			_lamp(Vector3(x, 1.45, z) + out * (PANEL.y + 0.002), out, WAITING if z < 17.0 else TICKETS, _behind(Vector3(x, 0, z), 0.0))
+	for z: float in [IN_Z.x, IN_Z.y]:            # über den Regalen hinter Theke und Schaltern
+		_lamp(Vector3(-7, 2.35, z), Vector3(0, 0, signf(17.0 - z)), WAITING if z < 17.0 else TICKETS, _behind(Vector3(-7, 0, z), 0.0))
 
 
 func _lamp(at: Vector3, out: Vector3, area: int, need: Array) -> void:
@@ -387,8 +389,9 @@ static func glow(size: Vector3) -> Node3D:
 	var l := OmniLight3D.new()
 	l.position = Vector3(0, 0.12, size.z + 0.25)
 	l.light_color = Color(1.0, 0.76, 0.48)
-	l.light_energy = 0.9
-	l.omni_range = 5.0
+	l.light_energy = 1.6
+	l.omni_range = 7.0
+	l.light_volumetric_fog_energy = 0.4
 	l.shadow_enabled = false
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 30.0
@@ -400,11 +403,11 @@ static func glow(size: Vector3) -> Node3D:
 # --- Robos ---
 
 ## Wo ein Robo steht, wenn er hier arbeitet
-static func spot(site: Site, p: Plan.Part) -> Vector3:
+static func spot(site: Site, p: Plan.Part, high: int) -> Vector3:
 	var inv := Station.TO.affine_inverse()
 	var o := inv * p.xform.origin
 	var out := inv.basis * p.xform.basis.z
-	if p.high == 1:              # hält sich vor dem Teil an der Wand fest
+	if high == 1:                # hält sich vor dem Teil an der Wand fest
 		return Station.TO * (o + out * (p.size.z * 0.5 + 0.34) + Vector3(0, -0.45, 0))
 	var at := o + out * (p.size.z * 0.5 + 0.55)
 	if p.shape == &"pane":
