@@ -11,6 +11,7 @@ var player := Player.new()
 var worker := Worker.new()
 var sounds := Sounds.new()
 var hud := Hud.new()
+var chat := Chat.new()
 var guide := Guide.new()
 var beacons := Beacons.new()
 var shop := Shop.new()
@@ -119,6 +120,7 @@ func _ready() -> void:
 	beacons.setup(guide, player, self)
 	ui.add_child(beacons)
 	ui.add_child(hud)
+	ui.add_child(chat)
 	guide.setup(site, player, worker)
 	ui.add_child(guide)
 	shop.setup(site, player.pid)
@@ -450,6 +452,17 @@ func _wire_net() -> void:
 		lan.stop_announcing()
 		net.leave())
 	net.notice.connect(hud.toast)
+	net.said.connect(func(pid: int, text: String) -> void:
+		chat.add(net.people[pid].name, text, Robot.COLORS[net.people[pid].color])
+		if pid != player.pid:
+			sounds.play("swap", 1.5))
+	chat.sent.connect(func(text: String) -> void:
+		if not net.write(text):
+			hud.toast("Not so fast. Wait a few seconds before the next message"))
+	chat.closed.connect(func() -> void:
+		player.settling = true
+		if playing and not (menu.visible or shop.visible or start.visible or reporter.visible):
+			_capture(true))
 	mic.packet.connect(func(data: PackedByteArray) -> void:
 		if mic.enabled or mic.radio:
 			net.speak(data, mic.radio))
@@ -461,7 +474,8 @@ func _wire_net() -> void:
 		if not net.active() and mic.enabled:
 			mic.set_enabled(false)
 		if not net.active():
-			_radio(false))
+			_radio(false)
+			chat.close())
 	net.received.connect(func(who: String, material: int, count: int) -> void:
 		sounds.take(material, 0.8)
 		hud.gift(who, material, count))
@@ -809,6 +823,8 @@ func _pick(i: int) -> void:
 
 
 func _key(key: Key, pressed: bool) -> void:
+	if chat.typing and key != KEY_F11:
+		return
 	if key == KEY_Q:             # geht neben allem anderen her
 		_radio(pressed and player.active)
 	if not pressed:
@@ -872,6 +888,13 @@ func _key(key: Key, pressed: bool) -> void:
 				var id: int = worker.use.get("thing", -1)
 				if site.shared.has("vx") and site.field.things.has(id) and site.field.set_auto(player.pid, id, not site.field.things[id].auto):
 					sounds.play("bench")
+			KEY_ENTER, KEY_KP_ENTER:
+				if net.active():
+					_capture(false)
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # die Maus wird beim Tippen nicht gebraucht
+					chat.open()
+				else:
+					hud.toast("Chat works as soon as friends can join. Press Esc and choose Friends")
 			KEY_V:
 				if net.active():
 					mic.set_enabled(not mic.enabled)

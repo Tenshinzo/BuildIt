@@ -16,6 +16,7 @@ const HANDBOOK := [
 	["Jetpack", -1, "Jump, let go of Space, then press and hold it again. The tank refills on the ground. With hover jets you stay in the air when you let go, and Ctrl brings you down. Shift gives a push forward with the afterburner."],
 	["Robots", -1, "Every robot does one job and belongs to the player who bought it. It fetches its own material, stays out of the way of parts you are working on and earns for the shared purse. Without climbing feet it only reaches what can be done from the ground or the floor."],
 	["Talking", -1, "Press V to switch your microphone on or off. Players near you hear you. With a walkie-talkie, hold Q and everybody else who has one hears you across the whole site."],
+	["Chat", -1, "Press Enter to write to everybody on the site, no matter how far away they are. Enter sends the message, Esc closes the line."],
 	["Shoving", -1, "Hold the hammer, stand close to a teammate and click: a harmless shove. It only works when you are not aiming at a part. The sniper rifle does the same from far away. Falling after a shove never hurts, and carried glass stays whole. The host can switch all of this off with Peaceful in the menu."],
 	["Money", -1, "You are paid in nuts for everything you build. Later sections pay better: the last one pays ten times as much as the first. In multiplayer all players earn into one shared purse. Most upgrades belong to the player who buys them, those marked \"for everybody\" work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
 ]

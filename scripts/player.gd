@@ -55,6 +55,7 @@ var _warp_goal := Vector3.ZERO
 var _veil: ColorRect
 var rifle := false             ## hat das Schubsgewehr in der Hand, setzt prank.gd
 var zoom := 0.0                ## Blick durchs Zielfernrohr, 0 bis 1, setzt prank.gd
+var settling := false          ## nach dem Chat: Tasten vom Tippen zählen erst wieder, wenn alle losgelassen sind
 var on_air := false            ## spricht gerade ins Funkgerät, setzt main.gd
 var _soft := 0.0               ## geschubst: so lange tut kein Sturz weh und das Glas bleibt heil. Läuft nur am Boden ab.
 var toss := 0.0                ## wirft gerade Material
@@ -119,7 +120,7 @@ func look(relative: Vector2) -> void:
 
 ## Darf gerade etwas tun: kein Fenster offen und nicht benommen
 func can_act() -> bool:
-	return active and stun <= 0.0 and unroll < 0.0 and warp <= 0.0
+	return active and not settling and stun <= 0.0 and unroll < 0.0 and warp <= 0.0
 
 
 ## Harmloser Schubs von einem Mitspieler. Wer gerade nichts tun kann oder irgendwo hängt, bleibt stehen.
@@ -149,6 +150,8 @@ func speed() -> float:
 
 
 func _physics_process(delta: float) -> void:
+	if settling:
+		settling = [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE, KEY_SHIFT, KEY_CTRL].any(func(k: Key) -> bool: return Input.is_physical_key_pressed(k))
 	stun = maxf(stun - delta, 0.0)
 	sip = maxf(sip - delta, 0.0)
 	toss = maxf(toss - delta, 0.0)

@@ -368,6 +368,7 @@ func _voices() -> void:
 	_mic.text = "[V]  Microphone off" if not mic.enabled else ("[V]  Microphone on   •))" if mic.sending else "[V]  Microphone on")
 	if site.has(player.pid, "wt"):
 		_mic.text += "\n[Q]  On the radio" + ("   •))" if mic.sending else "") if player.on_air else "\n[Q]  Hold to use the radio"
+	_mic.text += "\n[Enter]  Chat"
 	_mic.add_theme_color_override("font_color", UiKit.GOOD if player.on_air else UiKit.MUTED if not mic.enabled else (UiKit.GOOD if mic.sending else UiKit.PAPER))
 	for pid: int in _names:
 		if net.people.has(pid):

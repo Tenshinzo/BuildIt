@@ -7,6 +7,7 @@ extends Node
 signal changed                          ## Status oder Mitspieler geändert
 signal notice(text: String)
 signal welcomed(world: Dictionary)      ## Gast: Baustelle des Hosts mit Spielstand
+signal said(pid: int, text: String)      ## Zeile im Textchat, auch die eigene
 signal shoved(kind: int, from: int, to: int, dir: Vector3, end: Vector3)     ## Schuss oder Hammer-Schubs, to ist 0 ohne Treffer
 signal ended(why: String)               ## Verbindung weg oder abgelehnt
 
@@ -16,6 +17,9 @@ const PROTOCOL := 6                     ## Hochzählen, sobald alte Versionen ni
 const MAX_PLAYERS := 8
 const PORT := 47810
 const NAME_LENGTH := 18
+const CHAT_LENGTH := 160
+const CHAT_BURST := 5                   ## so viele Zeilen gehen in CHAT_TIME Sekunden
+const CHAT_TIME := 8.0
 const SEND := 0.05                      ## Bewegung, 20 mal je Sekunde
 const FLUSH := 0.033                    ## Bau, höchstens 30 mal je Sekunde
 const REACH := 6.0                      ## so nah muss man zum Weitergeben sein, ohne "Zuwerfen"
@@ -50,6 +54,7 @@ var _field := false              ## Kisten, Lampen, Robos oder Drohnen haben sic
 var _owned := []
 var _purse := false
 var _shots := {}                        ## Host: [Spieler, Art] -> Zeit des letzten Schusses oder Schubsers
+var _lines := {}                        ## Spieler -> Zeiten der letzten Chatzeilen
 var _hits := {}                         ## Host: Spieler -> Zeit, zu der er zuletzt getroffen wurde
 var _send_wait := 0.0
 var _flush_wait := 0.0
@@ -155,6 +160,7 @@ func _close() -> void:
 	_pids.clear()
 	_waiting.clear()
 	muted.clear()
+	_lines.clear()
 	var old := multiplayer.multiplayer_peer
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	if old:
@@ -536,6 +542,59 @@ func _moves(data: PackedByteArray) -> void:
 		for m: Mate in mates.values():
 			if m.color == one[0]:
 				m.receive(one)
+
+
+# --- Textchat ---
+
+## Zeile an alle auf der Baustelle. false, wenn es gerade zu viele sind.
+func write(text: String) -> bool:
+	text = clean(text, CHAT_LENGTH)
+	if not active() or text == "":
+		return true
+	if not _may_write(player.pid, CHAT_TIME):
+		return false
+	if state == GUEST:
+		_say.rpc_id(1, text)
+	else:
+		_spread_line(player.pid, text)
+	return true
+
+
+func _may_write(pid: int, time: float) -> bool:
+	var now := Time.get_ticks_msec() / 1000.0
+	var last: Array = _lines.get(pid, []).filter(func(t: float) -> bool: return now - t < time)
+	_lines[pid] = last
+	if last.size() >= CHAT_BURST:
+		return false
+	last.append(now)
+	return true
+
+
+@rpc("any_peer", "reliable")
+func _say(text: String) -> void:
+	var pid: int = _pids.get(multiplayer.get_remote_sender_id(), 0)
+	if state != HOST or not mates.has(pid) or text.length() > CHAT_LENGTH:
+		return
+	text = clean(text, CHAT_LENGTH)
+	if text and _may_write(pid, CHAT_TIME * 0.75):      # etwas Spielraum, falls sich Zeilen unterwegs stauen
+		_spread_line(pid, text)
+
+
+func _spread_line(from: int, text: String) -> void:
+	for id: int in _pids:
+		_said.rpc_id(id, from, text)
+	_read_line(from, text)
+
+
+@rpc("authority", "reliable")
+func _said(from: int, text: String) -> void:
+	if state == GUEST:
+		_read_line(from, clean(text, CHAT_LENGTH))
+
+
+func _read_line(from: int, text: String) -> void:
+	if people.has(from) and not muted.has(from):
+		said.emit(from, text)
 
 
 # --- Stimme ---
