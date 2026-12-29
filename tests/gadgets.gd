@@ -275,8 +275,8 @@ func _aufzug() -> void:
 	await _wait(0.4)
 	await look("aufzug", Vector3(7.5, 2.6, -7.5), Vector3(3.4, 1.4, -3.2))
 	await _put(Vector3(Field.LIFT_X, 0.15, Field.LIFT_Z + 0.1))
-	await aim(Vector3(Field.LIFT_X + 0.5, 1.15, Field.LIFT_Z - 0.4))
-	check(game.worker.use.has("lift"), "Aufzug ist anvisiert: %s" % game.worker.use)
+	await aim(Vector3(Field.LIFT_X + 6.0, 1.7, Field.LIFT_Z + 0.5))
+	check(game.worker.use.has("lift"), "Auf der Platte geht der Aufzug ohne Zielen: %s" % game.worker.use)
 	if f.lifts[1]:
 		f.call_lift(1, 1)
 		await _wait(2.0)

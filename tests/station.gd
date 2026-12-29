@@ -25,7 +25,7 @@ func _init() -> void:
 			acts[p.stage][q.act] = acts[p.stage].get(q.act, 0.0) + q.pts
 		check(p.label in ["Edge stone", "Ballast bed", "Step", "Floor slab", "Threshold", "Forecourt slab"] or not p.need.is_empty() or p.label in ["Wall stone", "Window sill"] and p.xform.origin.y < 0.5 or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
 		for n in p.need:
-			check(n < p.id and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
+			check((n < p.id or p.label in ["Purlin", "Rafter"]) and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
 		for i in p.steps.size():
 			check(p.steps[i].act != Plan.SCREW or not p.screws.is_empty(), "%s ohne Schrauben" % p.label)
 			check(p.steps[i].act != Plan.SAW or not p.cut_of(i).is_empty(), "%s ohne Sägelinie" % p.label)
@@ -35,7 +35,7 @@ func _init() -> void:
 
 	var s := Site.new(plan)
 	s.join(1)
-	check(is_equal_approx(s.pay(1, 0), Station.WAGES[0]), "eigener Lohn")
+	check(is_equal_approx(s.pay(1, 0), Station.WAGES[1]) and is_equal_approx(s.pay(1, 240), Station.WAGES[0]), "eigener Lohn")
 	var f := s.field
 	check(is_zero_approx(Station.deck(s, Station.TO * Vector3(20, 0, 3))), "noch kein Boden")
 	var rolled := -1
@@ -65,6 +65,7 @@ func _init() -> void:
 			check(to.distance_to(p.xform.origin) < (3.4 if p.shape == &"pane" else 2.4) and to.y < 0.6, "%s %d: Robo steht %.1f m weg, Höhe %.2f" % [p.label, id, to.distance_to(p.xform.origin), to.y])
 			for i in range(1, path.size()):
 				check(absf(path[i].y - path[i - 1].y) < 0.56, "%s %d: Stufe von %.2f m" % [p.label, id, absf(path[i].y - path[i - 1].y)])
+				check(not Field.leaps(path[i - 1], path[i]), "%s %d: Der Robo springt, wo er steigen kann" % [p.label, id])
 		seen += 1
 		while not s.is_done(id):
 			s.push(1, id, 2.0)
@@ -108,20 +109,187 @@ func _init() -> void:
 	house.replan(Plan.new(Plan.STATION))
 	check(house.from_dict(copy.to_dict()), "Nach dem Wechsel lädt der Bahnhof")
 	check(is_equal_approx(Site.new(Plan.new()).done.size(), 249), "Haus unverändert")
+	_track_first()
+	_low()
+	_wood_is_sawn()
 	_crew()
 	print("OK" if failed == 0 else "%d Fehler" % failed)
 	quit(int(failed > 0))
 
 
+## Erst das Gleis: Die Draisine kommt nach den ersten Stücken und fährt so weit, wie es lückenlos reicht.
+func _track_first() -> void:
+	var plan := Plan.new(Plan.STATION)
+	check(plan.parts[Station.SECOND].label == "Edge stone" and plan.parts[Station.SECOND - 1].label == "Track section", "Nummer von Bahnsteig 2")
+	var s := Site.new(plan)
+	s.join(1)
+	var first := plan.first("Track section", 0)
+	check(not s.is_open(0) and s.is_open(plan.first("Ballast bed", 0)), "Zuerst das Gleis")
+	for i: int in [0, 1, 2, 3, 6]:
+		s.done[first + i] = plan.parts[first + i].total()
+	s.field._roll_out()
+	check(not s.field.has_car(), "Mit Lücke noch keine Draisine")
+	s.done[first + 4] = plan.parts[first + 4].total()
+	s.field._roll_out()
+	var short := Station.car_at(false, s).distance_to(Station.car_at(true, s))
+	check(s.field.has_car() and absf(short - 8.6) < 0.01, "Draisine fährt %.1f m" % short)
+	s.done[first + 5] = plan.parts[first + 5].total()
+	check(absf(Station.car_at(false, s).distance_to(Station.car_at(true, s)) - 13.8) < 0.01, "und mit jedem Stück weiter")
+	# Spielstand aus der alten Reihenfolge: Bahnsteig 1 fertig, vom Gleis nur der Anfang
+	var old := s.to_dict()
+	old.plan = 5
+	for i in Station.SECOND:
+		old.done[i] = plan.parts[i].total() * (1.7 if i >= 240 else 1.0) if i < 270 else 0.0
+	old.field = []
+	var t := Site.new(Plan.new(Plan.STATION))
+	check(t.from_dict(JSON.parse_string(JSON.stringify(old))) and t.stage == 0 and t.is_done(0) and t.is_done(239) and t.is_done(269) and not t.field.has_car(), "Alter Spielstand: Bahnsteig 1 bleibt, das Gleis fehlt noch")
+	for i in range(240, Station.SECOND):
+		while not t.is_done(i):
+			t.push(1, i, 2.0)
+	check(t.stage == 1 and t.stage_progress(1).x == 240 and t.is_open(Station.SECOND), "danach geht es mit Bahnsteig 2 weiter")
+
+
+## Holz entsteht überall durch Sägen, Schrauben befestigt es nur
+func _wood_is_sawn() -> void:
+	for kind: StringName in [Plan.HOUSE, Plan.STATION, Plan.BIRDHOUSE, Plan.TEST]:
+		var plan := Plan.new(kind)
+		for p in plan.parts:
+			if p.material == &"oak":
+				check(p.steps[0].act == Plan.SAW and not p.cut_of(0).is_empty(), "%s %d entsteht nicht durch Sägen" % [p.label, p.id])
+			if p.shape in [&"glass", &"pane"]:           # Schrauben neben dem sichtbaren Glas, im Holz
+				var pane := Shapes.body(p).get_aabb().grow(0.006)
+				check(p.screws.all(func(x: Transform3D) -> bool: return absf(x.origin.x) > pane.end.x and x.origin.z > 0.03), "%s %d: Schraube im Glas" % [p.label, p.id])
+	# Dachstuhl: Jedes Sparrenpaar sitzt über einem Balken, die beiden äußeren auf den Giebeln
+	var roof := Plan.new(Plan.STATION)
+	var at := func(label: String) -> Array: return roof.parts.filter(func(p: Plan.Part) -> bool: return p.label == label).map(func(p: Plan.Part) -> float: return snappedf(p.xform.origin.z, 0.01))
+	var beams: Array = at.call("Ceiling beam")
+	var rafters: Array = at.call("Rafter")
+	check(beams.size() == 15 and rafters.size() == 34 and beams.all(func(z: float) -> bool: return rafters.count(z) == 2) and rafters.filter(func(z: float) -> bool: return z not in beams).size() == 4, "Sparren und Balken im selben Raster")
+	# Spielstand mit halbem Dach: Sparren und Schiefer einer Seite liegen schon, Giebel, Pfetten und Balken der anderen fehlen
+	var half := Site.new(Plan.new(Plan.STATION))
+	half.join(1)
+	var second: int = half.plan.parts.filter(func(p: Plan.Part) -> bool: return p.label == "Slate field")[75].id
+	for p in half.plan.parts:
+		if p.id <= second and p.label != "Gable":
+			half.done[p.id] = p.total()
+	half._check_stage()
+	var going := true
+	while going:
+		going = false
+		for p in half.plan.parts:
+			while half.is_open(p.id):
+				half.push(1, p.id, 2.0)
+				going = true
+	check(half.finished(), "Halbes Dach aus einem alten Spielstand lässt sich fertig bauen")
+	# Was auf einem schräg gesägten Stein liegt, kommt erst, wenn der Stein fertig ist
+	for kind: StringName in [Plan.HOUSE, Plan.STATION]:
+		var plan := Plan.new(kind)
+		var pairs := 0
+		for low in plan.parts:
+			if low.material != &"stone" or low.cuts.is_empty():
+				continue
+			var box := (low.xform * Shapes.body(low, true).get_aabb())
+			box.size.y += 0.03
+			for p in plan.parts:
+				if p.material == &"oak" and p.stage == low.stage and p.xform.origin.y > box.position.y and box.intersects(p.xform * AABB(-p.size * 0.5, p.size)):
+					pairs += 1
+					var over := _relies(plan, p.id, low.id)
+					check(over or _relies(plan, low.id, p.id), "%s %d wartet nicht auf %s %d" % [p.label, p.id, low.label, low.id])
+		print("%s: %d Holzteile an schräg gesägtem Stein" % [kind, pairs])
+	# Der Torbalken wurde früher nur geschraubt, 60 Punkte. Halb fertig bleibt er halb fertig.
+	var s := Site.new(Plan.new(Plan.STATION))
+	s.join(1)
+	var beam := s.plan.first("Portal beam", 2)
+	for p in s.plan.parts:
+		if p.id < beam:
+			s.done[p.id] = p.total()
+	s._check_stage()
+	for share: float in [0.5, 0.8, 1.0]:
+		s.done[beam] = 60.0 * Station.EFFORT.building * share
+		var t := Site.new(Plan.new(Plan.STATION))
+		check(t.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and t.is_done(beam) == (share == 1.0) and absf(t.done[beam] - s.done[beam]) < 0.01, "Torbalken zu %.0f %%" % (share * 100.0))
+		t.join(1)
+		check(t.act(beam) == {0.5: Plan.SAW, 0.8: Plan.SCREW}.get(share, -1), "Torbalken zu %.0f %%: Arbeitsgang %d" % [share * 100.0, t.act(beam)])
+		while not t.is_done(beam):
+			t.push(1, beam, 2.0)
+
+
+## Braucht dieses Teil jenes, auch über andere hinweg?
+func _relies(plan: Plan, id: int, on: int) -> bool:
+	var seen := {}
+	var todo := [id]
+	while todo:
+		var now: int = todo.pop_back()
+		for n in plan.parts[now].need:
+			if n == on:
+				return true
+			if not seen.has(n):
+				seen[n] = true
+				todo.append(n)
+	return false
+
+
 ## Robos allein müssen bauen können, auch oben am Dach.
+## Jeder Robo findet ohne Kletterfüße alles, was er vom Boden aus erreicht, und arbeitet auch wirklich daran.
+func _low() -> void:
+	for act: int in [Plan.HAMMER, Plan.SAW, Plan.SCREW]:
+		var s := Site.new(Plan.new(Plan.STATION))
+		s.join(1)
+		for u: String in ["r1", "rs", "rd"]:
+			s.players[1].up[u] = true
+		var f := s.field
+		f._enlist()
+		var b: Dictionary = {}
+		for key: String in f.bots:
+			if f.bots[key].act == act:
+				b = f.bots[key]
+		var hit := {}
+		while not s.finished():
+			var id := -1
+			for p in s.plan.parts:
+				if s.is_open(p.id):
+					id = p.id
+					break
+			var p := s.plan.parts[id]
+			while not s.is_done(id):
+				if s.act(id) == act:
+					var low := p.high == 0
+					if p.high == 1 and act == Plan.SCREW:
+						low = p.screws.all(func(x: Transform3D) -> bool: return (p.xform * x.origin).y < Field.ARM)
+					elif p.high == 1 and act == Plan.HAMMER:
+						low = p.xform.origin.y - p.size.y * 0.5 < Field.ARM
+					if low:
+						# Nur dieses Teil anbieten: Alle anderen gelten als gerade in Arbeit.
+						s._hands.clear()
+						for q in s.plan.parts:
+							if q.id != id:
+								s._hands[q.id] = {1: s.time}
+						b.load = 1.0
+						b.state = Field.IDLE
+						b.path = PackedVector3Array([World.DEPOT])
+						f._choose(b)
+						check(b.part == id and b.state == Field.GO, "%s %d: Robo für %d geht nicht hin" % [p.label, id, act])
+						check(b.path[-1].y < 0.7, "%s %d: Robo steht nicht am Boden" % [p.label, id])
+						hit["%d %s" % [p.stage, p.label]] = hit.get("%d %s" % [p.stage, p.label], 0) + 1
+						s._hands.clear()
+				var step := s.act(id)
+				while not s.is_done(id) and s.act(id) == step:
+					s.push(1, id, 2.0)
+		print("Robo %d vom Boden aus: %s" % [act, hit])
+
+
 func _crew() -> void:
 	var s := Site.new(Plan.new(Plan.STATION))
 	s.join(1)
 	for u: String in ["r1", "rs", "rd", "rk", "rh", "rc", "rz", "h5", "s5", "d5", "h2", "s2", "d2"]:
 		s.players[1].up[u] = true
+	for p in s.plan.parts:           # Gleisstücke setzt nur der Spieler ein
+		if p.stage == 0:
+			s.done[p.id] = p.total()
+	s._check_stage()
 	for i in 60 * 60 * 4:
 		s.tick(0.25)
-		if s.stage > 0:
-			print("Robos schaffen Bahnsteig 1 in %d min" % (i / 240))
+		if s.stage > 1:
+			print("Robos schaffen beide Bahnsteige in %d min" % (i / 240))
 			return
-	check(false, "Robos bleiben stecken bei %s" % s.stage_progress(0))
+	check(false, "Robos bleiben stecken bei %s" % s.stage_progress(1))

@@ -16,9 +16,9 @@ func _init(plan: Plan) -> void:
 func _ready() -> void:
 	var sleepers: Array[Plan.Part] = []
 	for i in 3:
-		sleepers.append(_plan.parts[_plan.first("Sleeper", 1) + i])
-	var rail := _plan.parts[_plan.first("Track section", 1)]
-	var bed := _plan.parts[_plan.first("Ballast bed", 1)]
+		sleepers.append(_plan.parts[_plan.first("Sleeper", 0) + i])
+	var rail := _plan.parts[_plan.first("Track section", 0)]
+	var bed := _plan.parts[_plan.first("Ballast bed", 0)]
 	var plain := MeshKit.new()
 	Shapes.gravel_bed(plain, bed.size, 0)
 	var flat := plain.mesh()

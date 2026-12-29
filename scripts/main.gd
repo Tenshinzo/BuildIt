@@ -427,6 +427,7 @@ func _enter(at: Vector3) -> void:
 	_light()
 	gear.reset()
 	site.crew = net.people.keys()
+	yard.set_branch(plan.kind == Plan.STATION and site.stage < 2)
 	for s in site.stage:
 		_stage_look(s)
 	world.apply_time(site.clock)
@@ -618,17 +619,19 @@ func _capture(on: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
 
 
-## Funktaste gedrückt oder losgelassen. Wer kein Funkgerät hat, hört und sendet nichts.
+var _dim := 0.0                  ## Zeitraffer in die Nacht für die Stirnlampe im Tutorial
+
+## Funktaste gedrückt oder losgelassen. Im Tutorial geht das auch allein.
 func _radio(on: bool) -> void:
-	on = on and net.active() and site.has(player.pid, "wt")
+	on = on and (net.active() or plan.kind == Plan.BIRDHOUSE)
 	if on == player.on_air:
 		return
 	player.on_air = on
 	if on:
-		if net.mates.is_empty():
+		if net.active() and net.mates.is_empty():
 			hud.toast("Nobody else is here yet")
 		sounds.play("radio_on")
-		mic.set_radio(true)
+		mic.set_radio(net.active())      # allein bleibt das Mikrofon zu
 		return
 	sounds.play("radio_off")
 	await get_tree().create_timer(0.25).timeout      # das letzte Wort noch mitnehmen
@@ -672,6 +675,8 @@ func _on_part_changed(id: int) -> void:
 	views[id].refresh()
 	if glass.has(id):
 		_on_glass()
+	if site.is_done(id) and before < plan.parts[id].steps.size():
+		site.field.raise_loose()
 	for i in range(maxi(before, 0), site.step(id)):
 		if plan.parts[id].steps[i].act == Plan.SAW:
 			_drop_offcut(id, i)
@@ -743,6 +748,8 @@ func _stage_look(stage: int) -> void:
 	if sandbox:
 		return
 	if plan.kind == Plan.STATION:
+		if stage == 1:
+			yard.set_branch(false)
 		if stage == 1 and site.scaffold():
 			yard.raise_scaffold(true)
 		elif stage == 2:
@@ -825,12 +832,15 @@ func _process(delta: float) -> void:
 	if playing:
 		site.tick(delta)
 	site.pass_time(delta)
+	_rest(delta)
 	var flying := playing and player.active and player.stun <= 0.0 and (player.jet > 0.0 or player.hovering or player._dash > 0.0)
 	var aside := 0.25 if Vector2(player.velocity.x, player.velocity.z).length() > 1.0 else 0.0
 	jet.fly(flying, 1.0 if player._dash > 0.0 else maxf(aside, player.velocity.y / 4.3))
 	world.grass.walk(player.global_position)
 	_tick -= delta
-	world.apply_time(site.clock, _tick <= 0.0)
+	var dim := move_toward(_dim, float(guide.dark()), delta / 3.0)
+	world.apply_time(site.clock if World.is_night(site.clock) else lerpf(site.clock, 0.82, smoothstep(0.0, 1.0, dim)), _tick <= 0.0 or dim != _dim)
+	_dim = dim
 	if _tick <= 0.0:
 		_tick = 0.1
 		sounds.night = 1.0 if World.is_night(site.clock) else 0.0
@@ -848,6 +858,22 @@ func _scanner(on: bool) -> void:
 			continue
 		var here := on and site.is_open(v.part.id) and site.act(v.part.id) == worker.tool and v.global_position.distance_to(player.global_position) < (30.0 if site.has(player.pid, "ig") else 10.0)
 		v.set_scan(here)
+
+
+const PAUSE := 60.0              ## so viele Sekunden ohne Eingabe, dann raucht der Roboter eine
+var _still := 0.0
+
+## Jede Eingabe zählt, auch im Chat und in den Menüs.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey or event is InputEventMouse:
+		_still = 0.0
+
+
+func _rest(delta: float) -> void:
+	var p := player
+	var busy := not playing or p.on_air or mic.sending or worker.action() >= 0 or p.stun > 0.0 or p.warp > 0.0 or not p.is_on_floor() or (p.velocity - p.get_platform_velocity()).length() > 0.3
+	_still = 0.0 if busy else _still + delta
+	p.smoking = _still > PAUSE and site.holds(p.pid) < 0 and not (p.hauling or p.pushing or p.rifle or p.welding or p.hanging() or p.unroll >= 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:

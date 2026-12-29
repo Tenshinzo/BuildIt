@@ -54,14 +54,14 @@ func _build(stage: int, extra: int) -> void:
 func _works() -> void:
 	var s: Site = game.site
 	for p in s.plan.parts:
-		if p.stage > 0:
+		if p.id >= Station.SECOND:
 			break
-		if p.label in ["Edge stone", "Paving slab", "Step", "Bench frame"]:
+		if p.stage == 0 or p.label in ["Edge stone", "Paving slab", "Step", "Bench frame"]:
 			s.done[p.id] = p.total()
 	for p in s.plan.parts:
-		if p.label == "Railing" and p.stage == 0:
+		if p.label == "Railing":
 			s.done[p.id] = p.steps[0].pts + p.steps[1].pts * (0.5 if p.id % 2 else 0.0)
-		elif p.label == "Bench seat" and p.stage == 0:
+		elif p.label == "Bench seat" and p.id < Station.SECOND:
 			s.done[p.id] = p.steps[0].pts * 2.5
 	for v: PartView in game.views:
 		v.refresh()
@@ -134,6 +134,18 @@ func _shot(name: String, fast: bool) -> void:
 		"inside2":
 			_build(3, 0)
 			_view(Vector3(-2, 1.8, 30), Vector3(-9, 3.6, 8))
+		"veil":               # die Schnittlinie eines Sparrens, durch die Mauer hindurch gesehen
+			_build(2, 0)
+			var raft: int = game.site.plan.first("Rafter", 2)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.stage == 2 and p.label not in ["Rafter", "Slate field", "Ridge cap"]:
+					game.site.done[p.id] = p.total()
+			for v: PartView in game.views:
+				v.refresh()
+			game.views[raft].set_highlight(true)
+			var cut: Dictionary = game.views[raft].cut_spot(game.player.global_position)
+			var from: Vector3 = Station.TO.affine_inverse() * cut.pos
+			_view(from + Vector3(signf(-7.0 - from.x) * 3.0, -1.6, 1.5), from)
 		"lift":
 			_build(2, 5)
 			game.site.shared["ma"] = true
@@ -152,6 +164,61 @@ func _shot(name: String, fast: bool) -> void:
 		"slants":             # Fenster mit Schrägen von außen, eine Bank noch ohne
 			_build(3, 0)
 			_view(Vector3(5.0, 2.6, 6.2), Vector3(0, 3.1, 3.0))
+		"portal":             # Torbalken halb gesägt
+			_build(2, 0)
+			var beam: int = game.site.plan.first("Portal beam", 2)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.id < beam:
+					game.site.done[p.id] = p.total()
+			game.site.done[beam] = game.site.plan.parts[beam].steps[0].pts * 0.6
+			for v: PartView in game.views:
+				v.refresh()
+			_view(Vector3(5.5, 3.4, 13.5), Vector3(0, 4.6, 17.2))
+		"window", "window_empty":      # Fenster aus der Nähe, mit und ohne Scheibe
+			_build(2, 0)
+			var g: int = game.site.plan.first("Window pane", 2)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.id < g + int(name == "window"):
+					game.site.done[p.id] = p.total()
+			for v: PartView in game.views:
+				v.refresh()
+			var c: Vector3 = Station.TO.affine_inverse() * game.site.plan.parts[g].xform.origin
+			_view(c + Vector3(1.5, -0.7, 0.5), c + Vector3(0, -1.35, -0.45))
+		"house_window":
+			_build(5, 0)
+			var back := Station.TO.affine_inverse()
+			_view(back * Vector3(0.5, 2.0, -1.7), back * Vector3(0.45, 1.65, -2.9))
+		"truss":              # Dachstuhl von innen, noch ohne Schiefer auf der einen Seite
+			_build(2, 0)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.stage == 2 and p.label not in ["Slate field", "Ridge cap"]:
+					game.site.done[p.id] = p.total()
+			for v: PartView in game.views:
+				v.refresh()
+			_view(Vector3(-2.2, 9.9, 1.6), Vector3(-7.5, 11.0, 14))
+		"entrance":           # fertiger Haupteingang
+			_build(3, 0)
+			_view(Vector3(8.0, 2.3, 15.2), Vector3(-1.5, 2.75, 17.3))
+		"gate", "gate_back", "court", "sill":      # Tore von vorn und hinten, hinteres Ende des Vorplatzes, Schwelle
+			_build(2, 0)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.stage == 2 and (p.label in ["Floor slab", "Threshold", "Forecourt slab", "Portal post", "Portal beam", "Portal arch", "Door leaf", "Window frame", "Window pane", "Window sill"] or p.label == "Wall stone" and p.xform.origin.y < 5.4):
+					game.site.done[p.id] = p.total()
+			for v: PartView in game.views:
+				v.refresh()
+			match name:
+				"gate": _view(Vector3(8.5, 2.2, 15.5), Vector3(-1, 2.7, 17.1))
+				"gate_back": _view(Vector3(-22, 1.9, 13.0), Vector3(-14, 2.2, 17))
+				"court": _view(Vector3(11.5, 2.4, 41), Vector3(3, 0.4, 33.5))
+				"sill": _view(Vector3(2.4, 2.1, 14.8), Vector3(-1.0, 0.5, 17.4))
+		"railhead":           # Gleisbau mit Draisine und kleinem Lager
+			_build(0, 74)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.label == "Track section" and p.id < game.site.plan.first("Track section", 0) + 7:
+					while not game.site.is_done(p.id):
+						game.site.push(game.site.players.keys()[0], p.id)
+			game.site.field._roll_out()
+			_view(Vector3(14.5, 3.0, 0.5), Vector3(8.2, 0.4, 8.6))
 		"works":              # Zaun und Bank mitten in der Arbeit
 			_build(0, 0)
 			_works()
@@ -192,7 +259,7 @@ func _shot(name: String, fast: bool) -> void:
 		for v: PartView in game.views:
 			v._solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	game.site.clock = 0.62 if name == "housecard" else 0.40
-	for i in (640 if name in ["building", "inside", "inside2", "front", "card", "slants"] else 200):          # so lange versinkt das Gerüst
+	for i in (640 if name in ["building", "inside", "inside2", "front", "card", "slants", "entrance"] else 200):          # so lange versinkt das Gerüst
 		await get_tree().process_frame
 	print(name, " bereit nach ", Time.get_ticks_msec(), " ms")
 	RenderingServer.render_loop_enabled = true

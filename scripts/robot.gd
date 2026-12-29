@@ -58,6 +58,7 @@ var welding := false             ## Schweiß-Set in der linken Hand, Brenner in 
 var arc := false                 ## der Lichtbogen brennt an spot, das Visier ist unten
 var hose_end := Vector3.INF      ## eigene Figur: dort (Welt) endet der Schlauch, sonst am Brenner
 var on_air := false              ## spricht ins Funkgerät: Lämpchen an, linke Hand am Gerät
+var smoking := false             ## Pause: raucht eine, sobald die linke Hand frei ist
 var throwing := 0.0              ## Weitwurf, läuft von 1 auf 0
 var warp := 0.0                  ## Verlauf des Rückrufs, 0 bis 1
 var boots := false:              ## Helfer-Robo: Düsen in den Füßen, eigene Haltung in der Luft und beim Landen
@@ -67,6 +68,14 @@ var boots := false:              ## Helfer-Robo: Düsen in den Füßen, eigene H
 		boots = v
 var thrust := 0.0                ## Schub der Fußdüsen, 0 bis 1. Am Boden heißt er: gleich geht es los
 var eye := Vector3(0, 1.66, 0)   ## Augen im Raum der Figur
+
+var ledge: Array[Vector3] = []:  ## steigt gerade eine Stufe: unten, oben (Welt) und der Verlauf, siehe Field.along
+	set(v):
+		ledge = v
+		if not v.is_empty():
+			_ledge_at = v
+var _ledge_at: Array[Vector3] = []
+var _ledge := 0.0
 
 var _arm := Arm.new()
 var _left: MeshInstance3D
@@ -115,6 +124,10 @@ var _flames: Array[Node3D] = []
 var _radio_lamp: Node3D
 var _radio: Array[Node3D] = []   ## Funkgerät und Lämpchen, sonst an der Brust, beim Sprechen in der linken Hand
 var _talk := 0.0                 ## 0 Gerät an der Brust, 1 am Mund
+var _idle := 0.0                 ## steht herum: verlagert das Gewicht und schaut sich um
+var _smoke := 0.0                ## 1 heißt: Die linke Hand gehört der Zigarette
+var _puff := 0.0                 ## Sekunden seit dem Anzünden
+var _cig: Cigarette
 var _nod := 0.0                  ## beide Hände voll: nur der Kopf neigt sich zum Gerät
 var _torch := Transform3D()      ## Schweißbrenner im Raum der Figur
 var _hose: Weld.Hose
@@ -351,6 +364,18 @@ static func _reach(a: Vector3, goal: Vector3, l1: float, l2: float, pole: Vector
 	return [a + dir * x + side * h, a + dir * far]
 
 
+## Fuß auf der Stufe: erst steigt der eine hinauf, dann hebt sich der Körper, dann folgt der andere. Hinunter läuft es rückwärts.
+func _tread(i: int, side: float) -> Vector3:
+	var low := to_local(_ledge_at[0])
+	var top := to_local(_ledge_at[1])
+	var v := _ledge_at[2].x
+	var u := smoothstep(0.02, 0.42, v) if i == 0 else smoothstep(0.50, 0.95, v)
+	var at := low.lerp(top, smoothstep(0.3, 1.0, u))
+	at.x += side * HIP_X
+	at.y = lerpf(low.y, top.y, smoothstep(0.0, 0.7, u)) + ANKLE + 0.10 * sin(u * PI)
+	return at
+
+
 func _put_boots() -> void:
 	for i in 2:
 		_show(_p["foot%d" % i], gear("Fussduese"))
@@ -417,6 +442,10 @@ func animate(delta: float) -> void:
 	var hands := welding or carry or rifle or hang or haul or unroll >= 0.0 or hook != Vector3.INF or throwing > 0.0 or drink > 0.0 or stunned or climbing
 	_talk = move_toward(_talk, 1.0 if on_air and not hands else 0.0, delta / 0.38)
 	_nod = ease_in.call(_nod, 1.0 if on_air and hands else 0.0, 10.0)
+	var still := speed < 0.3 and grounded and action < 0 and thrust <= 0.0
+	_idle = ease_in.call(_idle, 1.0 if still and not (carry or hang or haul or unroll >= 0.0 or stunned or climbing) else 0.0, 3.0)
+	_smoke = move_toward(_smoke, 1.0 if smoking and still and not (hands or on_air) else 0.0, delta / (0.8 if smoking else 0.35))
+	_puff = _puff + delta if _smoke > 0.0 else 0.0
 	_soar = ease_in.call(_soar, 1.0 if boots and not grounded and not stunned else 0.0, 14.0)
 	_rise = ease_in.call(_rise, clampf(velocity.y * 0.5 + 0.5, 0.0, 1.0), 9.0)
 	_crouch = ease_in.call(_crouch, 1.0 if boots and grounded and thrust > 0.0 else 0.0, 18.0)
@@ -432,6 +461,8 @@ func animate(delta: float) -> void:
 	var ahead := flat / speed if speed > 0.1 else Vector3.FORWARD
 	var run := clampf((speed - 3.0) / 3.5, 0.0, 1.0)
 
+	_ledge = ease_in.call(_ledge, 0.0 if ledge.is_empty() else 1.0, 22.0)
+
 	# Füße
 	var feet: Array[Vector3] = [Vector3(), Vector3()]
 	var tilt := [0.0, 0.0]
@@ -446,6 +477,8 @@ func animate(delta: float) -> void:
 			walk += ahead * stride * (smoothstep(0.0, 1.0, u) - 0.5) * _walk
 			walk.y += sin(u * PI) * (0.10 + 0.10 * run) * _walk
 			tilt[i] = -sin(u * PI) * 0.5 * _walk
+		if _ledge > 0.01:
+			walk = walk.lerp(_tread(i, s), _ledge)
 		var air := Vector3(s * (HIP_X + 0.03), 0.26 if i == 0 else 0.12, -0.18 if i == 0 else 0.16)
 		var sit := Vector3(s * 0.20, ANKLE + 0.01, -0.70 + 0.04 * s)
 		air = air.lerp(Vector3(s * 0.085, 0.15 + 0.03 * s + 0.02 * sin(_time * 3.0 + i), 0.24 - 0.05 * s), _fly)      # Beine hängen nach hinten
@@ -460,19 +493,22 @@ func animate(delta: float) -> void:
 	var bob := absf(sin(_phase)) * (0.035 + 0.02 * run) * _walk
 	var breath := sin(_time * 1.9) * 0.006 * (1.0 - _walk)
 	var hip := Vector3(sin(_phase) * 0.012 * _walk, HIP - 0.035 * _walk - 0.03 * run + bob + breath - _squash * sin(_squash * PI) * 0.16, 0)
+	var sway := sin(_time * 0.75) * _idle       # die Füße bleiben stehen, darüber verlagert sich das Gewicht
+	hip += Vector3(sway * 0.020, -0.006 * _idle * (1.0 - cos(_time * 1.5)), sin(_time * 0.53) * 0.007 * _idle)
 	hip.y -= maxf(0.0, -pitch - 0.55) * 0.35 * _work        # für Arbeit am Boden in die Knie
 	hip.y -= 0.24 * _crouch + 0.44 * _land * (1.0 - _soar)
 	hip = hip.lerp(Vector3(0, 0.34, 0.02), _kneel).lerp(Vector3(0, 0.12, 0.05), _sit)
 	var swirl := Vector2(cos(_time * 3.2), sin(_time * 3.2)) * _sit
-	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.30 * _crouch - 0.80 * _land * (1.0 - _soar) - lerpf(0.02, 0.16, _rise) * _soar - 0.10 * _air * (1.0 - _hang) * (1.0 - _soar) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
-	var turn := sin(_phase) * 0.10 * _walk
-	var body := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, lean) * Basis(Vector3.BACK, swirl.x * 0.10 - ahead.x * 0.06 * _walk)
+	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.30 * _crouch - 0.80 * _land * (1.0 - _soar) - lerpf(0.02, 0.16, _rise) * _soar - 0.10 * _air * (1.0 - _hang) * (1.0 - _soar) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15 - (0.30 * sin(_ledge_at[2].x * PI) * _ledge if _ledge > 0.01 else 0.0)
+	var turn := sin(_phase) * 0.10 * _walk + sin(_time * 0.41) * 0.045 * _idle
+	var body := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, lean) * Basis(Vector3.BACK, swirl.x * 0.10 - ahead.x * 0.06 * _walk + sway * 0.022)
 	_p.pelvis.transform = Transform3D(Basis(Vector3.UP, -turn), hip)
 	_p.chest.transform = Transform3D(body, hip)
 	var look := clampf(pitch, -1.1, 0.9) * 0.8 * (1.0 - _sit)
 	look = lerpf(look, -0.75, _kneel)
 	var head := Basis(Vector3.RIGHT, look + swirl.y * 0.28 - 0.1 * _sit) * Basis(Vector3.BACK, swirl.x * 0.30 + sin(_time * 0.7) * 0.03)
 	head = Basis(Vector3.UP, 0.30 * _nod) * head * Basis(Vector3.RIGHT, -0.22 * _nod) * Basis(Vector3.BACK, 0.26 * _nod - 0.08 * _talk)
+	head = Basis(Vector3.UP, sin(_time * 0.33) * sin(_time * 0.19 + 1.0) * 0.30 * _idle * (1.0 - 0.6 * _smoke)) * head * Basis(Vector3.RIGHT, sin(_time * 0.47) * 0.035 * _idle)
 	var neck := hip + body * Vector3(0, 0.525, 0)
 	_p.head.transform = Transform3D(head, neck)
 	_eyes.visible = not stunned
@@ -557,7 +593,7 @@ func _show_arm(on: bool) -> void:
 func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var aim := Vector3(0, sin(pitch), -cos(pitch))
 	var ease_hand := 1.0 - exp(-delta * 28.0)
-	_spin += delta * 26.0 * _work
+	_spin += delta * (26.0 if tier > 1 else 13.0) * _work
 	if tool != _last_tool:
 		_old_tool = _last_tool
 		_last_tool = tool
@@ -591,7 +627,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	goal.y = maxf(goal.y, 0.05)
 	_hand[0] = goal if not _started else (_hand[0] as Vector3).lerp(goal, ease_hand)
 	var pole := Vector3(-0.55, -0.6, 0.6)
-	var lower := maxf(LOWER, from.distance_to(_hand[0]) - UPPER * 0.98) if hang or haul or unroll >= 0.0 or _talk > 0.0 else LOWER      # beim Hängen und Ausrollen streckt sich der Arm
+	var lower := maxf(LOWER, from.distance_to(_hand[0]) - UPPER * 0.98) if hang or haul or unroll >= 0.0 or _talk > 0.0 or _smoke > 0.0 else LOWER      # beim Hängen und Ausrollen streckt sich der Arm
 	var q := _reach(from, _hand[0], UPPER, lower, pole)
 	var front := aim.lerp(Vector3.FORWARD, 0.5)
 	_p.upper0.transform = _bone(from, q[0], front)
@@ -658,8 +694,8 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		_started = true
 		return
 	_tool.transform = x
-	ToolPose.run(_tool, _in_hand, t, _time * 9.5 * _work, _spin)
-	_arm.pose(from, x * grip[0], x.basis * grip[1], pole)
+	ToolPose.run(_tool, _in_hand, t, _time * 9.5 * _work, _spin, swing)
+	_arm.pose(from, x * grip[0], x.basis * grip[1], pole, 1.0, ToolPose.twist(_in_hand, t, _spin) * _work)
 	_started = true
 
 
@@ -744,7 +780,52 @@ func _left_job(goal: Vector3, from: Vector3, body: Basis) -> Vector3:
 	if _talk > 0.0:              # erst zum Gerät an der Brust greifen, dann damit zum Mund
 		var back := Vector3(0, -0.03, 0.02)
 		return goal.lerp(_p.chest.transform * RADIO + back, smoothstep(0.0, 0.4, _talk)).lerp(_mouthpiece().origin + back, smoothstep(0.4, 1.0, _talk))
+	if _smoke > 0.0:
+		var held := from + Vector3(-0.03, -0.27 + 0.012 * sin(_time * 0.9), -0.24)
+		return goal.lerp(held.lerp(_at_lips() * Vector3(-0.012, -0.030, -0.062), _lifted()), smoothstep(0.0, 1.0, _smoke))
 	return goal
+
+
+const LIGHT_UP := 2.4            ## so lange dauert das Anzünden
+const ROUND := 8.5               ## so lange von einem Zug zum nächsten
+
+## Wie weit die Zigarette am Mund ist, 0 bis 1
+func _lifted() -> float:
+	if _puff < LIGHT_UP + 0.9:
+		return 1.0 - smoothstep(LIGHT_UP, LIGHT_UP + 0.9, _puff)
+	var c := fmod(_puff - LIGHT_UP, ROUND)
+	return smoothstep(4.4, 5.3, c) - smoothstep(6.9, 7.7, c)
+
+
+## Die Zigarette zwischen den Lippen, der Filter ist am Ursprung
+func _at_lips() -> Transform3D:
+	var h: Transform3D = _p.head.transform
+	var x := h * Transform3D(Basis(Vector3.UP, 0.40) * Basis(Vector3.RIGHT, -0.10), Vector3(-0.022, 0.075, -0.168))
+	if _shadow_layer:            # in der eigenen Sicht weiter vorn, wie der Kaffeebecher
+		x.origin += Vector3(0.02, -0.06, -0.20)
+	return x
+
+
+func _show_cigarette(palm: Vector3) -> void:
+	if _smoke <= 0.0:
+		if _cig and _cig.visible:
+			_cig.burn(false, 0.0, false)
+			_cig.breath.emitting = false
+			_cig.visible = false
+		return
+	if _cig == null:
+		_cig = Cigarette.new()
+		add_child(_cig)
+		add_child(_cig.breath)
+		_dress(_cig)
+	_cig.visible = _smoke > 0.6
+	var c := fmod(_puff - LIGHT_UP, ROUND) if _puff > LIGHT_UP else -1.0
+	var lips := _at_lips()
+	var hand := Transform3D(Basis(Vector3.UP, 0.55) * Basis(Vector3.RIGHT, 0.35), palm + Vector3(0.012, 0.024, 0.030))
+	_cig.transform = hand.interpolate_with(lips, smoothstep(0.55, 1.0, _lifted()))
+	_cig.burn(_puff > 1.7, smoothstep(5.3, 5.8, c) - smoothstep(6.4, 6.9, c), _puff > 0.9 and _puff < 1.9)
+	_cig.breath.transform = _p.head.transform * Transform3D(Basis(), Vector3(0, 0.075, -0.19))
+	_cig.breath.emitting = c > 7.3 and c < 8.3 or _puff > LIGHT_UP + 0.5 and _puff < LIGHT_UP + 1.3
 
 
 const RADIO := Vector3(-0.078, 0.340, -0.153)      ## Mitte des Funkgeräts an der Brust
@@ -776,6 +857,7 @@ func _left_props(hand: Vector3) -> void:
 	var out: Vector3 = -_p.lower0.basis.y      # vom Ellbogen zur Hand
 	var palm := hand + out * 0.03
 	_hold_radio(palm)
+	_show_cigarette(palm)
 	var cup := _prop("Kaffeebecher", drink > 0.0 and drink < 1.0)
 	if cup and cup.visible:
 		var tip := smoothstep(0.25, 0.40, drink) - smoothstep(0.65, 0.80, drink)

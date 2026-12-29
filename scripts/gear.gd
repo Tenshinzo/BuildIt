@@ -5,6 +5,7 @@ extends Node3D
 
 const BOT_SIZE := 0.55
 const LIFT_SPEED := 1.5
+const LIFT_MORE := 0.36           ## so viel tiefer als das Modell ist die Platte, nach hinten vom Gerüst weg
 const VISITORS := 3
 const CAR_LAYER := 64            ## nur Spieler stoßen an die Draisine. Abgestelltes landet nie darauf, es bliebe sonst in der Luft stehen
 
@@ -348,23 +349,41 @@ func _lift_frame(x: Transform3D, value: int, no_foot := false, no_motor := false
 	_frames.append(frame)
 	frame.transform = x
 	add_child(frame)
-	var model := Blend.put(Blend.SITE, "Aufzug_Rahmen", frame)
+	var model := Blend.put(Blend.SITE, "Aufzug_Rahmen", frame, Transform3D(Basis(), Vector3(0, 0, -LIFT_MORE)))
 	if no_foot or no_motor:
 		model.mesh = Blend.without(model.mesh, func(a: Vector3, b: Vector3, c: Vector3) -> bool:
 			var foot := maxf(a.y, maxf(b.y, c.y)) < 0.045
 			var motor := minf(a.y, minf(b.y, c.y)) > 2.79 and maxf(absf(a.x), maxf(absf(b.x), absf(c.x))) < 0.16
 			return no_foot and foot or no_motor and motor)
-	_body(frame, Vector3(0, 1.6, -0.46), Vector3(1.30, 3.2, 0.12), Yard.USE_LAYER | 1, "lift", value)
+	# Gitter zwischen den Pfosten, genau da, wo man auch anstößt
+	_show(frame, _mesh("lift_grid", func(k: MeshKit) -> void:
+		for i in 12:
+			var at := -0.55 + i * 0.1
+			k.tube(MeshKit.seg(Vector3(at, 0.05, 0), Vector3(at, 3.19, 0)), 0.0045, 6)
+		for i in 32:
+			var y := 0.07 + i * 0.1
+			k.tube(MeshKit.seg(Vector3(-0.59, y, 0.007), Vector3(0.59, y, 0.007)), 0.0045, 6)), Mats.bright(), Transform3D(Basis(), Vector3(0, 0, -0.42 - LIFT_MORE)))
+	_body(frame, Vector3(0, 1.6, -0.43 - LIFT_MORE), Vector3(1.26, 3.2, 0.08), Yard.USE_LAYER | 1, "lift", value)
+
+
+## Auf welcher Platte diese Füße stehen, als Wert für call_lift, sonst -1. Dort fährt man, ohne etwas anvisieren zu müssen.
+func lift_under(feet: Vector3) -> int:
+	for i in _lifts.size():
+		var at := _lifts[i].global_transform.affine_inverse() * feet
+		if absf(at.x) < 0.62 and at.z > -0.55 - LIFT_MORE and at.z < 0.55 and at.y > -0.1 and at.y < 1.3:
+			return 1 + int(site.field.lifts[1]) if site.plan.kind == Plan.STATION else i
+	return -1
 
 
 func _lift_deck(x: Transform3D, i: int) -> void:
 	var deck := AnimatableBody3D.new()
 	var c := CollisionShape3D.new()
 	var b := BoxShape3D.new()
-	b.size = Vector3(1.10, 0.08, 0.98)
+	b.size = Vector3(1.10, 0.08, 0.98 + LIFT_MORE)
 	c.shape = b
+	c.position.z = -LIFT_MORE * 0.5
 	deck.add_child(c)
-	Blend.put(Blend.SITE, "Aufzug_Plattform", deck)
+	Blend.put(Blend.SITE, "Aufzug_Plattform", deck, Transform3D(Basis().scaled(Vector3(1, 1, 1.0 + LIFT_MORE / 0.98)), Vector3(0, 0, -LIFT_MORE * 0.5)))
 	deck.collision_layer = 1
 	deck.collision_mask = 0
 	deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
@@ -451,16 +470,17 @@ func _build_car(id: int) -> void:
 	_car.sound = MoveSound.new()
 	deck.add_child(_car.sound)
 	_car.sound.setup(game.sounds, "cart_loop")
-	deck.position = Station.car_at(false).lerp(Station.car_at(true), _car.x)
+	deck.position = Station.car_at(false, site).lerp(Station.car_at(true, site), _car.x)
 	add_child(deck)
 
 
 ## Fährt mit sanftem Anfahren und Bremsen zum anderen Ende. Bei jedem Mitspieler rechnet das eigene Bild, das Ziel kommt vom Host.
 func _roll(delta: float) -> void:
-	var from := Station.car_at(false)
-	var to := Station.car_at(true)
+	var from := Station.car_at(false, site)
+	var to := Station.car_at(true, site)
 	var far := from.distance_to(to)
-	var at: float = _car.x * far
+	var at: float = _car.x * float(_car.get("far", far))          # das Gleis kann inzwischen länger sein
+	_car.far = far
 	var goal := far if site.field.lifts[0] else 0.0
 	var speed: float = _car.get("speed", 0.0)
 	var left := goal - at
@@ -485,6 +505,7 @@ func _physics_process(delta: float) -> void:
 		var goal := _lift_goal(1 if site.plan.kind == Plan.STATION else i)
 		if absf(_lifts[i].position.y - goal) > 0.001:
 			_lifts[i].position.y = move_toward(_lifts[i].position.y, goal, LIFT_SPEED * delta)
+	game.player.on_lift = lift_under(game.player.global_position)
 
 
 func _build_mark() -> Node3D:
@@ -904,10 +925,11 @@ func _move_bot(b: Dictionary, v: Dictionary, delta: float) -> void:
 	r.velocity = Basis(Vector3.UP, -v.yaw) * Vector3(moved.x, 0, moved.z) / BOT_SIZE + Vector3(0, moved.y, 0)
 	var part: Plan.Part = site.plan.parts[b.part] if working else null
 	var floats := working and not Field.stands(part)
-	r.climbing = working and Field.hangs(part, site.plan.kind)
+	r.climbing = working and Field.hangs(part, site.plan.kind, b.act)
 	r.grounded = not (floats or r.climbing or now[2].x > 0.0)
 	r.hover = floats
 	r.thrust = 0.35 if floats else now[2].y
+	r.ledge = now.slice(3)
 	v.jet.fly(floats or now[2].x > 0.0 and r.thrust > 0.05, r.thrust)
 	r.animate(delta)
 

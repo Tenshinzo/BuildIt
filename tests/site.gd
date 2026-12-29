@@ -54,6 +54,7 @@ func _init() -> void:
 	_crates(plan)
 	_day()
 	_texts()
+	_shock()
 	# Ein grober Durchlauf: schätzt die Spielzeit und beweist, dass das Haus fertig wird
 	for perfect: float in [0.0, 0.6]:
 		_playthrough(plan, perfect)
@@ -143,6 +144,38 @@ func _crates(plan: Plan) -> void:
 
 
 ## Die Texte der Werkzeuge nennen das Tempo gegenüber der Stufe davor.
+## Stoßwelle und Kettenimpuls erreichen auch große Platten, deren Mitten weiter als 1,5 m auseinander liegen.
+func _shock() -> void:
+	for q: Array in [[Plan.STATION, "Slate field"], [Plan.STATION, "Ridge cap"], [Plan.STATION, "Floor slab"], [Plan.HOUSE, "Slate tiles"], [Plan.HOUSE, "Ridge cap"]]:
+		var s := Site.new(Plan.new(q[0]))
+		s.join(1)
+		s.players[1].bag[Plan.HAMMER] = 50
+		var ids := []
+		for p in s.plan.parts:
+			if p.label == q[1]:
+				ids.append(p.id)
+		for p in s.plan.parts:
+			if p.stage < s.plan.parts[ids[0]].stage or p.id < ids[0] or not ids.has(p.id):
+				if p.stage <= s.plan.parts[ids[0]].stage:
+					s.done[p.id] = p.total()
+		s._check_stage()
+		var id: int = ids.filter(func(i: int) -> bool: return s.is_open(i))[1]
+		var sum := func() -> float: return ids.reduce(func(a: float, i: int) -> float: return a + s.done[i], 0.0)
+		var alone: float = s.work(1, id, Plan.HAMMER, 0.05)
+		check(alone > 0.0 and absf(sum.call() - alone) < 0.001, "%s: ohne Upgrade nur das eine Teil" % q[1])
+		s.players[1].up["hw"] = true
+		var before: float = sum.call()
+		var own: float = s.work(1, id, Plan.HAMMER, 0.05)
+		var extra: float = (sum.call() - before - own) / own
+		check(extra > 0.19, "%s: Stoßwelle bringt %.0f %% dazu" % [q[1], extra * 100.0])
+		s.players[1].up.erase("hw")
+		s.players[1].up["hk"] = true
+		s.done[id] = s.plan.parts[id].total() - 0.01
+		before = sum.call()
+		s.work(1, id, Plan.HAMMER, 0.05)
+		check(sum.call() - before > 0.1, "%s: Kettenimpuls trifft Nachbarn" % q[1])
+
+
 func _texts() -> void:
 	for act in 3:
 		for t in 4:
@@ -355,6 +388,7 @@ func _steel(plan: Plan) -> void:
 	s.pane_drop(2, Transform3D())
 	check(f.things[cart].bag[0] == 3 and f.things[cart].bag[1] == 3 and f.fill(2, cart, 0, 5) == 0 and f.unload(2, cart, 0, 5) == 0, "drei und drei, Steine gehören nicht darauf")
 	check(f.grab(2, cart) and s.busy(2) and not f.stow(2, cart), "schieben")
+	check(not f.rack_cart(2, Site.BEAM, 1) and f.rack_cart(2, Site.BEAM, -1) and f.load_of(cart) == 5 and f.rack_cart(2, Site.BEAM, 1) and f.load_of(cart) == 6 and not f.rack_cart(1, Site.BEAM, 1) and not f.rack_cart(2, Site.GLASS, -1), "am Gestell gleich auf den Wagen laden")
 	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.field.things[cart].bag == f.things[cart].bag, "Wagen im Spielstand")
 	copy.forget_carried()
 	check(copy.field.things[cart].by == 0, "und niemand schiebt ihn nach dem Laden")
@@ -398,7 +432,7 @@ func _steel(plan: Plan) -> void:
 	for i in 1600:
 		s.tick(0.25)
 	check(s.is_done(post + 3), "Schweiß-Robo macht den Träger fertig")
-	for id: String in ["weld", "stow", "unstow", "set_crane", "spot_weld"]:
+	for id: String in ["weld", "stow", "unstow", "rack_cart", "set_crane", "spot_weld"]:
 		s.request(1, StringName(id), [9999, -4, NAN, INF])
 
 

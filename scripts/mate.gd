@@ -119,7 +119,7 @@ static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
 	if p.hook != Vector3.INF:
 		for i in 3:
 			b.encode_half(43 + i * 2, p.hook[i] - p.global_position[i])
-	b[49] = int(p.rifle) | int(p.on_air) << 1 | int(p.welding) << 2 | int(p.welding and p.arc) << 3
+	b[49] = int(p.rifle) | int(p.on_air) << 1 | int(p.welding) << 2 | int(p.welding and p.arc) << 3 | int(p.smoking) << 4
 	return b
 
 
@@ -208,6 +208,7 @@ func _process(delta: float) -> void:
 	robot.talking = voice.talking > 0.0 or radio.talking > 0.0
 	robot.rifle = bool(s.extra & 1)
 	robot.on_air = bool(s.extra & 2)
+	robot.smoking = bool(s.extra & 16)
 	robot.welding = bool(s.extra & 4)
 	robot.arc = robot.welding and bool(s.extra & 8)
 	_listen()
