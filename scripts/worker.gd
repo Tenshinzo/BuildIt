@@ -221,6 +221,8 @@ func press() -> void:
 	if use.has("weld") and not site.busy(player.pid) and not player.rifle:
 		take_kit(use.weld)
 		return
+	if target < 0 and _take_piece():
+		return
 	if target < 0 and (use.has("supply") or use.has("thing")) and site.carrying(player.pid) < 0:
 		take_held = true
 		if site.space(player.pid) <= 0:
@@ -257,6 +259,49 @@ func press() -> void:
 			sounds.play("early")
 	if target >= 0 and not site.supplied(player.pid, tool, target):
 		_complain()
+
+
+## Links am Gestell, an einem abgestellten Stück oder am Wagen: ein Stück nehmen, mit Exoskelett auch ein zweites dazu
+func _take_piece() -> bool:
+	if player.rifle or site.field.hands(player.pid) >= 0 or not (use.has("rack") or use.has("pane") or use.has("cart")):
+		return false
+	var kind := -1
+	var ok := false
+	if use.has("rack"):
+		kind = use.rack
+		ok = site.pane_take(player.pid, kind)
+	elif use.has("pane"):
+		kind = site.panes[use.pane].kind if site.panes.has(use.pane) else Site.GLASS
+		ok = site.pane_lift(player.pid, use.pane)
+	else:
+		kind = site.holds(player.pid)
+		if kind < 0 or site.field.on_cart(use.cart, kind) != kind:
+			kind = site.field.on_cart(use.cart, use.kind)
+		ok = site.field.unstow(player.pid, use.cart, kind)
+	sounds.play(Panes.sound(kind, true) if ok else "deny")
+	return true
+
+
+## Rechts mit Glas oder Stahl in den Händen: ein Stück zurück ins Gestell oder auf den Wagen, sonst abstellen
+func back_press() -> bool:
+	if site.carrying(player.pid) < 0 or player.rifle:
+		return false
+	if use.has("slot"):
+		return true
+	_put_piece()
+	return true
+
+
+func _put_piece() -> void:
+	var kind := site.holds(player.pid)
+	if use.has("cart"):
+		sounds.play(Panes.sound(kind, false) if site.field.stow(player.pid, use.cart) else "deny")
+	elif use.has("rack"):
+		sounds.play(Panes.sound(kind, false) if use.rack == kind and site.pane_return(player.pid) else "deny")
+	elif site.pane_leave(player.pid):      # zu zweit: nur das eigene Ende
+		sounds.play("swap")
+	else:
+		_let_go_pane()
 
 
 ## Der Hammer schubst nur, wenn hier gerade gar nichts zu bauen ist und der letzte Schlag eine Weile her ist.
@@ -720,25 +765,14 @@ func _free_end(pid: int) -> bool:
 	return not site.busy(player.pid) and site.holds(pid) > Site.GLASS and not site.paired(pid) and _mate_at.distance_to(player.cam.global_position) < 3.2
 
 
-## F oder Klick mit Glas oder Stahl in den Händen, oder F am Gestell und an einem abgestellten Stück
+## F, oder links an der Einbaustelle. Mit einem Stück in den Händen setzt F es ein oder legt es ab, mit leeren Händen nimmt es eines.
 func _glass_pressed() -> bool:
 	if site.carrying(player.pid) >= 0:
 		var kind := site.holds(player.pid)
 		if use.has("slot"):
 			sounds.play(("screw_tight" if kind == Site.GLASS else "fit_steel") if site.pane_set(player.pid, use.slot) else "deny")
-		elif use.has("cart"):
-			sounds.play(Panes.sound(kind, false) if site.field.stow(player.pid, use.cart) else "deny")
-		elif use.has("rack") and use.rack == kind:
-			if site.pane_take(player.pid, kind):          # mit Exoskelett ein zweites dazu
-				sounds.play(Panes.sound(kind, true))
-			elif site.pane_return(player.pid):
-				sounds.play(Panes.sound(kind, false))
-		elif use.has("pane") and site.pane_lift(player.pid, use.pane):
-			sounds.play(Panes.sound(kind, true))
-		elif site.pane_leave(player.pid):      # zu zweit: nur das eigene Ende
-			sounds.play("swap")
 		else:
-			_let_go_pane()
+			_put_piece()
 		return true
 	if use.has("end"):
 		sounds.play(Panes.sound(site.holds(use.end), true) if site.pane_join(player.pid, use.end) else "deny")

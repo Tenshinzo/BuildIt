@@ -115,6 +115,11 @@ func hint() -> String:
 		"wl":
 			if site.field.count(Field.CART):
 				text = "Move the empty cart here"
+		"wk":
+			if not site.field.crane.is_empty():
+				var h := _aim(40.0)
+				if h and site.field.near_crane(h.position):
+					text = "Remove the crane spot"
 		"vd":
 			var wait: float = site.players[p.pid].drone
 			text = "Drone is back in %d s" % ceili(wait) if wait > 0.0 else "Drone: bring %s" % Yard.NAMES[game.worker.tool].to_lower()
@@ -236,9 +241,14 @@ func _do(id: String) -> bool:
 			if not h or h.normal.y < 0.8:
 				game.hud.toast("The crane needs firm, level ground")
 				return false
+			var gone := f.near_crane(h.position)
 			var ok := f.set_crane(p.pid, Transform3D(Basis(Vector3.UP, p.yaw), h.position))
 			if ok:
 				game.sounds.play("marker")
+				if gone:
+					game.hud.toast("Crane spot removed")
+				elif f.missing(h.position) < 0:
+					game.hud.toast("Crane spot set. Nothing within %d m needs more steel right now" % int(Field.CRANE_NEED))
 			else:
 				game.hud.toast("The crane can not reach that far")
 			return ok

@@ -356,6 +356,13 @@ func _steel(plan: Plan) -> void:
 	for i in 260:
 		s.tick(0.1)
 	check(f.waiting() == 4, "mit Schnellkran alle 12: %d" % f.waiting())
+	check(f.missing(Vector3(7, 0, 8)) >= 0, "nah am Unterstand fehlt noch etwas")
+	check(f.missing(Vector3(-20, 0, 25)) < 0, "weit weg vom Bau fehlt nichts")
+	check(f.set_crane(1, Transform3D(Basis(), Vector3(6, 0, 8.5))) and f.crane.is_empty(), "nahe der alten Stelle: entfernt")
+	s.tick(0.1)
+	check(f.set_crane(1, at) and f.set_crane(1, Transform3D(Basis(), at.origin + Vector3(4, 0, 0))) and f.crane.at.origin.x == 9.0, "weiter weg: verschoben")
+	f.set_crane(1, Transform3D(Basis(), Vector3(9, 0, 8)))
+	f.set_crane(1, at)
 	copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict())))
 	check(copy.field.crane.at.origin == at.origin, "Kran im Spielstand")
 	# Der Robo schweißt allein

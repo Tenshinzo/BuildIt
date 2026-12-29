@@ -441,17 +441,18 @@ func _hint() -> String:
 	if site.carrying(player.pid) >= 0:
 		var kind := site.holds(player.pid)
 		if worker.use.has("cart"):
-			return "The cart is full" if site.field.load_of(worker.use.cart) >= Field.CART_ROOM else ("[{use}]  Put it on the cart" if kind != Site.GLASS else "The cart is for steel only")
+			var more := "[Left mouse]  Take a second one     " if site.can_hold(player.pid, kind) and site.field.on_cart(worker.use.cart, kind) == kind else ""
+			return more + ("The cart is full" if site.field.load_of(worker.use.cart) >= Field.CART_ROOM else ("[Right mouse]  Put it on the cart" if kind != Site.GLASS else "The cart is for steel only"))
 		if worker.use.has("slot"):
 			var part: Plan.Part = site.plan.parts[worker.use.slot]
-			return "[{use}]  Fit the %s" % PIECE[kind] if site.fits(player.pid, part.id) else "%s     needs a %s" % [part.label, PIECE[part.piece()]]
+			return "[Left mouse]  Fit the %s" % PIECE[kind] if site.fits(player.pid, part.id) else "%s     needs a %s" % [part.label, PIECE[part.piece()]]
 		if worker.use.get("rack", -1) == kind:
-			return "[{use}]  Take a second one" if site.can_hold(player.pid, kind) else "[{use}]  Put it back"
+			return ("[Left mouse]  Take a second one     " if site.can_hold(player.pid, kind) else "") + "[Right mouse]  Put %s back" % ("one" if site.panes[site.carrying(player.pid)].n > 1 else "it")
 		if worker.use.has("pane") and site.panes.has(worker.use.pane) and site.can_hold(player.pid, site.panes[worker.use.pane].kind):
-			return "[{use}]  Take a second one"
+			return "[Left mouse]  Take a second one     [Right mouse]  Set the %s down" % PIECE[kind]
 		if site.paired(player.pid):
-			return "[{use}]  Let go of your end"
-		return "[{use}]  Set the %s down%s" % [PIECE[kind], "     Slow alone. A teammate can take the other end" if site.slowed(player.pid) and net and net.mates else ""]
+			return "[Right mouse]  Let go of your end"
+		return "[Right mouse]  Set the %s down%s" % [PIECE[kind], "     Slow alone. A teammate can take the other end" if site.slowed(player.pid) and net and net.mates else ""]
 	if worker.use.has("thing") and site.field.things.has(worker.use.thing):
 		return _thing_hint(worker.use.thing)
 	if player.hauling:
@@ -464,7 +465,7 @@ func _hint() -> String:
 	if worker.use.has("cart") and site.field.things.has(worker.use.cart):
 		var bag: Array = site.field.things[worker.use.cart].bag
 		var kind := site.field.on_cart(worker.use.cart, worker.use.kind)
-		return "Steel cart   %d beams, %d plates\n%s[{carry}]  Push it" % [bag[0], bag[1], "[{use}]  Take a %s     " % PIECE[kind] if kind >= 0 else ""]
+		return "Steel cart   %d beams, %d plates\n%s[{carry}]  Push it" % [bag[0], bag[1], "[Left mouse]  Take a %s     " % PIECE[kind] if kind >= 0 else ""]
 	if worker.use.has("weld"):
 		return "%s     [{use}]  Take the welding set" % site.plan.parts[worker.use.weld].label
 	if worker.use.has("lift"):
@@ -474,9 +475,9 @@ func _hint() -> String:
 	if worker.use.has("rack"):
 		var steel: bool = worker.use.rack != Site.GLASS
 		var most := Site.MAX_STEEL if steel else Site.MAX_PANES
-		return "[{use}]  Take a %s" % PIECE[worker.use.rack] if site.loose(steel) < most else "%d loose %s are enough. Use those first" % [most, "steel parts" if steel else "panes"]
+		return "[Left mouse]  Take a %s" % PIECE[worker.use.rack] if site.loose(steel) < most else "%d loose %s are enough. Use those first" % [most, "steel parts" if steel else "panes"]
 	if worker.use.has("pane") and site.panes.has(worker.use.pane):
-		return "[{use}]  Pick up the %s" % PIECE[site.panes[worker.use.pane].kind]
+		return "[Left mouse]  Pick up the %s" % PIECE[site.panes[worker.use.pane].kind]
 	if worker.use.has("slot"):
 		var part: Plan.Part = site.plan.parts[worker.use.slot]
 		return "%s     needs a %s from the %s rack" % [part.label, PIECE[part.piece()], "glass" if part.piece() == Site.GLASS else "steel"]

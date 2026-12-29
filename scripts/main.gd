@@ -828,7 +828,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
 				prank.aiming = event.pressed and prank.out
-				worker.back_held = event.pressed and not prank.out
+				worker.back_held = event.pressed and not prank.out and not worker.back_press()
 			MOUSE_BUTTON_LEFT:
 				if event.pressed and prank.out:
 					prank.fire()

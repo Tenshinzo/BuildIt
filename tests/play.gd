@@ -67,6 +67,21 @@ func tap(k: Key) -> void:
 	await _wait(0.1)
 
 
+func right() -> void:
+	for down: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_RIGHT
+		e.pressed = down
+		Input.parse_input_event(e)
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+func click() -> void:
+	await mouse(true)
+	await mouse(false)
+
+
 func mouse(down: bool) -> void:
 	var e := InputEventMouseButton.new()
 	e.button_index = MOUSE_BUTTON_LEFT

@@ -655,7 +655,7 @@ func _move_crane(delta: float) -> void:
 	_crane.rope.global_transform = Transform3D(Basis.from_scale(Vector3(1, top.y - _crane.high - 0.7, 1)), top)
 	var kind: int = c.get("kind", -1)
 	if kind != _crane.kind:
-		if _crane.kind >= 0 and kind < 0:
+		if _crane.kind >= 0 and kind < 0 and not c.is_empty():
 			_set_down(top)
 		_crane.kind = kind
 		if kind >= 0:

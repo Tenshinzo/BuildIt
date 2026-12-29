@@ -94,7 +94,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "wm", "sub": "Carrying", "name": "Magnet grips", "group": "Steel", "price": 120, "need": [], "text": "You walk at normal speed while carrying steel."},
 	{"id": "wx", "sub": "Carrying", "name": "Exoskeleton", "group": "Steel", "price": 450, "need": ["wm"], "text": "Carry two beams or two plates at once."},
 	{"id": "wl", "sub": "Carrying", "name": "Steel cart", "group": "Steel", "price": 240, "need": ["wm"], "shared": true, "text": "A cart for six beams or plates. Press {carry} to push it, everybody can load and unload it."},
-	{"id": "wk", "sub": "Crane", "name": "Crane", "group": "Steel", "price": 600, "need": [], "shared": true, "text": "Mark a spot and the crane brings a steel beam there every 20 seconds, as long as beams are missing."},
+	{"id": "wk", "sub": "Crane", "name": "Crane", "group": "Steel", "price": 600, "need": [], "shared": true, "text": "Mark a spot and the crane brings a steel beam there every 20 seconds, as long as beams are missing nearby. Mark it again to remove the spot."},
 	{"id": "wg", "sub": "Crane", "name": "Vacuum lifter", "group": "Steel", "price": 500, "need": ["wk"], "shared": true, "text": "The crane also brings steel plates and glass panes."},
 	{"id": "wc", "sub": "Crane", "name": "Fast crane", "group": "Steel", "price": 750, "need": ["wk"], "shared": true, "text": "The crane delivers every 12 seconds instead of every 20."},
 	{"id": "m0", "sub": "Walking", "name": "Work shoes", "group": "Moving", "price": 30, "need": [], "text": "Walk 10% faster."},

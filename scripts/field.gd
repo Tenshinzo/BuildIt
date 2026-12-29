@@ -15,6 +15,8 @@ const CART_ROOM := 6
 const CRANE := Vector3(-9.0, 0, 25.0)          ## Fuß des Krans, neben dem Lager
 const CRANE_FAR := 38.0        ## so weit reicht er
 const CRANE_PILE := 4          ## so viele Stücke dürfen an der Stelle warten
+const CRANE_NEED := 8.0        ## nur Bauteile in diesem Umkreis der Stelle beliefert er
+const CRANE_SAME := 2.0        ## eine neue Markierung so nah an der alten entfernt sie
 const BOT_SPEED := 2.6
 const BOT_LOAD := 10                           ## Stücke Material je Gang zum Lager
 const BOT_LOADING := 1.5
@@ -205,19 +207,29 @@ func unstow(pid: int, id: int, kind: int) -> bool:
 # --- Kran ---
 
 ## Stelle, an die der Kran liefert
+## Meint diese Stelle die schon markierte?
+func near_crane(at: Vector3) -> bool:
+	return not crane.is_empty() and at.distance_to(crane.at.origin) < CRANE_SAME
+
+
 func set_crane(_pid: int, at: Transform3D) -> bool:
 	if not site.shared.has("wk") or not at.is_finite() or not _sane(at.origin) or Vector2(at.origin.x - CRANE.x, at.origin.z - CRANE.z).length() > CRANE_FAR:
 		return false
 	if site.remote.is_valid():
 		site.remote.call(&"set_crane", [at])
 		return true
-	if crane.is_empty():
-		crane = {"at": at.orthonormalized(), "t": crane_every() - crane_work(), "kind": -1}
+	if near_crane(at.origin):
+		crane = {}
+		_crane_rest = true
+	elif crane.is_empty():
+		crane = {"at": at.orthonormalized(), "t": 0.0 if _crane_rest else crane_every() - crane_work(), "kind": -1}
 	else:
 		crane.at = at.orthonormalized()
 	changed.emit()
 	return true
 
+
+var _crane_rest := false        ## nur die allererste Lieferung kommt sofort
 
 func crane_every() -> float:
 	return 12.0 if site.shared.has("wc") else 20.0
@@ -237,7 +249,7 @@ func _lift(delta: float) -> void:
 		crane.t = start
 		if site.remote.is_valid():
 			return
-		var kind := missing()
+		var kind := missing(crane.at.origin)
 		if kind < 0 or waiting() >= CRANE_PILE:
 			return
 		crane.kind = kind
@@ -272,23 +284,31 @@ func waiting() -> int:
 	return n
 
 
-## Art, von der für die offenen Teile dieses Abschnitts am meisten fehlt, sonst -1
-func missing() -> int:
+## Art, von der für die offenen Teile rund um diese Stelle am meisten fehlt, sonst -1.
+## Lose Stücke zählen im selben Umkreis mit, und immer, wenn sie gerade jemand trägt oder schiebt.
+func missing(at: Vector3) -> int:
 	var need := [0, 0, 0]
 	for p in site.plan.parts:
-		if p.stage == site.stage and not site.is_done(p.id) and site.act(p.id) == Plan.PLACE:
+		if p.stage == site.stage and not site.is_done(p.id) and site.act(p.id) == Plan.PLACE and _near(p.xform.origin, at):
 			need[p.piece()] += 1
 	for id: int in site.panes:
-		need[site.panes[id].kind] -= site.panes[id].n
+		var q: Dictionary = site.panes[id]
+		if q.by != 0 or _near(q.at.origin, at):
+			need[q.kind] -= q.n
 	for id: int in things:
-		if things[id].kind == CART:
-			need[Site.BEAM] -= things[id].bag[0]
-			need[Site.PLATE] -= things[id].bag[1]
+		var c: Dictionary = things[id]
+		if c.kind == CART and (c.by != 0 or _near(c.at.origin, at)):
+			need[Site.BEAM] -= c.bag[0]
+			need[Site.PLATE] -= c.bag[1]
 	if not site.shared.has("wg"):
 		need[Site.GLASS] = 0
 		need[Site.PLATE] = 0
 	var most_: int = need.max()
 	return need.rfind(most_) if most_ > 0 else -1
+
+
+static func _near(a: Vector3, b: Vector3) -> bool:
+	return Vector2(a.x - b.x, a.z - b.z).length() < CRANE_NEED
 
 
 ## Ob Drohnen diese Kiste nachfüllen
