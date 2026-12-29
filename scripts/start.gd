@@ -349,7 +349,7 @@ func _friends() -> void:
 		_button("Back to the site", func() -> void: back.emit())
 		return
 	if net.state == Net.SOLO:
-		_title("Friends", "Open this site and up to %d friends can build with you. The money is shared, tools and upgrades belong to the player who buys them." % (Net.MAX_PLAYERS - 1))
+		_title("Friends", "Open this site and up to %d friends can build with you. The money and the wage upgrades are shared, tools belong to the player who buys them." % (Net.MAX_PLAYERS - 1))
 		_button("Open for friends", func() -> void:
 			say("Opening ...")
 			invite.emit())

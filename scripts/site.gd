@@ -53,6 +53,7 @@ var peaceful := false                         ## niemand kann andere schubsen, s
 var panes := {}
 var tally := Tally.new()                       ## Werte für die Tafel am Ende
 var _next_pane := 1
+var gold := 0                                 ## so oft wurde die Goldene Kelle gekauft
 var shared := {}                               ## Upgrades, die auf der Baustelle stehen und für alle gelten
 var field := Field.new(self)                   ## Kisten, Lampen, Robos und alles andere, was herumsteht
 var crew := []                                 ## wer gerade da ist, leer heißt alle
@@ -75,9 +76,9 @@ func join(pid: int) -> void:
 
 
 ## boost: Tempo durch Kaffee, Schwung und Mitspieler. whirl: Schwungrad beim Schrauben, 0 bis 1.
-## gift: geschenktes Material, das noch in der Tasche ist, mit seinem Zuschlag. gold: so oft die Goldene Kelle gekauft.
+## gift: geschenktes Material, das noch in der Tasche ist, mit seinem Zuschlag.
 static func _fresh() -> Dictionary:
-	return {"up": {}, "bag": [0, 0, 0], "left": [0.0, 0.0, 0.0], "gift": [0, 0, 0], "extra": [0.0, 0.0, 0.0], "using": [0.0, 0.0, 0.0], "gold": 0,
+	return {"up": {}, "bag": [0, 0, 0], "left": [0.0, 0.0, 0.0], "gift": [0, 0, 0], "extra": [0.0, 0.0, 0.0], "using": [0.0, 0.0, 0.0],
 		"boost": 1.0, "whirl": 0.0, "coffee": 0.0, "double": 0.0, "drone": 0.0,
 		"flow": 0.0, "last": -100.0, "act": -1, "variety": -100.0, "hits": 0, "snap": -100.0, "snap_part": -1, "told": 1.0}
 
@@ -135,7 +136,7 @@ func tier(pid: int, act: int) -> int:
 
 ## Muttern pro Punkt an diesem Bauteil
 func pay(pid: int, id: int) -> float:
-	return PAY[plan.parts[id].stage] * plan.pay * (1.0 + Upgrades.sum(self, pid, {"e1": 0.10, "e2": 0.15, "e3": 0.25, "e4": 0.25, "e5": 0.30}) + 0.05 * players[pid].gold)
+	return PAY[plan.parts[id].stage] * plan.pay * (1.0 + Upgrades.sum(self, pid, {"e1": 0.10, "e2": 0.15, "e3": 0.25, "e4": 0.25, "e5": 0.30}) + 0.05 * gold)
 
 
 ## Zuschläge, die von der Arbeit selbst abhängen
@@ -152,7 +153,7 @@ func minute_wage() -> float:
 func price(pid: int, id: String) -> float:
 	var full: float = Upgrades.find(id).price
 	if id == "eg":
-		full *= pow(1.5, players[pid].gold)
+		full *= pow(1.5, gold)
 	return floorf(full * (0.9 if id != "er" and has(pid, "er") else 1.0))
 
 
@@ -1169,9 +1170,9 @@ func buy(pid: int, id: String) -> bool:
 func _own(pid: int, id: String) -> void:
 	if Upgrades.find(id).get("shared", false):
 		shared[id] = true
+		gold += int(id == "eg")
 	else:
 		players[pid].up[id] = true
-		players[pid].gold += int(id == "eg")
 	field._roster = 0.0          # Robos kommen gleich
 	player_changed.emit(pid)
 	bought.emit(pid, id)
@@ -1265,8 +1266,8 @@ func to_dict() -> Dictionary:
 	var who := {}
 	for pid: int in players:
 		var p: Dictionary = players[pid]
-		who[str(pid)] = {"up": p.up.keys(), "bag": p.bag.duplicate(), "left": p.left.duplicate(), "gold": p.gold}
-	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "turns": _named(pack_turns(turned.keys())), "money": money, "clock": clock, "shared": shared.keys(), "panes": pack_panes(), "field": field.pack(), "wage": [earned, busy_for], "peaceful": peaceful, "players": who, "tally": tally.pack()}
+		who[str(pid)] = {"up": p.up.keys(), "bag": p.bag.duplicate(), "left": p.left.duplicate()}
+	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "turns": _named(pack_turns(turned.keys())), "money": money, "clock": clock, "shared": shared.keys(), "gold": gold, "panes": pack_panes(), "field": field.pack(), "wage": [earned, busy_for], "peaceful": peaceful, "players": who, "tally": tally.pack()}
 
 
 ## Schlüssel als Text, wie sie auch aus dem JSON zurückkommen
@@ -1298,6 +1299,7 @@ func from_dict(d: Dictionary) -> bool:
 	peaceful = bool(d.get("peaceful", false))
 	players.clear()
 	shared.clear()
+	gold = int(d.get("gold", 0))
 	unpack_panes(d.get("panes", []))
 	var wage: Array = d.get("wage", [0.0, 0.0])
 	earned = float(wage[0])
@@ -1308,7 +1310,10 @@ func from_dict(d: Dictionary) -> bool:
 		var p: Dictionary = d.players[key]
 		var up := {}
 		for u in p.up:
-			if Upgrades.find(str(u)).get("shared", false):       # der Kaffee gehörte früher einem allein
+			var known_one := Upgrades.find(str(u))
+			if known_one.get("shared", false):       # Kaffee und Lohn gehörten früher einem allein
+				if shared.has(str(u)) and str(u) != "eg":        # mehrere hatten es: Die übrigen bekommen ihren Preis zurück
+					money += floorf(known_one.price * (0.9 if "er" in p.up else 1.0))
 				shared[str(u)] = true
 			else:
 				up[str(u)] = true
@@ -1316,7 +1321,10 @@ func from_dict(d: Dictionary) -> bool:
 		me.up = up
 		me.bag = [int(p.bag[0]), int(p.bag[1]), int(p.bag[2])]
 		me.left = [float(p.left[0]), float(p.left[1]), float(p.left[2])]
-		me.gold = int(p.get("gold", 0))
+		var kept := maxi(gold, int(p.get("gold", 0)))        # die meisten Goldenen Kellen gelten jetzt für alle
+		for i in mini(gold, int(p.get("gold", 0))):
+			money += floorf(Upgrades.find("eg").price * pow(1.5, i) * (0.9 if "er" in p.up else 1.0))
+		gold = kept
 		players[int(key)] = me
 	stage = 0
 	while stage < plan.stages.size() and stage_progress(stage).x == stage_progress(stage).y:

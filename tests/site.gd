@@ -188,7 +188,7 @@ func _later(plan: Plan) -> void:
 	check(is_equal_approx(s.rate(1, 0), calm), "Kaffee lässt nach")
 	s.money = 9000.0
 	s._own(1, "e5")
-	check(s.buy(1, "eg") and s.buy(1, "eg") and s.players[1].gold == 2 and s.price(1, "eg") > 0.0, "Mehrfach kaufbar")
+	check(s.buy(1, "eg") and s.buy(1, "eg") and s.gold == 2 and s.price(1, "eg") > 0.0, "Mehrfach kaufbar")
 	for id in ["vk", "r1", "rs", "rd", "rk", "rh", "rc"]:
 		s._own(1, id)
 	s.tick(0.1)
@@ -201,7 +201,7 @@ func _later(plan: Plan) -> void:
 	s.request(1, &"grab", [999])
 	var data: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
 	var copy := Site.new(plan)
-	check(copy.from_dict(data) and copy.field.load_of(crate) == 6 and copy.players[1].gold == 2, "Geräte bleiben gespeichert")
+	check(copy.from_dict(data) and copy.field.load_of(crate) == 6 and copy.gold == 2, "Geräte bleiben gespeichert")
 	# Spielstand bis 0.3.1 mit Schubkarre: Preis zurück, Inhalt in einer Kiste
 	for free: bool in [false, true]:
 		var old: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
@@ -215,7 +215,18 @@ func _later(plan: Plan) -> void:
 		check(copy.from_dict(JSON.parse_string(JSON.stringify(copy.to_dict()))) and copy.money == was + 200.0, "Aber nur einmal")
 	for key in ["field", "wage"]:
 		data.erase(key)
-	data.players["1"].erase("gold")
+	data.erase("gold")
+	# Bis 0.4.0 kaufte jeder seinen Lohn selbst: Es gilt für alle, doppelt Gekauftes kommt zurück
+	var alone: Dictionary = JSON.parse_string(JSON.stringify(data))
+	alone.shared = []
+	alone.money = 100.0
+	alone.players = {}
+	for who in [["1", ["e1", "e2", "eg"], 1], ["2", ["e1", "er", "eg"], 2]]:
+		alone.players[who[0]] = {"up": who[1], "bag": [0, 0, 0], "left": [0, 0, 0], "gold": who[2]}
+	check(copy.from_dict(alone) and copy.has(1, "e2") and copy.has(2, "e2") and copy.gold == 2 and not copy.has(1, "er"), "Lohn gilt nach dem Laden für alle")
+	check(copy.money == 100.0 + 45.0 + 2250.0, "Doppelt gekaufter Lohn kommt zurück")
+	check(is_equal_approx(copy.pay(1, 0), copy.pay(2, 0)) and is_equal_approx(copy.pay(1, 0), Site.PAY[0] * plan.pay * 1.35), "Alle verdienen gleich viel")
+	check(copy.from_dict(JSON.parse_string(JSON.stringify(copy.to_dict()))) and copy.money == 2395.0 and copy.gold == 2, "Aber nur einmal zurück")
 	check(Site.new(plan).from_dict(data), "Spielstand von früher lädt")
 	var mins := 0
 	while s.stage < 2 and mins < 240:

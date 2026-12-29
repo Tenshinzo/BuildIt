@@ -14,12 +14,12 @@ var _spin: Node3D                ## Hologramm des Bauwerks, dreht sich
 
 # --- Stufe ---
 
-## Upgrades der Mitspieler im Schnitt. Was allen gehört, zählt nur einmal.
+## Upgrades der Mitspieler im Schnitt. Was allen gehört, hat jeder.
 static func average(site: Site, crew: Array) -> float:
 	var sum := 0
 	for u in Upgrades.LIST:
 		if u.get("shared", false):
-			sum += int(site.shared.has(u.id))
+			sum += int(site.shared.has(u.id)) * crew.size()
 		else:
 			for pid: int in crew:
 				sum += int(site.players.has(pid) and site.has(pid, u.id))

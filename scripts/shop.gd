@@ -20,7 +20,7 @@ const HANDBOOK := [
 	["Chat", -1, "Press {chat} to write to everybody on the site, no matter how far away they are. Enter sends the message, Esc closes the line."],
 	["Markers", -1, "Look at a spot and press {mark}: everybody sees a sign there in your helmet colour, even through walls. On a blueprint map it works too, the sign then stands at the real place. Markers fade after a few seconds."],
 	["Shoving", -1, "Hold the hammer, stand close to a teammate and click: a harmless shove. It only works when you are not aiming at a part. The sniper rifle does the same from far away. Falling after a shove never hurts, and carried glass stays whole. The host can switch all of this off with Peaceful in the menu."],
-	["Money", -1, "You are paid in nuts for everything you build. Later sections pay better: the last one pays ten times as much as the first. In multiplayer all players earn into one shared purse. Most upgrades belong to the player who buys them, those marked \"for everybody\" work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
+	["Money", -1, "You are paid in nuts for everything you build. Later sections pay better: the last one pays ten times as much as the first. In multiplayer all players earn into one shared purse. Tools and personal gear belong to the player who buys them. Wage upgrades and others marked \"for everybody\" only need to be bought once and work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
 ]
 
 var site: Site
@@ -177,7 +177,7 @@ func _side_button(text: String, group: String) -> void:
 func _effect(id: String) -> String:
 	var text: String = Upgrades.find(id).text
 	if id == "eg":
-		text += " You have it %d times." % site.players[pid].gold
+		text += " The team has it %d times." % site.gold
 	return Keys.text(text)
 
 
