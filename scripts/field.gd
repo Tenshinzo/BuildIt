@@ -1,17 +1,15 @@
 class_name Field
 extends RefCounted
-## Alles, was auf der Baustelle steht oder sich selbst bewegt: Kisten, Schubkarre, Lampen, Seilrutsche, Aufzüge, Robos und Drohnen.
+## Alles, was auf der Baustelle steht oder sich selbst bewegt: Kisten, Lampen, Seilrutsche, Aufzüge, Robos und Drohnen.
 ## Wie Site ohne Szene und ohne Bild. Beim Host rechnet tick(), Gäste bekommen den Stand über unpack() und
 ## lassen nur die Zeit weiterlaufen, damit sich alles glatt bewegt. Gezeigt wird es von gear.gd.
 
 signal changed                                 ## etwas steht anders als vorher
 
 const CRATE := 0
-const BARROW := 1
+const _BARROW := 1             ## Schubkarre aus Spielständen bis Version 0.3.1
 const LAMP := 2
 const MAST := 3
-const BARROW_SIZE := 100
-const BARROW_HOME := Vector3(-0.4, 0, 24.6)    ## hier steht die gekaufte Schubkarre
 const BOT_SPEED := 2.6
 const BOT_LOAD := 10                           ## Stücke Material je Gang zum Lager
 const BOT_LOADING := 1.5
@@ -31,7 +29,7 @@ enum { IDLE, FETCH, GO, WORK }
 var site: Site:                  ## schwach gehalten, sonst hielten sich beide gegenseitig am Leben
 	get: return _site.get_ref()
 var _site: WeakRef
-var things := {}                 ## Nummer -> {kind, by: wer sie schiebt oder trägt, sonst 0, at: Transform3D, bag: [3], auto: Drohnen füllen nach}
+var things := {}                 ## Nummer -> {kind, by: wer sie trägt, sonst 0, at: Transform3D, bag: [3], auto: Drohnen füllen nach}
 var zip: Array[Vector3] = []     ## beide Enden der Seilrutsche, oder leer
 var lifts := [false, false]      ## links und rechts: soll oben sein?
 var bots := {}                   ## Kennung -> {own, act, nr, state, path, t, part, load, step, from: Kiste, aus der er holt, oder -1}
@@ -60,23 +58,17 @@ func count(kind: int) -> int:
 func most(kind: int) -> int:
 	match kind:
 		CRATE: return 0 if not site.shared.has("vk") else (3 if site.shared.has("vb") else 1)
-		BARROW: return int(site.shared.has("vs"))
 		LAMP: return 3 if site.shared.has("ia") else 0
 	return int(site.shared.has("im"))
 
 
 func room(id: int) -> int:
-	return BARROW_SIZE if things[id].kind == BARROW else (100 if site.shared.has("vb") else 60)
+	return 100 if site.shared.has("vb") else 60
 
 
 func load_of(id: int) -> int:
 	var b: Array = things[id].bag
 	return b[0] + b[1] + b[2]
-
-
-## Die Schubkarre, die dieser Spieler gerade schiebt, sonst -1
-func pushing(pid: int) -> int:
-	return _held(pid, BARROW)
 
 
 ## Die Kiste, die dieser Spieler gerade trägt, sonst -1
@@ -128,9 +120,9 @@ static func _sane(at: Vector3) -> bool:
 	return at.is_finite() and at.length() < 200.0
 
 
-## Schubkarre schieben oder Kiste samt Inhalt tragen
+## Kiste samt Inhalt tragen
 func grab(pid: int, id: int) -> bool:
-	if site.busy(pid) or not things.has(id) or things[id].kind not in [BARROW, CRATE] or things[id].by != 0:
+	if site.busy(pid) or not things.has(id) or things[id].kind != CRATE or things[id].by != 0:
 		return false
 	if site.remote.is_valid():
 		site.remote.call(&"grab", [id])
@@ -141,7 +133,7 @@ func grab(pid: int, id: int) -> bool:
 
 
 func let_go(pid: int, at: Transform3D) -> bool:
-	var id := maxi(pushing(pid), hauling(pid))
+	var id := hauling(pid)
 	if id < 0 or not at.is_finite() or not _sane(at.origin):
 		return false
 	if site.remote.is_valid():
@@ -166,9 +158,9 @@ func set_auto(_pid: int, id: int, on: bool) -> bool:
 	return true
 
 
-## Aus einer Kiste oder Karre in die Tasche. Wer schiebt, lädt in seine Karre um.
+## Aus einer Kiste in die Tasche. Wer selbst eine Kiste trägt, lädt in diese um.
 func unload(pid: int, id: int, material: int, many := 1) -> int:
-	if not things.has(id) or pushing(pid) == id or site.carrying(pid) >= 0 or hauling(pid) >= 0:
+	if not things.has(id) or hauling(pid) == id or site.carrying(pid) >= 0:
 		return 0
 	var n := mini(mini(many, things[id].bag[material]), site.space(pid))
 	if n <= 0:
@@ -183,7 +175,7 @@ func unload(pid: int, id: int, material: int, many := 1) -> int:
 
 
 func fill(pid: int, id: int, material: int, many := 1) -> int:
-	if not things.has(id) or things[id].kind not in [CRATE, BARROW] or pushing(pid) == id or hauling(pid) >= 0:
+	if not things.has(id) or things[id].kind != CRATE or hauling(pid) == id:
 		return 0
 	var n := mini(mini(many, site.stock(pid)[material]), room(id) - load_of(id))
 	if n <= 0:
@@ -344,18 +336,15 @@ func tick(delta: float) -> void:
 func _deliver(d: Dictionary) -> void:
 	if d.thing >= 0:
 		if things.has(d.thing):
-			things[d.thing].bag[d.material] += mini(d.count, room(d.thing) - load_of(d.thing))
+			things[d.thing].bag[d.material] += mini(d.count, maxi(0, room(d.thing) - load_of(d.thing)))
 			changed.emit()
 	elif site.players.has(d.to):
-		site.add(d.to, d.material, mini(d.count, site.space(d.to)))
+		site.add(d.to, d.material, mini(d.count, maxi(0, site.space(d.to))))
 
 
-## Wer mitbaut, bekommt seine Robos, wer geht, nimmt sie mit. Dazu die Schubkarre.
+## Wer mitbaut, bekommt seine Robos, wer geht, nimmt sie mit.
 func _enlist() -> void:
 	var fresh := false
-	if count(BARROW) < most(BARROW):
-		_put(BARROW, Transform3D(Basis(), BARROW_HOME))
-		fresh = true
 	var wanted := {}
 	for pid: int in site.present():
 		for act in 3:
@@ -754,6 +743,27 @@ func pack_moving() -> Array:
 	return [b, d, orders.duplicate(), maps.duplicate()]
 
 
+## Aus der Schubkarre alter Spielstände wird eine Kiste an derselben Stelle. Ist keine Kiste mehr frei,
+## kommt der Inhalt in die leerste, auch wenn sie davon übervoll wird.
+func retire_barrow() -> void:
+	for id: int in things.keys():
+		var q: Dictionary = things[id]
+		if q.kind != _BARROW:
+			continue
+		if load_of(id) > 0 and count(CRATE) < most(CRATE):
+			q.kind = CRATE
+			q.by = 0
+			continue
+		things.erase(id)
+		var to := -1
+		for other: int in things:
+			if things[other].kind == CRATE and (to < 0 or load_of(other) < load_of(to)):
+				to = other
+		if to >= 0:
+			for m in 3:
+				things[to].bag[m] += q.bag[m]
+
+
 func unpack(a: Array, moving: Array = []) -> void:
 	things.clear()
 	zip.clear()
@@ -795,16 +805,14 @@ func unpack(a: Array, moving: Array = []) -> void:
 	changed.emit()
 
 
-## Wer eine Karre schob oder eine Kiste trug, hat sie beim Laden losgelassen. Die Kiste steht wieder am alten Platz.
+## Wer eine Kiste trug, hat sie beim Laden losgelassen. Die Kiste steht wieder am alten Platz.
 func forget_pushed() -> void:
 	for id: int in things:
 		if things[id].by != 0:
 			things[id].by = 0
-			if things[id].kind == BARROW:
-				things[id].at = Transform3D(Basis(), BARROW_HOME)
 
 
 func drop_of(pid: int, at: Vector3) -> void:
 	maps.erase(pid)
-	if pushing(pid) >= 0 or hauling(pid) >= 0:
+	if hauling(pid) >= 0:
 		let_go(pid, Transform3D(Basis(), at))

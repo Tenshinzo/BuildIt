@@ -187,7 +187,7 @@ func _later(plan: Plan) -> void:
 	s.money = 9000.0
 	s._own(1, "e5")
 	check(s.buy(1, "eg") and s.buy(1, "eg") and s.players[1].gold == 2 and s.price(1, "eg") > 0.0, "Mehrfach kaufbar")
-	for id in ["vk", "vs", "r1", "rs", "rd", "rk", "rh", "rc"]:
+	for id in ["vk", "r1", "rs", "rd", "rk", "rh", "rc"]:
 		s._own(1, id)
 	s.tick(0.1)
 	check(s.field.place(1, Field.CRATE, Transform3D(Basis(), Vector3(2, 0, 6))), "Kiste steht")
@@ -199,7 +199,18 @@ func _later(plan: Plan) -> void:
 	s.request(1, &"grab", [999])
 	var data: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
 	var copy := Site.new(plan)
-	check(copy.from_dict(data) and copy.field.load_of(crate) == 6 and copy.players[1].gold == 2 and copy.field.count(Field.BARROW) == 1, "Geräte bleiben gespeichert")
+	check(copy.from_dict(data) and copy.field.load_of(crate) == 6 and copy.players[1].gold == 2, "Geräte bleiben gespeichert")
+	# Spielstand bis 0.3.1 mit Schubkarre: Preis zurück, Inhalt in einer Kiste
+	for free: bool in [false, true]:
+		var old: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
+		old.shared.append("vs")
+		if free:
+			old.field[0] = []
+		old.field[0].append([77, 1, 1, 9.0, 0.0, 9.0, 0.5, 30, 40, 20, true])
+		var was: float = old.money
+		check(copy.from_dict(old) and copy.money == was + 200.0 and not copy.shared.has("vs"), "Preis der Schubkarre gutgeschrieben")
+		check(copy.field.count(Field.CRATE) == 1 and copy.field.things.size() == 1 and copy.field.load_of(copy.field.things.keys()[0]) == (90 if free else 96) and copy.field.hauling(1) < 0, "Ihr Inhalt liegt in der Kiste")
+		check(copy.from_dict(JSON.parse_string(JSON.stringify(copy.to_dict()))) and copy.money == was + 200.0, "Aber nur einmal")
 	for key in ["field", "wage"]:
 		data.erase(key)
 	data.players["1"].erase("gold")

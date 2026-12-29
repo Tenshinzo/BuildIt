@@ -32,7 +32,7 @@ func toggle() -> void:
 	if f.maps.has(p.pid):
 		f.roll_up(p.pid)
 		return
-	if not p.is_on_floor() or p.pushing or game.site.busy(p.pid):
+	if not p.is_on_floor() or game.site.busy(p.pid):
 		game.sounds.play("deny")
 		return
 	var turn := Basis(Vector3.UP, p.yaw)

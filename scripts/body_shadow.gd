@@ -29,7 +29,6 @@ func _process(delta: float) -> void:
 	robot.tool = tool
 	robot.jet = player.jet
 	robot.hover = player.hovering
-	robot.push = player.pushing
 	robot.haul = player.hauling
 	robot.hang = player.hanging()
 	robot.hook = player.hook

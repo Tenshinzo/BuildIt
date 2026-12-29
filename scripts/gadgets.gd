@@ -1,13 +1,12 @@
 class_name Gadgets
 extends Node
 ## Alles, was man mit einer Taste auslöst: Das Auswahlrad auf der Mausradtaste oder B wählt eines der gekauften Geräte, F benutzt es.
-## Schaut man etwas an, das man benutzen kann, gilt F dafür. G trägt Kisten und schiebt die Schubkarre.
+## Schaut man etwas an, das man benutzen kann, gilt F dafür. G trägt Kisten.
 ## Mit „Unequip“ ist kein Gerät gewählt, dann kann F auch keines aus Versehen auslösen.
 
 ## Kennung des Upgrades -> Hinweis
 const LIST := {
 	"vk": "Set down the crate",
-	"vs": "Grab the wheelbarrow",
 	"vd": "Call the drone",
 	"ms": "Fire the grappling hook",
 	"mz": "Set the zip line",
@@ -98,9 +97,6 @@ func hint() -> String:
 		"vk":
 			if site.field.count(Field.CRATE) >= site.field.most(Field.CRATE):
 				text = "Move an empty crate here"
-		"vs":
-			if p.pushing:
-				return ""
 		"vd":
 			var wait: float = site.players[p.pid].drone
 			text = "Drone is back in %d s" % ceili(wait) if wait > 0.0 else "Drone: bring %s" % Yard.NAMES[game.worker.tool].to_lower()
@@ -178,7 +174,7 @@ func use() -> void:
 		game.sounds.play("deny")
 
 
-## G: Kiste oder Schubkarre nehmen und wieder abstellen
+## G: Kiste nehmen und wieder abstellen
 func carry() -> void:
 	var f: Field = game.site.field
 	var pid: int = game.player.pid
@@ -188,10 +184,7 @@ func carry() -> void:
 		use()
 		return
 	var aimed: int = game.worker.use.get("thing", -1)
-	if f.pushing(pid) >= 0 or f.things.has(aimed) and f.things[aimed].kind == Field.BARROW:
-		if not _do("vs"):
-			game.sounds.play("deny")
-	elif f.things.has(aimed) and f.things[aimed].kind == Field.CRATE:
+	if f.things.has(aimed) and f.things[aimed].kind == Field.CRATE:
 		game.sounds.play("take_wood" if f.grab(pid, aimed) else "deny")
 
 
@@ -199,7 +192,7 @@ func _do(id: String) -> bool:
 	var site: Site = game.site
 	var p: Player = game.player
 	var f := site.field
-	if site.busy(p.pid) and id not in ["vs", "if", "iv", "ro", "vd"]:
+	if site.busy(p.pid) and id not in ["if", "iv", "ro", "vd"]:
 		return false
 	match id:
 		"vk", "ia", "im":
@@ -212,18 +205,6 @@ func _do(id: String) -> bool:
 			elif id == "vk":
 				game.hud.toast("All crates are in use. Look at one and press G to carry it")
 			return ok
-		"vs":
-			if f.pushing(p.pid) >= 0:
-				var at := p.global_transform
-				return f.let_go(p.pid, Transform3D(Basis(Vector3.UP, p.yaw), at.origin) * Transform3D(Basis(), Robot.BARROW))
-			var near := -1
-			for t: int in f.things:
-				if f.things[t].kind == Field.BARROW and f.things[t].by == 0 and f.things[t].at.origin.distance_to(p.global_position) < 2.6:
-					near = t
-			if near < 0:
-				game.hud.toast("The wheelbarrow is %s" % ("in use" if f.things.values().any(func(t: Dictionary) -> bool: return t.by != 0) else "too far away. It started next to the supplies"))
-				return false
-			return p.is_on_floor() and f.grab(p.pid, near)
 		"vd":
 			var to: int = game.worker.use.get("mate", p.pid)
 			return f.call_drone(p.pid, to, game.worker.tool)

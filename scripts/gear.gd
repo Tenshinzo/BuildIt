@@ -1,6 +1,6 @@
 class_name Gear
 extends Node3D
-## Zeigt, was in Field steht: Kisten, Schubkarre, Lampen, Seilrutsche, Aufzüge, Robos, Drohnen und Besucher.
+## Zeigt, was in Field steht: Kisten, Lampen, Seilrutsche, Aufzüge, Robos, Drohnen und Besucher.
 ## Rechnet keine Spielregeln, nur Bilder, Kollision und Licht.
 
 const BOT_SIZE := 0.55
@@ -31,7 +31,7 @@ static var _m := {}
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	process_priority = 11        # nach allen Figuren, sonst hängt die Ladung der Schubkarre ein Bild hinterher
+	process_priority = 11        # nach allen Figuren, sonst hängt eine getragene Kiste ein Bild hinterher
 	site = game.site
 	site.field.changed.connect(func() -> void: _dirty = true)
 	site.bought.connect(func(_pid: int, _id: String) -> void: _dirty = true)
@@ -66,15 +66,6 @@ static func _mesh(key: String, make: Callable) -> Mesh:
 static func _crate() -> Node3D:
 	var n := Node3D.new()
 	Blend.put(Blend.SITE, "Materialkiste", n)
-	return n
-
-
-## Dieselbe Schubkarre, die eine schiebende Figur zeigt. Ursprung am Boden unter den Griffen, fährt nach -z.
-static func _barrow() -> Node3D:
-	var n := Node3D.new()
-	Robot._show(n, Robot.gear("Schubkarre")).name = "Tub"
-	Robot._show(n, Robot.gear("Schubkarrenrad")).name = "Wheel"
-	(n.get_node("Wheel") as Node3D).position = Vector3(0, 0.20, -1.14)
 	return n
 
 
@@ -190,7 +181,7 @@ func _refresh() -> void:
 
 
 func _build(id: int, q: Dictionary) -> Dictionary:
-	var node: Node3D = [_crate, _barrow, _lamp, _mast][q.kind].call()
+	var node: Node3D = {Field.CRATE: _crate, Field.LAMP: _lamp, Field.MAST: _mast}[q.kind].call()
 	add_child(node)
 	node.global_transform = q.at
 	var v := {"node": node, "kind": q.kind}
@@ -198,9 +189,6 @@ func _build(id: int, q: Dictionary) -> Dictionary:
 		Field.CRATE:
 			v.body = _body(node, Vector3(0, 0.23, 0), Vector3(0.76, 0.46, 0.48), 1, "thing", id)
 			v.fill = _heaps(node, Vector3(0.62, 0.32, 0.36), 0.08)
-		Field.BARROW:
-			v.body = _body(node, Vector3(0, 0.42, -0.62), Vector3(0.72, 0.70, 1.40), Yard.USE_LAYER, "thing", id)
-			v.fill = _heaps(node, Vector3(0.46, 0.26, 0.56), 0.40, -0.74)
 		Field.LAMP:
 			v.light = _spot(node, Vector3(0, 1.74, -0.10), -0.10, 14.0, 58.0, 18.0)
 		Field.MAST:
@@ -212,11 +200,11 @@ func _build(id: int, q: Dictionary) -> Dictionary:
 
 
 ## Je Material ein Haufen, der mit der Menge wächst
-func _heaps(to: Node3D, size: Vector3, floor_at: float, z := 0.0) -> Array:
+func _heaps(to: Node3D, size: Vector3, floor_at: float) -> Array:
 	var out := []
 	for m in 3:
 		var n := Node3D.new()
-		n.position = Vector3((m - 1) * size.x / 3.0, floor_at, z)
+		n.position = Vector3((m - 1) * size.x / 3.0, floor_at, 0.0)
 		to.add_child(n)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 11 + m
@@ -423,16 +411,11 @@ func _move_things(delta: float) -> void:
 			var holder := _holder(q.by)
 			if holder == Transform3D():
 				continue
-			goal = holder * Transform3D(Basis(), Robot.BARROW if q.kind == Field.BARROW else Robot.HAUL)
+			goal = holder * Transform3D(Basis(), Robot.HAUL)
 		var far := n.global_position.distance_to(goal.origin)
-		if q.by == 0 and n.global_transform.is_equal_approx(goal) and (q.kind != Field.BARROW or (n.get_node("Tub") as Node3D).visible):
+		if q.by == 0 and n.global_transform.is_equal_approx(goal):
 			continue
-		if q.kind == Field.BARROW:
-			# Beim Schieben zeichnet die Figur die Karre, hier bleibt nur die Ladung
-			for name: String in ["Tub", "Wheel"]:
-				(n.get_node(name) as Node3D).visible = q.by == 0
-			n.global_transform = goal
-		elif q.kind == Field.CRATE and q.by == 0 and far > 0.02 and far < 6.0:       # der Kistenaufzug fährt erst hoch, dann hinein
+		if q.kind == Field.CRATE and q.by == 0 and far > 0.02 and far < 6.0:       # der Kistenaufzug fährt erst hoch, dann hinein
 			var at := n.global_position
 			if at.y < goal.origin.y - 0.02:
 				at.y = move_toward(at.y, goal.origin.y, delta * 1.2)
@@ -453,7 +436,6 @@ func _holder(pid: int) -> Transform3D:
 
 func _own() -> void:
 	var p: Player = game.player
-	p.pushing = site.field.pushing(p.pid) >= 0
 	p.hauling = site.field.hauling(p.pid) >= 0
 
 # --- Robos ---

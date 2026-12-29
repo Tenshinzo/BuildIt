@@ -24,7 +24,6 @@ var yaw := 0.0
 var pitch := 0.0
 var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
-var pushing := false             ## schiebt die Schubkarre, setzt gear.gd
 var hauling := false             ## trägt eine Materialkiste, setzt gear.gd
 var loaded := false              ## trägt gerade sichtbar Glas, setzt panes.gd
 var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
@@ -144,9 +143,7 @@ func speed() -> float:
 	var v := WALK * (1.1 if site.has(pid, "m0") else 1.0)
 	if site.has(pid, "m1") and Input.is_physical_key_pressed(KEY_SHIFT):
 		v *= 1.5
-	if pushing:
-		v = minf(v, WALK) * 0.65
-	elif hauling:
+	if hauling:
 		v = minf(v, WALK) * 0.75
 	return v
 
@@ -180,8 +177,6 @@ func _physics_process(delta: float) -> void:
 	if hook != Vector3.INF:
 		_reel(delta)
 		return
-	if pushing:
-		jump = false
 	_fly(delta, jump or auto_jet and not is_on_floor(), want)
 	if is_on_floor():
 		if jump:

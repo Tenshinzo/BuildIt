@@ -164,20 +164,20 @@ func carried(pid: int) -> int:
 	return b[0] + b[1] + b[2]
 
 
-## Woraus man gerade nimmt und wohin man lädt: die geschobene Karre oder die Tasche
+## Woraus man gerade nimmt und wohin man lädt: die getragene Kiste oder die Tasche
 func stock(pid: int) -> Array:
-	var id := field.pushing(pid)
+	var id := field.hauling(pid)
 	return field.things[id].bag if id >= 0 else players[pid].bag
 
 
 func space(pid: int) -> int:
-	var id := field.pushing(pid)
+	var id := field.hauling(pid)
 	return field.room(id) - field.load_of(id) if id >= 0 else capacity(pid) - carried(pid)
 
 
 func add(pid: int, material: int, count: int) -> void:
 	stock(pid)[material] += count
-	if field.pushing(pid) >= 0:
+	if field.hauling(pid) >= 0:
 		field.changed.emit()
 	else:
 		var p: Dictionary = players[pid]
@@ -185,9 +185,9 @@ func add(pid: int, material: int, count: int) -> void:
 	player_changed.emit(pid)
 
 
-## Beide Hände voll: Glas, Schubkarre oder Kiste
+## Beide Hände voll: Glas oder Kiste
 func busy(pid: int) -> bool:
-	return carrying(pid) >= 0 or field.pushing(pid) >= 0 or field.hauling(pid) >= 0
+	return carrying(pid) >= 0 or field.hauling(pid) >= 0
 
 
 ## Hat hier gerade jemand selbst Hand angelegt?
@@ -725,7 +725,7 @@ func _clear_scaffold() -> void:
 
 
 func take(pid: int, material: int, count := 1) -> int:
-	var n := mini(count, space(pid)) if carrying(pid) < 0 and field.hauling(pid) < 0 else 0
+	var n := mini(count, space(pid)) if carrying(pid) < 0 else 0
 	if n > 0 and remote.is_valid():
 		remote.call(&"take", [material, n])
 	elif n > 0:
@@ -734,7 +734,7 @@ func take(pid: int, material: int, count := 1) -> int:
 
 
 func put_back(pid: int, material: int, count := 1) -> int:
-	var n := mini(count, stock(pid)[material]) if field.hauling(pid) < 0 else 0
+	var n := mini(count, stock(pid)[material])
 	if n > 0 and remote.is_valid():
 		remote.call(&"put_back", [material, n])
 	elif n > 0:
@@ -965,7 +965,7 @@ func _own(pid: int, id: String) -> void:
 	else:
 		players[pid].up[id] = true
 		players[pid].gold += int(id == "eg")
-	field._roster = 0.0          # Schubkarre und Robos kommen gleich
+	field._roster = 0.0          # Robos kommen gleich
 	player_changed.emit(pid)
 	bought.emit(pid, id)
 
@@ -1111,5 +1111,8 @@ func from_dict(d: Dictionary) -> bool:
 	while stage < plan.stages.size() and stage_progress(stage).x == stage_progress(stage).y:
 		stage += 1
 	field.unpack(d.get("field", []))
+	if shared.erase("vs"):       # die Schubkarre gab es bis Version 0.3.1, ihr Preis kommt zurück
+		money += 200.0
+	field.retire_barrow()
 	_clear_scaffold()
 	return true

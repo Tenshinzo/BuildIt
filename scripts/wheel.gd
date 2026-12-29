@@ -330,7 +330,6 @@ static func model(id: String) -> Array:
 				m.tube(MeshKit.seg(Vector3(-0.14, 0.14, 0), Vector3(0.14, -0.14, 0)), 0.028, 12))
 			return [n, 0.0]
 		"vk": return [Gear._crate(), 0.55]
-		"vs": return [Gear._barrow(), 2.2]
 		"vd": return [Gear._drone(), 0.5]
 		"ms":
 			Blend.put(Blend.GEAR, "Haken", n, Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO))

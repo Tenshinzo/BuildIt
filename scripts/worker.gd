@@ -203,7 +203,7 @@ func select(i: int, by_hand := true) -> void:
 ## Links baut, wo es etwas zu bauen gibt, sonst nimmt es Material. Was es ist, entscheidet der Moment des Drückens:
 ## Eine gehaltene Taste geht nie vom Bauen ins Nehmen über oder umgekehrt.
 func press() -> void:
-	if target < 0 and (use.has("supply") or use.has("thing")) and site.carrying(player.pid) < 0 and site.field.hauling(player.pid) < 0:
+	if target < 0 and (use.has("supply") or use.has("thing")) and site.carrying(player.pid) < 0:
 		take_held = true
 		if site.space(player.pid) <= 0:
 			sounds.play("deny")
@@ -584,8 +584,8 @@ func _carry(delta: float) -> void:
 	if use.has("thing") and site.field.things.has(use.thing):
 		_fetch = 0.055
 		var got := 0
-		# Für das Werkzeug in der Hand. Wer eine Karre schiebt, lädt alles um, was da ist.
-		var order := [tool, (tool + 1) % 3, (tool + 2) % 3] if site.field.pushing(player.pid) >= 0 else [tool]
+		# Für das Werkzeug in der Hand. Wer eine Kiste trägt, lädt alles um, was da ist.
+		var order := [tool, (tool + 1) % 3, (tool + 2) % 3] if site.field.hauling(player.pid) >= 0 else [tool]
 		for i: int in order:
 			if got == 0:
 				got = site.field.unload(player.pid, use.thing, i) if take_held else site.field.fill(player.pid, use.thing, i)
@@ -594,7 +594,7 @@ func _carry(delta: float) -> void:
 		return
 	if not use.has("supply"):
 		return
-	_fetch = 0.055 if site.field.pushing(player.pid) < 0 else 0.03
+	_fetch = 0.055 if site.field.hauling(player.pid) < 0 else 0.03
 	var m: int = use.supply
 	var n := site.take(player.pid, m) if take_held else site.put_back(player.pid, m)
 	if n > 0:
@@ -767,7 +767,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
 	_size = lerpf(_size, size, k)
-	var full := player.rifle or player.loaded or player.pushing or player.hauling or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
+	var full := player.rifle or player.loaded or player.hauling or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
 	if full:
 		_swap = 1.0
 	for i in 3:

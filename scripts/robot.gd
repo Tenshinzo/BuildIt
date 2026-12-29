@@ -24,7 +24,6 @@ const LEAP_READY := 0.14         ## Anteil eines Sprungs, in dem die Figur noch 
 const KNEEL := 0.52              ## um so viel sinken die Augen beim Knien
 const HANG_ROPE := 1.985         ## Höhe des Seils über den Füßen beim Hängen
 const HAUL := Vector3(0, 0.74, -0.52)    ## Ursprung einer getragenen Materialkiste im Raum der Figur
-const BARROW := Vector3(0, 0, -0.40)     ## Ursprung der Schubkarre im Raum der Figur
 
 var velocity := Vector3.ZERO     ## im Raum der Figur
 var grounded := true
@@ -46,7 +45,6 @@ var through := false             ## Längsschnitt, das Sägeblatt steckt im Bret
 var swap := 0.0                  ## Werkzeugwechsel, läuft von 1 auf 0
 var jet := 0.0                   ## Schub des Jetpacks, 0 bis 1
 var hover := false               ## schwebt auf der Stelle
-var push := false                ## schiebt die Schubkarre, die Figur zeigt sie dann selbst
 var haul := false                ## trägt eine Materialkiste vor dem Bauch, zeichnet gear.gd bei HAUL
 var hang := false                ## hängt an der Seilrutsche, das Seil läuft HANG_ROPE über den Füßen
 var drink := 0.0                 ## Verlauf von 0 bis 1, dazwischen ist der Becher am Mund
@@ -98,7 +96,6 @@ var _in_hand := 0                ## Werkzeug in der Hand, beim Wechsel erst noch
 var _last_tool := 0
 var _old_tool := 0
 var _fly := 0.0
-var _push := 0.0
 var _hang := 0.0
 var _kneel := 0.0
 var _pinched := false
@@ -114,7 +111,7 @@ var _radio_lamp: Node3D
 var _gun := Transform3D()        ## Schubsgewehr im Raum der Figur
 var _box: Node3D                 ## Schwebekiste, folgt mit etwas Abstand
 var _box_at := Transform3D()
-var _props := {}                 ## Name -> Node3D: Becher, Haken, Seil, Schubkarre, Seilrolle
+var _props := {}                 ## Name -> Node3D: Becher, Haken, Seil, Seilrolle
 var _arm_shown := false
 
 
@@ -398,11 +395,10 @@ func animate(delta: float) -> void:
 	_air = ease_in.call(_air, 0.0 if grounded or stunned else 1.0, 10.0)
 	_sit = ease_in.call(_sit, 1.0 if stunned else 0.0, 14.0 if stunned else 5.0)
 	_fly = ease_in.call(_fly, 1.0 if (jet > 0.05 or hover) and not grounded and not stunned else 0.0, 7.0)
-	_push = ease_in.call(_push, 1.0 if push and not stunned else 0.0, 12.0)
 	_hang = ease_in.call(_hang, 1.0 if hang and not stunned else 0.0, 14.0)
 	_kneel = ease_in.call(_kneel, 1.0 if unroll >= 0.0 and not stunned else 0.0, 7.0)
 	_climb = ease_in.call(_climb, 1.0 if climbing and not stunned else 0.0, 16.0)
-	_work = ease_in.call(_work, 1.0 if action >= 0 and not (stunned or push or hang or haul or unroll >= 0.0) else 0.0, 12.0)
+	_work = ease_in.call(_work, 1.0 if action >= 0 and not (stunned or hang or haul or unroll >= 0.0) else 0.0, 12.0)
 	_soar = ease_in.call(_soar, 1.0 if boots and not grounded and not stunned else 0.0, 14.0)
 	_rise = ease_in.call(_rise, clampf(velocity.y * 0.5 + 0.5, 0.0, 1.0), 9.0)
 	_crouch = ease_in.call(_crouch, 1.0 if boots and grounded and thrust > 0.0 else 0.0, 18.0)
@@ -450,7 +446,7 @@ func animate(delta: float) -> void:
 	hip.y -= 0.24 * _crouch + 0.44 * _land * (1.0 - _soar)
 	hip = hip.lerp(Vector3(0, 0.34, 0.02), _kneel).lerp(Vector3(0, 0.12, 0.05), _sit)
 	var swirl := Vector2(cos(_time * 3.2), sin(_time * 3.2)) * _sit
-	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.30 * _crouch - 0.80 * _land * (1.0 - _soar) - lerpf(0.02, 0.16, _rise) * _soar - 0.10 * _air * (1.0 - _hang) * (1.0 - _soar) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - 0.16 * _push - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
+	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.30 * _crouch - 0.80 * _land * (1.0 - _soar) - lerpf(0.02, 0.16, _rise) * _soar - 0.10 * _air * (1.0 - _hang) * (1.0 - _soar) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
 	var turn := sin(_phase) * 0.10 * _walk
 	var body := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, lean) * Basis(Vector3.BACK, swirl.x * 0.10 - ahead.x * 0.06 * _walk)
 	_p.pelvis.transform = Transform3D(Basis(Vector3.UP, -turn), hip)
@@ -530,7 +526,7 @@ func _prop(name: String, on: bool) -> Node3D:
 	return _props[name]
 
 
-## Eigene Figur: den rechten Arm zeichnet sonst worker.gd, beim Schieben und Hängen aber die Figur
+## Eigene Figur: den rechten Arm zeichnet sonst worker.gd, beim Tragen und Hängen aber die Figur
 func _show_arm(on: bool) -> void:
 	if _shadow_layer == 0 or on == _arm_shown:
 		return
@@ -547,7 +543,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		_old_tool = _last_tool
 		_last_tool = tool
 	_in_hand = _old_tool if swap > 0.5 else tool
-	var both := push or hang or haul or unroll >= 0.0         # beide Hände belegt, alle Werkzeuge am Gürtel
+	var both := hang or haul or unroll >= 0.0         # beide Hände belegt, alle Werkzeuge am Gürtel
 	for i in 3:
 		if _belt[i]:
 			_belt[i].visible = i != _in_hand or carry or both or rifle
@@ -643,15 +639,13 @@ func muzzle() -> Vector3:
 	return global_transform * _gun * Prank.MUZZLE
 
 
-## Wo die Hände beim Schieben und Hängen zufassen, side ist -1 für links
+## Wo die Hände beim Tragen und Hängen zufassen, side ist -1 für links
 func _busy(side: float) -> Vector3:
 	if unroll >= 0.0:
 		return MapRoll.grip(unroll, side) - Vector3(0, 0, position.z if _shadow_layer else 0.0)      # die eigene Figur steht etwas hinter den Augen
-	if haul:
-		return HAUL + Vector3(side * 0.40, 0.20, 0.10)
 	if hang:
 		return Vector3(side * 0.13, HANG_ROPE - 0.185, _ahead())
-	return BARROW + Vector3(side * 0.260, 0.795 + 0.012 * sin(_phase * 2.0) * _walk, 0.03)
+	return HAUL + Vector3(side * 0.40, 0.20, 0.10)
 
 
 ## In der eigenen Sicht hängt man etwas hinter der Seilrolle, sonst sieht man die Hände nicht
@@ -661,7 +655,7 @@ func _ahead() -> float:
 
 ## Was die linke Hand außer der Reihe tut
 func _left_job(goal: Vector3, from: Vector3, body: Basis) -> Vector3:
-	if push or hang or haul or unroll >= 0.0:
+	if hang or haul or unroll >= 0.0:
 		return _busy(-1.0)
 	if on_air and not carry and not rifle:
 		return _p.chest.transform * Vector3(-0.115, 0.330, -0.165)
@@ -697,12 +691,6 @@ func _left_props(hand: Vector3) -> void:
 		claw.transform = _bone(palm, to, front)
 		claw.position = to
 		rope.transform = _bone(palm, to, front) * Transform3D(Basis().scaled(Vector3(0.0045, maxf(line.length(), 0.01), 0.0045)), Vector3.ZERO)
-	var barrow := _prop("Schubkarre", push)
-	var wheel := _prop("Schubkarrenrad", push)
-	if push:
-		barrow.position = BARROW
-		wheel.position = BARROW + Vector3(0, 0.20, -1.14)
-		wheel.rotation.x = wrapf(wheel.rotation.x + velocity.z * get_process_delta_time() / 0.198, -PI, PI)
 	var trolley := _prop("Seilrolle", hang)
 	if hang:
 		trolley.position = Vector3(0, HANG_ROPE, _ahead())

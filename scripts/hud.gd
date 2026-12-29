@@ -433,13 +433,13 @@ func _hint() -> String:
 		return "[F]  Put it back" if worker.use.has("rack") else "[F]  Set the pane down"
 	if worker.use.has("thing") and site.field.things.has(worker.use.thing):
 		return _thing_hint(worker.use.thing)
-	if player.pushing:
-		if worker.use.has("supply"):
-			var full := site.space(player.pid) <= 0
-			return "The wheelbarrow is full" if full else "[Hold left mouse]  Load %s     (%d of %d)" % [Yard.NAMES[worker.use.supply].to_lower(), Field.BARROW_SIZE - site.space(player.pid), Field.BARROW_SIZE]
-		return "Take the wheelbarrow to a supply pile or to a crate     [G]  Let go"
 	if player.hauling:
-		return ""
+		if not worker.use.has("supply"):
+			return ""
+		var m: String = Yard.NAMES[worker.use.supply].to_lower()
+		var id := site.field.hauling(player.pid)
+		var load := "This crate is full" if site.space(player.pid) <= 0 else "[Hold left mouse]  Fill with %s" % m
+		return "%s   (%d of %d)\n%s     [Hold right mouse]  Put %s back" % [_inside(id), site.field.load_of(id), site.field.room(id), load, m]
 	if worker.use.has("lift"):
 		return "[F]  Move the lift"
 	if worker.use.has("zip"):
@@ -485,22 +485,20 @@ func _hint() -> String:
 	return ""
 
 
-func _thing_hint(id: int) -> String:
+func _inside(id: int) -> String:
 	var bag: Array = site.field.things[id].bag
-	var barrow: bool = site.field.things[id].kind == Field.BARROW
-	var inside := "%s   %d stone, %d wood, %d screws" % ["Wheelbarrow" if barrow else "Crate", bag[0], bag[1], bag[2]]
+	return "Crate   %d stone, %d wood, %d screws" % [bag[0], bag[1], bag[2]]
+
+
+func _thing_hint(id: int) -> String:
+	var inside := _inside(id)
 	var m: String = Yard.NAMES[worker.tool].to_lower()
-	if player.pushing:
+	if player.hauling:           # von Kiste zu Kiste
 		return inside + "\n[Hold left mouse]  Load     [Hold right mouse]  Unload"
-	if player.hauling:
-		return inside
 	inside += "\n" + ("" if worker.target >= 0 else "[Hold left mouse]  Take %s     " % m) + "[Hold right mouse]  Put %s in" % m
-	if barrow:
-		inside += "     [G]  Push"
-	else:
-		inside += "     [G]  Carry"
-		if site.shared.has("vx"):
-			inside += "\n[R]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")
+	inside += "     [G]  Carry"
+	if site.shared.has("vx"):
+		inside += "\n[R]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")
 	return inside
 
 

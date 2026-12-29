@@ -112,7 +112,7 @@ static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
 			b.encode_half(30 + i * 2, s[0][i] - p.global_position[i])
 			b.encode_s8(36 + i, roundi(s[1][i] * 127.0))
 			b.encode_s8(39 + i, roundi(s[2][i] * 127.0))
-	b[42] = int(p.jet > 0.0) | int(p.hovering) << 1 | int(p.pushing) << 2 | int(p.hanging()) << 3 | int(p.sip > 0.0) << 4 | int(p.toss > 0.0) << 5 | int(p.hook != Vector3.INF) << 6 | int(p.warp > 0.0) << 7
+	b[42] = int(p.jet > 0.0) | int(p.hovering) << 1 | int(p.hanging()) << 3 | int(p.sip > 0.0) << 4 | int(p.toss > 0.0) << 5 | int(p.hook != Vector3.INF) << 6 | int(p.warp > 0.0) << 7
 	if p.hook != Vector3.INF:
 		for i in 3:
 			b.encode_half(43 + i * 2, p.hook[i] - p.global_position[i])
@@ -250,7 +250,6 @@ func _moves(s: Dictionary, delta: float) -> void:
 	robot.swap = _swap
 	robot.jet = 1.0 if s.more & 1 else 0.0
 	robot.hover = bool(s.more & 2)
-	robot.push = bool(s.more & 4)
 	robot.haul = site != null and site.field.hauling(pid) >= 0
 	_jet.fly(robot.jet > 0.0 or robot.hover, maxf(robot.jet, 0.25 if Vector2(robot.velocity.x, robot.velocity.z).length() > 1.0 else 0.0))
 	robot.hang = bool(s.more & 8)

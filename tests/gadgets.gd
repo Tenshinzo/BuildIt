@@ -1,5 +1,5 @@
 extends "res://tests/climb.gd"
-## Benutzt jedes Gerät einmal über echte Tasten: Kiste, Schubkarre, Lampen, Jetpack, Seilhaken, Seilrutsche,
+## Benutzt jedes Gerät einmal über echte Tasten: Kiste, Lampen, Jetpack, Seilhaken, Seilrutsche,
 ## Aufzug, Robos, Drohne, Rückruf, Kaffee. Mit Fenster entstehen dabei Bilder in shots/g_*.jpg.
 ## godot --headless --path . -- run=gadgets
 ## Nach einer Korrektur nur das betroffene Gerät: run=gadgets only=robos,haken
@@ -75,7 +75,7 @@ func _ready() -> void:
 	get_tree().quit(int(fails > 0))
 
 
-const LIST := ["kiste", "karre", "lampen", "jetpack", "haken", "aufzug", "seil", "rueckruf", "kaffee", "rad", "drohne", "tasten", "robos", "einsicht", "karte"]
+const LIST := ["kiste", "lager", "lampen", "jetpack", "haken", "aufzug", "seil", "rueckruf", "kaffee", "rad", "drohne", "tasten", "robos", "einsicht", "karte"]
 const HIGH := 6.0
 
 var _top := Vector3.INF
@@ -159,41 +159,34 @@ func _kiste() -> void:
 	check(not f.things[crate].auto, "R bestellt die Drohnen ab")
 
 
-func _karre() -> void:
+## Mit der Kiste in den Händen am Lager: links füllt, rechts leert, die Tasche bleibt, wie sie ist.
+func _lager() -> void:
 	var s: Site = game.site
 	var p: Player = game.player
 	var f := s.field
-	await own("vs")
-	var cart := of_kind(Field.BARROW)
-	check(cart >= 0, "Schubkarre steht beim Lager")
-	await look("karre_steht", Field.BARROW_HOME + Vector3(1.6, 1.3, 1.6), Field.BARROW_HOME + Vector3(0, 0.4, -0.6))
-	await _put(Field.BARROW_HOME + Vector3(0, 0, 0.5))
-	await aim(Field.BARROW_HOME + Vector3(0, 0.5, -0.6))
-	await tap(KEY_G)
-	await _wait(0.4)
-	check(p.pushing, "Schubkarre wird geschoben")
-	s.players[1].bag = [0, 0, 0]
+	await own("vk")
+	if of_kind(Field.CRATE) < 0:
+		f.place(1, Field.CRATE, Transform3D(Basis(), Vector3(4, 0, 9)))
+	var crate := of_kind(Field.CRATE)
+	f.things[crate].bag = [0, 0, 0]
+	s.players[1].bag = [4, 0, 0]
+	f.grab(1, crate)
 	await _put(World.DEPOT + Vector3(0.6, 0, -2.2))
 	await aim(World.DEPOT + Vector3(2.5, 0.35, -2.2))
-	await mouse(true)
-	await _wait(1.5)
-	await mouse(false)
-	check(f.load_of(cart) > 20, "Schubkarre am Lager beladen: %d" % f.load_of(cart))
-	await _put(Vector3(0.0, 0, 12.0))
-	await aim(Vector3(0, 1.0, 5.0))
-	p.pitch = -0.45
-	await shot("karre_schieben")
-	var from := p.global_position
-	key(KEY_W, true)
-	key(KEY_SHIFT, true)
-	await _wait(1.0)
-	await look("karre_fahrt", p.global_position + Vector3(3.0, 1.6, -2.0), p.global_position + Vector3(0, 0.8, -0.6))
-	key(KEY_W, false)
-	key(KEY_SHIFT, false)
-	check(p.global_position.distance_to(from) > 1.0, "Schieben geht voran, %.1f m" % p.global_position.distance_to(from))
-	await tap(KEY_F)
 	await _wait(0.2)
-	check(not p.pushing and f.things[cart].by == 0, "Schubkarre abgestellt")
+	check(p.hauling and "Fill with stone" in game.hud._hint(), "Hinweis am Lager: %s" % game.hud._hint())
+	await mouse(true)
+	await _wait(3.5)
+	await mouse(false)
+	check(f.load_of(crate) == f.room(crate) and s.players[1].bag == [4, 0, 0], "Links füllt die getragene Kiste: %s" % [f.things[crate].bag])
+	check("full" in game.hud._hint(), "Voll steht im Hinweis")
+	await shot("kiste_lager")
+	_right(true)
+	await _wait(0.6)
+	_right(false)
+	check(f.load_of(crate) < f.room(crate) - 5 and s.players[1].bag == [4, 0, 0], "Rechts leert sie: %s" % [f.things[crate].bag])
+	await tap(KEY_G)
+	check(not p.hauling, "Und wieder abgestellt")
 
 
 func _lampen() -> void:
@@ -360,7 +353,7 @@ func _kaffee() -> void:
 ## Auswahlrad: Mausradtaste halten, ziehen, loslassen
 func _rad() -> void:
 	var g: Gadgets = game.gadgets
-	await own("vk vs vd ms mz mr ro ia im iv if")
+	await own("vk vd ms mz mr ro ia im iv if")
 	await _put(Vector3(0.5, 0, 12.0))
 	await aim(Vector3(0, 1.5, 3.0))
 	var yaw: float = game.player.yaw
