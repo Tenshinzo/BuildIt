@@ -20,6 +20,7 @@ func _wait(s: float) -> void:
 func _ready() -> void:
 	Sounds.set_volume(1.0)
 	game.player.active = false
+	game.weld.set_process(false)      # es meldet sonst in jedem Bild "kein Schweißen"
 	AudioServer.add_bus_effect(0, rec)
 	await _wait(0.5)
 	rec.set_recording_active(true)
