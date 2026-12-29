@@ -15,6 +15,7 @@ const LIST := {
 	"im": "Set down the floodlight mast",
 	"iv": "Preview this section",
 	"if": "Colour filter",
+	"sn": "Get out the sniper rifle",
 }
 const RECALL := 600.0
 const RECALL_BACK := 120.0       ## so lange kann man zurückspringen
@@ -73,6 +74,8 @@ func hint() -> String:
 	var text: String = LIST[current]
 	if site.field.hauling(p.pid) >= 0:
 		return "[G]  Set the crate down"
+	if game.prank.out:
+		return game.prank.hint()
 	match current:
 		"vk":
 			if site.field.count(Field.CRATE) >= site.field.most(Field.CRATE):
@@ -143,6 +146,9 @@ func _floor() -> Transform3D:
 func use() -> void:
 	var f: Field = game.site.field
 	var pid: int = game.player.pid
+	if game.prank.out:
+		game.prank.put_away()
+		return
 	if f.hauling(pid) >= 0:                   # die getragene Kiste abstellen, egal welches Gerät gewählt ist
 		var at := _floor()
 		var ok := at.origin.is_finite() and f.let_go(pid, at)
@@ -244,6 +250,8 @@ func _do(id: String) -> bool:
 		"if":
 			filter = not filter
 			return true
+		"sn":
+			return game.prank.take_out()
 	return false
 
 

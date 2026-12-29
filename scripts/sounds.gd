@@ -34,6 +34,11 @@ const LIST := {
 	"stage": [1, -12.0, 1, false],
 	"buy": [1, -12.0, 2, false],
 	"bench": [1, -13.0, 1, false],
+	"shove_shot": [3, -13.0, 2, true],
+	"shove_hit": [3, -12.0, 2, true],
+	"bonk": [3, -12.0, 2, true],
+	"radio_on": [1, -26.0, 2, false],
+	"radio_off": [1, -26.0, 2, false],
 }
 ## Laufende Werkzeuge: Name -> [Lautstärke in dB, läuft hoch und aus wie ein Motor].
 ## Bewusst leiser als die Hammerschläge, denn sie sind minutenlang zu hören.
@@ -46,12 +51,13 @@ const LOOPS := {
 	"circular_loop": [-10.0, true],
 }
 ## Meldungen der Oberfläche hallen nicht im Raum.
-const FLAT: Array[String] = ["deny", "perfect", "done", "stage", "buy"]
+const FLAT: Array[String] = ["deny", "perfect", "done", "stage", "buy", "radio_on", "radio_off"]
 ## Sind aufeinander gestimmt. Eine andere Tonhöhe würde schief klingen, play() übergeht sie hier.
 const TUNED: Array[String] = ["perfect", "done", "stage"]
 const MATERIALS: Array[String] = ["take_stone", "take_wood", "take_screws"]
 const SILENT := -80.0
 const VOICES := &"Voices"         ## Stimmen der Mitspieler
+const RADIO := &"Radio"           ## Stimmen aus dem Funkgerät, schmal und leicht verzerrt
 
 var _one := {}
 var _loops := {}
@@ -232,6 +238,20 @@ func _buses() -> void:
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, VOICES)
 	AudioServer.set_bus_send(AudioServer.bus_count - 1, &"Master")
+	AudioServer.add_bus()
+	var on_air := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(on_air, RADIO)
+	AudioServer.set_bus_send(on_air, VOICES)
+	var low := AudioEffectHighPassFilter.new()
+	low.cutoff_hz = 380.0
+	var high := AudioEffectLowPassFilter.new()
+	high.cutoff_hz = 3000.0
+	var rough := AudioEffectDistortion.new()
+	rough.mode = AudioEffectDistortion.MODE_OVERDRIVE
+	rough.drive = 0.12
+	rough.post_gain = -2.0
+	for e: AudioEffect in [low, rough, high]:
+		AudioServer.add_bus_effect(on_air, e)
 	for q in [[&"Work", _reverb], [&"Outside", _muffle]]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1

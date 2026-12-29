@@ -10,6 +10,7 @@ signal friends
 signal leave
 signal report
 signal unstuck
+signal peace                      ## Schubsen erlauben oder verbieten
 
 const SAVE := "user://settings.cfg"
 const LIMITS: Array[int] = [0, 60, 90, 120]
@@ -28,6 +29,8 @@ var _fps: Button
 var _limit: Button
 var _skip: Button
 var _away: Button
+var _peace: Button
+var rules := func() -> Array: return [false, true]      ## [friedlich, darf ich das ändern]
 var _note := UiKit.label("", 17, UiKit.MUTED)
 var tutorial := false       ## im Vogelhaus: überspringen statt Freunde
 var trained := false
@@ -66,7 +69,16 @@ func setup() -> void:
 	rows.add_child(go)
 	var f2 := UiKit.button("Friends")
 	f2.pressed.connect(func() -> void: friends.emit())
-	rows.add_child(f2)
+	var team := HBoxContainer.new()
+	team.add_theme_constant_override("separation", 10)
+	rows.add_child(team)
+	f2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	team.add_child(f2)
+	_peace = UiKit.button("")
+	_peace.pressed.connect(func() -> void: peace.emit())
+	_peace.tooltip_text = "On: nobody can shove teammates with the hammer or the sniper rifle"
+	_peace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	team.add_child(_peace)
 	var stuck := UiKit.button("Unstuck: take me to free ground")
 	stuck.pressed.connect(func() -> void: unstuck.emit())
 	rows.add_child(stuck)
@@ -90,10 +102,15 @@ func setup() -> void:
 	rows.add_child(_slider("Mouse speed", 0.2, 3.0, sensitivity, func(v: float) -> void: sensitivity = v; _apply()))
 	_tips = UiKit.button("")
 	_tips.pressed.connect(func() -> void: tips = not tips; _apply())
-	rows.add_child(_tips)
+	var help := HBoxContainer.new()
+	help.add_theme_constant_override("separation", 10)
+	rows.add_child(help)
+	_tips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help.add_child(_tips)
 	var again := UiKit.button("Show tips again")
 	again.pressed.connect(func() -> void: tips = true; tips_again.emit(); _apply())
-	rows.add_child(again)
+	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help.add_child(again)
 	_fps = UiKit.button("")
 	_fps.pressed.connect(func() -> void: fps = not fps; _apply())
 	rows.add_child(_fps)
@@ -120,6 +137,8 @@ func open(on_site: bool) -> void:
 	_site[0].visible = on_site and not tutorial and not sandbox
 	for b in _tools:
 		b.visible = on_site and sandbox
+	_peace.visible = on_site and not tutorial
+	refresh()
 	_skip.visible = on_site and tutorial and not trained
 	_away.text = "Back to the start screen" if tutorial or sandbox else "Save and leave"
 	_note.text = "Tutorial. The birdhouse is not saved." if tutorial else "Test build. Your site is saved automatically."
@@ -127,6 +146,15 @@ func open(on_site: bool) -> void:
 		_note.text = "Test world. Nothing here is saved."
 	reset_size()
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+
+
+## Friedlich gilt für die ganze Baustelle, ändern kann es nur der Host.
+func refresh() -> void:
+	if _peace == null:
+		return
+	var now: Array = rules.call()
+	_peace.text = "%s%s" % ["Peaceful: On" if now[0] else "Peaceful: Off", "" if now[1] else " (set by host)"]
+	_peace.disabled = not now[1]
 
 
 func _slider(text: String, low: float, high: float, value: float, on_change: Callable) -> Control:

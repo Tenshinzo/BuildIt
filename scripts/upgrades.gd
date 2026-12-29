@@ -2,6 +2,7 @@ class_name Upgrades
 extends RefCounted
 ## Der Upgrade-Baum. Kennungen sind dieselben wie in der Planung, Preise und Wirkungen auf die Größe des Hauses abgestimmt.
 ## sb (Kurvenblatt) und sd (Diamantblatt) lohnen sich erst am großen Gebäude und in der Testwelt: Am Haus gibt es keine Bögen und nur acht Ecksteine zum Sägen.
+## sn (Schubsgewehr) ist nur Spaß und bleibt bei 100, auch am großen Gebäude.
 ## "shared" gilt für alle auf der Baustelle, der Rest nur für den, der es kauft.
 
 ## Bereiche der Werkbank in dieser Reihenfolge. "sub" ist die Überschrift innerhalb des Bereichs.
@@ -13,6 +14,7 @@ const GROUPS := {
 	"Moving": "Get around the site",
 	"Insight": "See more, day and night",
 	"Robots": "Small helpers that work for you",
+	"Fun": "Not useful at all, but good for a laugh",
 }
 
 const LIST: Array[Dictionary] = [
@@ -73,6 +75,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "v4", "sub": "Bag", "name": "Hover crate", "group": "Material", "price": 1580, "need": ["v3"], "text": "Carry 110. The crate floats along behind you."},
 	{"id": "vz", "sub": "Less waste", "name": "Hardly any offcuts", "group": "Material", "price": 150, "need": ["v0"], "text": "Each piece of material lasts 20 % longer."},
 	{"id": "vg", "sub": "Sharing", "name": "Throwing", "group": "Material", "price": 70, "need": [], "text": "Throw material to teammates up to 15 m away. Hold E while looking at them."},
+	{"id": "wt", "sub": "Sharing", "name": "Walkie-talkie", "group": "Material", "price": 200, "need": [], "text": "Hold X to talk to teammates anywhere on the site. They need a walkie-talkie too."},
 	{"id": "vm", "sub": "Sharing", "name": "Material radio", "group": "Material", "price": 160, "need": ["vg"], "text": "See what your teammates carry and what they are running out of."},
 	{"id": "va", "sub": "Sharing", "name": "Delivery pay I", "group": "Material", "price": 170, "need": ["vg"], "text": "Material you hand to a teammate earns 20 % more when it is used, instead of 10 %."},
 	{"id": "vl", "sub": "Sharing", "name": "Delivery pay II", "group": "Material", "price": 460, "need": ["va"], "text": "Material you hand over earns 30 % more."},
@@ -117,6 +120,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "rh", "sub": "Reach", "name": "Hover module", "group": "Robots", "price": 950, "need": ["rk", "mj"], "text": "Robots also reach the roof."},
 	{"id": "ro", "sub": "Orders", "name": "Work order", "group": "Robots", "price": 240, "need": ["r1"], "text": "Mark a spot. Your robots work there first."},
 	{"id": "rv", "sub": "Orders", "name": "Foreman", "group": "Robots", "price": 1810, "need": ["rz", "ro"], "text": "Robots start with the parts that others are waiting for."},
+	{"id": "sn", "sub": "Pranks", "name": "Sniper rifle", "group": "Fun", "price": 100, "need": [], "text": "Shoots foam balls that shove your teammates around. Nobody gets hurt or loses anything. One shot every 4 seconds."},
 ]
 
 

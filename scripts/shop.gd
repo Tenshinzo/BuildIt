@@ -15,6 +15,8 @@ const HANDBOOK := [
 	["Blueprint map", -1, "Press M on flat ground to roll it out, press M again or walk away to pack it up. Coloured parts can be worked on now, the colour shows the tool. Pale parts are finished."],
 	["Jetpack", -1, "Jump, let go of Space, then press and hold it again. The tank refills on the ground. With hover jets you stay in the air when you let go, and Ctrl brings you down. Shift gives a push forward with the afterburner."],
 	["Robots", -1, "Every robot does one job and belongs to the player who bought it. It fetches its own material, stays out of the way of parts you are working on and earns for the shared purse. Without climbing feet it only reaches what can be done from the ground or the floor."],
+	["Talking", -1, "Press V to switch your microphone on or off. Players near you hear you. With a walkie-talkie, hold X and everybody else who has one hears you across the whole site."],
+	["Shoving", -1, "Hold the hammer, stand close to a teammate and click: a harmless shove. It only works when you are not aiming at a part. The sniper rifle does the same from far away. Falling after a shove never hurts, and carried glass stays whole. The host can switch all of this off with Peaceful in the menu."],
 	["Money", -1, "Later sections pay better: €0.70 for each point of work on the first one, then €1.60, €3.50 and €7. In multiplayer all players earn into one shared purse. Most upgrades belong to the player who buys them, those marked \"for everybody\" work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
 ]
 

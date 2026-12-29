@@ -67,23 +67,15 @@ func _draw() -> void:
 	modulate.a = _show
 	var n := _all.size()
 	var step := TAU / n
-	var gap := 0.018 if n > 1 else 0.0
+	var gap := 0.018 if n > 1 else 0.002      # ganz geschlossen ließe sich der Ring nicht füllen
 	for i in n:
 		var mid := i * step - PI * 0.5
 		var on := i == pick
 		var out := OUTER + (12.0 if on else 0.0)
-		var tint := Color(UiKit.SAFETY, 0.94) if on else Color(UiKit.INK, 0.84)
-		var edge := Color(0.10, 0.075, 0.02) if on else Color(Sheet.LINE, 0.65)
-		if n == 1:               # ein ganzer Ring ist kein gültiges Vieleck, zwei halbe schon
-			for half: float in [0.0, PI]:
-				draw_colored_polygon(_ring(half, half + PI, INNER, out), tint)
-			for r: float in [INNER, out]:
-				draw_arc(Vector2.ZERO, r, 0, TAU, 96, edge, 2.5, true)
-		else:
-			var shape := _ring(mid - step * 0.5 + gap, mid + step * 0.5 - gap, INNER, out)
-			draw_colored_polygon(shape, tint)
-			shape.append(shape[0])
-			draw_polyline(shape, edge, 2.5 if on else 1.5, true)
+		var shape := _ring(mid - step * 0.5 + gap, mid + step * 0.5 - gap, INNER, out)
+		draw_colored_polygon(shape, Color(UiKit.SAFETY, 0.94) if on else Color(UiKit.INK, 0.84))
+		shape.append(shape[0])
+		draw_polyline(shape, Color(0.10, 0.075, 0.02) if on else Color(Sheet.LINE, 0.65), 2.5 if on else 1.5, true)
 		_icon(_all[i], Vector2.from_angle(mid) * (INNER + out) * 0.5, Color(0.10, 0.075, 0.02) if on else UiKit.PAPER)
 	draw_circle(Vector2.ZERO, INNER - 10.0, Color(UiKit.INK, 0.90))
 	draw_arc(Vector2.ZERO, INNER - 10.0, 0, TAU, 72, Color(Sheet.LINE, 0.65), 1.5, true)
@@ -192,3 +184,11 @@ func _icon(id: String, at: Vector2, ink: Color) -> void:
 		"if":        # Farbfilter
 			for q: Array in [[0, -10], [-11, 9], [11, 9]]:
 				ring.call(q[0], q[1], 15.0)
+		"sn":        # Schubsgewehr
+			line.call([[-34, 2], [-18, -2], [14, -2]])
+			line.call([[14, -2], [36, -2]], 5.0)
+			line.call([[-34, 2], [-34, 14], [-16, 6], [8, 6], [8, -2]])
+			line.call([[-10, 6], [-14, 20]])
+			line.call([[-14, -12], [8, -12]], 5.0)
+			line.call([[-8, -12], [-8, -2]], 2.5)
+			line.call([[2, -12], [2, -2]], 2.5)

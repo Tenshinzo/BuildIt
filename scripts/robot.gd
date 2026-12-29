@@ -53,6 +53,8 @@ var drink := 0.0                 ## Verlauf von 0 bis 1, dazwischen ist der Bech
 var unroll := -1.0               ## Verlauf der Blaupause (MapRoll.progress), solange sie daran kniet, sonst -1
 var map_out := false             ## die Karte liegt am Boden, am Gürtel fehlt sie dann
 var hook := Vector3.INF          ## Seilhaken in der Welt, INF ist keiner
+var rifle := false               ## hält das Schubsgewehr im Anschlag
+var on_air := false              ## spricht ins Funkgerät: Lämpchen an, linke Hand am Gerät
 var throwing := 0.0              ## Weitwurf, läuft von 1 auf 0
 var warp := 0.0                  ## Verlauf des Rückrufs, 0 bis 1
 var boots := false:              ## Helfer-Robo: Düsen in den Füßen, eigene Haltung in der Luft und beim Landen
@@ -108,6 +110,8 @@ var _land := 0.0
 var _landing := 0.0
 var _map: Node3D                 ## Blaupause am Gürtel, solange sie nicht ausgerollt ist
 var _flames: Array[Node3D] = []
+var _radio_lamp: Node3D
+var _gun := Transform3D()        ## Schubsgewehr im Raum der Figur
 var _box: Node3D                 ## Schwebekiste, folgt mit etwas Abstand
 var _box_at := Transform3D()
 var _props := {}                 ## Name -> Node3D: Becher, Haken, Seil, Schubkarre, Seilrolle
@@ -204,7 +208,7 @@ static func _flame() -> ShaderMaterial:
 const BOX := Transform3D(Basis(), Vector3(0.10, 0.80, 1.05))      ## Platz der Schwebekiste
 
 ## Was man an der Figur sieht
-const VISIBLE: Array[String] = ["v0", "v1", "v2", "v3", "v4", "m0", "m1", "mk", "mj", "mt", "mh", "mu", "mn", "t0", "tg", "il", "is", "ik", "rk", "rh"]
+const VISIBLE: Array[String] = ["v0", "v1", "v2", "v3", "v4", "m0", "m1", "mk", "mj", "mt", "mh", "mu", "mn", "t0", "tg", "il", "is", "ik", "rk", "rh", "wt"]
 
 
 ## Upgrades und Werkzeugstufen eines Spielers anziehen
@@ -256,6 +260,12 @@ func equip(on: Dictionary, tiers: Array) -> void:
 	if on.ik:
 		add.call("pelvis", "Kartenrolle")
 		_map = _gear[-1]
+	_radio_lamp = null
+	if on.wt:
+		add.call("chest", "Funkgeraet")
+		add.call("chest", "Funklicht")
+		_radio_lamp = _gear[-1]
+		_radio_lamp.visible = false
 	if on.rh:
 		add.call("pelvis", "Schwebemodul")
 	if on.rk:
@@ -489,6 +499,8 @@ func _far() -> float:
 func _extras(delta: float) -> void:
 	if _map:
 		_map.visible = unroll < 0.0 and not map_out
+	if _radio_lamp:
+		_radio_lamp.visible = on_air
 	var fire := maxf(jet, 0.32 if hover else 0.0)
 	for i in _flames.size():
 		_flames[i].visible = fire > 0.02
@@ -538,7 +550,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var both := push or hang or haul or unroll >= 0.0         # beide Hände belegt, alle Werkzeuge am Gürtel
 	for i in 3:
 		if _belt[i]:
-			_belt[i].visible = i != _in_hand or carry or both
+			_belt[i].visible = i != _in_hand or carry or both or rifle
 	# Linke Hand: schwingt mit, hilft bei der Arbeit, geht beim Sturz an den Helm
 	var from := hip + body * Vector3(-SHOULDER.x, SHOULDER.y, 0)
 	var free := Vector3(-0.05, -0.47 + 0.10 * _walk, -0.05 - sin(_phase) * 0.24 * _walk)
@@ -549,6 +561,13 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var goal := from + free
 	if carry:
 		goal = pane * (Panes.GRIP * Vector3(-1, 1, 1))
+	var gun := _prop("Schubsgewehr", rifle)
+	if rifle:
+		_gun = Transform3D(Basis(Vector3.RIGHT, pitch), hip + body * SHOULDER + Vector3(-0.085, 0.045, 0) + aim * 0.30)
+		gun.transform = _gun
+		if _shadow_layer:        # das eigene zeichnet prank.gd, hier zählt nur der Schatten
+			(gun as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		goal = _gun * Prank.FORE
 	goal = _left_job(goal, from, body)
 	goal.y = maxf(goal.y, 0.05)
 	_hand[0] = goal if not _started else (_hand[0] as Vector3).lerp(goal, ease_hand)
@@ -558,10 +577,11 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	var front := aim.lerp(Vector3.FORWARD, 0.5)
 	_p.upper0.transform = _bone(from, q[0], front)
 	_p.lower0.transform = _bone(q[0], q[1], front) * Transform3D(Basis().scaled(Vector3(1, lower / LOWER, 1)), Vector3.ZERO)
-	if _shadow_layer and _carried != carry:      # eigene Figur: beim Tragen zeichnet panes.gd auch den linken Arm
-		_carried = carry
+	var drawn := carry or rifle
+	if _shadow_layer and _carried != drawn:      # eigene Figur: beim Tragen zeichnet panes.gd auch den linken Arm
+		_carried = drawn
 		for m: GeometryInstance3D in _p.upper0.find_children("*", "MeshInstance3D", true, false) + _p.lower0.find_children("*", "MeshInstance3D", true, false):
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if carry else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if drawn else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	_left_props(q[1])
 	_show_arm(both)
@@ -601,7 +621,12 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 			_tool.queue_free()
 		_tool = ToolModels.make(_in_hand, t)
 		add_child(_tool)
-	_tool.visible = not carry
+	_tool.visible = not carry and not rifle
+	if rifle:
+		_hand[1] = _gun * Vector3(0, -0.03, 0.012)
+		_arm.pose(from, _hand[1], _gun.basis.y, pole)
+		_started = true
+		return
 	if carry:
 		_hand[1] = pane * Panes.GRIP
 		_arm.pose(from, _hand[1], pane.basis.y, pole)
@@ -611,6 +636,11 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	ToolPose.run(_tool, _in_hand, t, _time * 9.5 * _work, _spin)
 	_arm.pose(from, x * grip[0], x.basis * grip[1], pole)
 	_started = true
+
+
+## Mündung des Schubsgewehrs in der Welt
+func muzzle() -> Vector3:
+	return global_transform * _gun * Prank.MUZZLE
 
 
 ## Wo die Hände beim Schieben und Hängen zufassen, side ist -1 für links
@@ -633,6 +663,8 @@ func _ahead() -> float:
 func _left_job(goal: Vector3, from: Vector3, body: Basis) -> Vector3:
 	if push or hang or haul or unroll >= 0.0:
 		return _busy(-1.0)
+	if on_air and not carry and not rifle:
+		return _p.chest.transform * Vector3(-0.115, 0.330, -0.165)
 	if hook != Vector3.INF:
 		return from + (to_local(hook) - from).normalized() * 0.50
 	if throwing > 0.0:

@@ -352,6 +352,8 @@ func _process(delta: float) -> void:
 	_cap.text = "Bag  %d / %d" % [site.carried(pid), site.capacity(pid)]
 	_bag.queue_redraw()
 	_prompt.text = _hint()
+	if worker.can_whack():
+		_prompt.text += "     [Click]  Shove"
 	_pop = move_toward(_pop, 0.0, delta * 3.0)
 	_voices()
 	_measure(delta)
@@ -364,11 +366,14 @@ func _voices() -> void:
 	if not _mic.visible:
 		return
 	_mic.text = "[V]  Microphone off" if not mic.enabled else ("[V]  Microphone on   •))" if mic.sending else "[V]  Microphone on")
-	_mic.add_theme_color_override("font_color", UiKit.MUTED if not mic.enabled else (UiKit.GOOD if mic.sending else UiKit.PAPER))
+	if site.has(player.pid, "wt"):
+		_mic.text += "\n[X]  On the radio" + ("   •))" if mic.sending else "") if player.on_air else "\n[X]  Hold to use the radio"
+	_mic.add_theme_color_override("font_color", UiKit.GOOD if player.on_air else UiKit.MUTED if not mic.enabled else (UiKit.GOOD if mic.sending else UiKit.PAPER))
 	for pid: int in _names:
 		if net.people.has(pid):
-			var on: bool = mic.sending if pid == player.pid else net.mates.has(pid) and net.mates[pid].voice.talking > 0.0
-			_names[pid].text = net.people[pid].name + _stock(pid) + ("   •))" if on else ("   (muted)" if net.muted.has(pid) else ""))
+			var radio: bool = player.on_air and mic.sending if pid == player.pid else net.mates.has(pid) and net.mates[pid].radio.talking > 0.0
+			var on: bool = radio or (mic.sending if pid == player.pid else net.mates.has(pid) and net.mates[pid].voice.talking > 0.0)
+			_names[pid].text = net.people[pid].name + _stock(pid) + ("   radio •))" if radio else "   •))" if on else ("   (muted)" if net.muted.has(pid) else ""))
 
 
 ## Materialfunk: was ein Mitspieler dabeihat und was ihm ausgeht

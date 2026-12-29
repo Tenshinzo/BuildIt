@@ -8,6 +8,7 @@ signal packet(data: PackedByteArray)
 const HOLD := 0.35              ## Sekunden, die nach dem letzten lauten Moment weiterlaufen
 
 var enabled := false
+var radio := false              ## Funktaste gedrückt: aufnehmen, auch wenn das Mikrofon aus ist
 var testing := false            ## Mikrofontest: aufnehmen, auch wenn es aus ist
 var threshold := 0.02
 var gain := 1.0
@@ -28,13 +29,21 @@ func set_enabled(on: bool) -> void:
 	_refresh()
 
 
+func set_radio(on: bool) -> void:
+	if on == radio:
+		return
+	radio = on
+	if not enabled and not testing:      # läuft das Mikrofon schon, schneidet das Umschalten nichts ab
+		_refresh()
+
+
 func set_testing(on: bool) -> void:
 	testing = on
 	_refresh()
 
 
 func _refresh() -> void:
-	AudioServer.set_input_device_active(enabled or testing)
+	AudioServer.set_input_device_active(enabled or testing or radio)
 	_raw.clear()
 	_ahead.clear()
 	_at = 0.0
@@ -47,7 +56,7 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	if not enabled and not testing:
+	if not enabled and not testing and not radio:
 		return
 	level = maxf(0.0, level - delta * 1.5)
 	var n := AudioServer.get_input_frames_available()

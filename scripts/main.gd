@@ -26,6 +26,7 @@ var flow := Flow.new()
 var gear := Gear.new()
 var gadgets := Gadgets.new()
 var chart := Chart.new()
+var prank := Prank.new()
 var wheel := Wheel.new()
 var jet := JetSound.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
@@ -138,6 +139,8 @@ func _ready() -> void:
 	add_child(gear)
 	gadgets.game = self
 	add_child(gadgets)
+	prank.game = self
+	add_child(prank)
 	hud.gadgets = gadgets
 	wheel.gadgets = gadgets
 	ui.add_child(wheel)
@@ -193,6 +196,11 @@ func _ready() -> void:
 			if not site.has(player.pid, u.id):
 				site._own(player.pid, u.id)
 		menu.closed.emit())
+	menu.rules = func() -> Array: return [site.peaceful, net.state != Net.GUEST]
+	menu.peace.connect(func() -> void: 
+		net.set_peaceful(not site.peaceful)
+		menu.refresh()
+		hud.toast("Peaceful is on: nobody can shove teammates" if site.peaceful else "Peaceful is off: hammer and sniper rifle can shove teammates"))
 	menu.restart.connect(func() -> void: _start_over(); menu.closed.emit())
 	start.skip.connect(_skip)
 	player.crashed.connect(func(_h: float) -> void:
@@ -440,14 +448,17 @@ func _wire_net() -> void:
 		net.leave())
 	net.notice.connect(hud.toast)
 	mic.packet.connect(func(data: PackedByteArray) -> void:
-		if mic.enabled:
-			net.speak(data))
+		if mic.enabled or mic.radio:
+			net.speak(data, mic.radio))
 	net.changed.connect(func() -> void:
 		hud.show_people(net)
+		menu.refresh()
 		site.crew = net.people.keys()
 		_grow_bench()
 		if not net.active() and mic.enabled:
-			mic.set_enabled(false))
+			mic.set_enabled(false)
+		if not net.active():
+			_radio(false))
 	net.received.connect(func(who: String, material: int, count: int) -> void:
 		sounds.take(material, 0.8)
 		hud.gift(who, material, count))
@@ -532,8 +543,28 @@ func _capture(on: bool) -> void:
 	worker.release()
 	worker.take_held = false
 	worker.back_held = false
+	_radio(false)
+	prank.aiming = false
 	wheel.cancel()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
+## Funktaste gedrückt oder losgelassen. Wer kein Funkgerät hat, hört und sendet nichts.
+func _radio(on: bool) -> void:
+	on = on and net.active() and site.has(player.pid, "wt")
+	if on == player.on_air:
+		return
+	player.on_air = on
+	if on:
+		if not net.mates.keys().any(func(pid: int) -> bool: return site.has(pid, "wt")):
+			hud.toast("Nobody else here has a walkie-talkie yet")
+		sounds.play("radio_on")
+		mic.set_radio(true)
+		return
+	sounds.play("radio_off")
+	await get_tree().create_timer(0.25).timeout      # das letzte Wort noch mitnehmen
+	if not player.on_air:
+		mic.set_radio(false)
 
 
 ## Untergrund unter den Füßen, für den Klang der Schritte
@@ -740,21 +771,35 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not player.can_act():
 			if not event.pressed:
 				worker.release()
+				prank.aiming = false
 			return
 		match event.button_index:
+			MOUSE_BUTTON_RIGHT:
+				prank.aiming = event.pressed and prank.out
 			MOUSE_BUTTON_LEFT:
-				if event.pressed:
+				if event.pressed and prank.out:
+					prank.fire()
+				elif event.pressed:
 					worker.press()
 				else:
 					worker.release()
 			MOUSE_BUTTON_WHEEL_UP:
-				if event.pressed:
-					worker.select(worker.tool - 1)
+				if event.pressed and not prank.aiming:
+					_pick(worker.tool - 1)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed:
-					worker.select(worker.tool + 1)
+				if event.pressed and not prank.aiming:
+					_pick(worker.tool + 1)
 	elif event is InputEventKey and not event.echo:
 		_key(event.physical_keycode, event.pressed)
+
+
+## Werkzeug wählen. Mit dem Gewehr in der Hand kommt erst das bisherige Werkzeug zurück.
+func _pick(i: int) -> void:
+	if prank.out:
+		prank.put_away()
+		if absi(i - worker.tool) == 1:
+			return
+	worker.select(i)
 
 
 func _key(key: Key, pressed: bool) -> void:
@@ -762,6 +807,8 @@ func _key(key: Key, pressed: bool) -> void:
 		worker.take_held = pressed and player.active
 	if key == KEY_Q:
 		worker.back_held = pressed and player.active
+	if key == KEY_X:
+		_radio(pressed and player.active)
 	if not pressed:
 		return
 	if key == KEY_F11:
@@ -791,6 +838,7 @@ func _key(key: Key, pressed: bool) -> void:
 	elif player.active:
 		match key:
 			KEY_1, KEY_2, KEY_3:
+				prank.put_away()
 				worker.select(key - KEY_1)
 			KEY_E:
 				worker.use_pressed()

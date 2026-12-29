@@ -43,6 +43,7 @@ var skip := 0.0                               ## so viel Tageszeit vergeht gerad
 var clock := 0.42                              ## Tageszeit, 0 bis 1
 var players := {}                              ## pid -> {up: {id: true}, bag: [3], left: [3]}
 var stage := 0
+var peaceful := false                         ## niemand kann andere schubsen, stellt der Host im Menü ein
 ## Lose Glasscheiben: Nummer -> {by: Spieler oder 0, at: Mitte der Unterkante, wenn sie abgestellt ist,
 ## fall: Höhe, aus der sie gerade auf "at" fällt, t: seit wann, safe: kommt auf jeden Fall heil an}
 var panes := {}
@@ -1058,7 +1059,7 @@ func to_dict() -> Dictionary:
 	for pid: int in players:
 		var p: Dictionary = players[pid]
 		who[str(pid)] = {"up": p.up.keys(), "bag": p.bag.duplicate(), "left": p.left.duplicate(), "gold": p.gold}
-	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "turns": _named(pack_turns(turned.keys())), "money": money, "clock": clock, "shared": shared.keys(), "panes": pack_panes(), "field": field.pack(), "wage": [earned, busy_for], "players": who}
+	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "turns": _named(pack_turns(turned.keys())), "money": money, "clock": clock, "shared": shared.keys(), "panes": pack_panes(), "field": field.pack(), "wage": [earned, busy_for], "peaceful": peaceful, "players": who}
 
 
 ## Schlüssel als Text, wie sie auch aus dem JSON zurückkommen
@@ -1083,6 +1084,7 @@ func from_dict(d: Dictionary) -> bool:
 	_take_turns(d.get("turns", {}))
 	money = float(d.money)
 	clock = float(d.clock)
+	peaceful = bool(d.get("peaceful", false))
 	players.clear()
 	shared.clear()
 	unpack_panes(d.get("panes", []))

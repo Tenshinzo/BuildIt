@@ -54,6 +54,10 @@ var sip := 0.0                 ## trinkt gerade Kaffee, Sekunden bis zum Ende
 var warp := 0.0                ## Rückruf, läuft von 0 auf 1, versetzt wird in der Mitte
 var _warp_goal := Vector3.ZERO
 var _veil: ColorRect
+var rifle := false             ## hat das Schubsgewehr in der Hand, setzt prank.gd
+var zoom := 0.0                ## Blick durchs Zielfernrohr, 0 bis 1, setzt prank.gd
+var on_air := false            ## spricht gerade ins Funkgerät, setzt main.gd
+var _soft := 0.0               ## geschubst: so lange tut kein Sturz weh und das Glas bleibt heil. Läuft nur am Boden ab.
 var toss := 0.0                ## wirft gerade Material
 var auto_jet := false          ## für die Testläufe
 var _again := false            ## Leertaste seit dem Absprung losgelassen
@@ -109,6 +113,7 @@ func _ready() -> void:
 
 
 func look(relative: Vector2) -> void:
+	relative *= lerpf(1.0, Prank.ZOOM / 74.0, zoom)
 	yaw -= relative.x * 0.0022 * sensitivity
 	pitch = clampf(pitch - relative.y * 0.0022 * sensitivity, -1.52, 1.52)
 
@@ -116,6 +121,19 @@ func look(relative: Vector2) -> void:
 ## Darf gerade etwas tun: kein Fenster offen und nicht benommen
 func can_act() -> bool:
 	return active and stun <= 0.0 and unroll < 0.0 and warp <= 0.0
+
+
+## Harmloser Schubs von einem Mitspieler. Wer gerade nichts tun kann oder irgendwo hängt, bleibt stehen.
+func shove(dir: Vector3, hard: bool) -> bool:
+	if not can_act() or not _ledge.is_empty() or riding():
+		return false
+	var flat := Vector3(dir.x, 0, dir.z)
+	flat = flat.normalized() if flat.length() > 0.05 else Basis(Vector3.UP, yaw).z
+	velocity = flat * (9.0 if hard else 5.5) + Vector3.UP * (3.2 if hard else 2.2)
+	_soft = 1.0
+	_cling = 0.0
+	shake(0.03)
+	return true
 
 
 func shake(amount: float) -> void:
@@ -191,6 +209,9 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if air and is_on_floor() and fall > 2.5:
 		landed.emit()
+	if is_on_floor() and _soft > 0.0:
+		_soft -= delta
+		_top = global_position.y
 	if air and is_on_floor() and _top > global_position.y + 0.1:
 		dropped.emit(_top - global_position.y)
 	if air and is_on_floor() and _top - global_position.y > FALL:
@@ -463,7 +484,7 @@ func _process(delta: float) -> void:
 	_bob += delta * v * 1.75
 	var amp := clampf(v / 4.0, 0.0, 1.2)
 	var body := get_global_transform_interpolated().origin
-	cam.fov = lerpf(cam.fov, 46.0 if reading else 74.0 + 30.0 * Warp.pinch(warp), 1.0 - exp(-delta * (16.0 if warp > 0.0 else 6.0)))
+	cam.fov = lerpf(cam.fov, 46.0 if reading else lerpf(74.0, Prank.ZOOM, zoom) + 30.0 * Warp.pinch(warp), 1.0 - exp(-delta * (16.0 if warp > 0.0 or rifle else 6.0)))
 	_show_veil()
 	_kneel = lerpf(_kneel, 1.0 if unroll >= 0.0 and stun <= 0.0 else 0.0, 1.0 - exp(-delta * 7.0))
 	cam.global_position = body + Vector3(0, EYE - Robot.KNEEL * _kneel - 0.98 * lying - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)
