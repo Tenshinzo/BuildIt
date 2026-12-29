@@ -52,6 +52,7 @@ func _whole() -> void:
 	var f := s.field
 	check(is_zero_approx(Station.deck(s, Station.TO * Vector3(20, 0, 3))), "noch kein Boden")
 	var rolled := -1
+	var gone := -1
 	var seen := 0
 	var lifted := false
 	for m in 3:
@@ -85,23 +86,22 @@ func _whole() -> void:
 		f._roll_out()
 		if f.has_car() and rolled < 0:
 			rolled = id
+		if rolled >= 0 and gone < 0 and not f.has_car():
+			gone = id
 	print("%d Teile gebaut, Draisine nach Teil %d (%s), Kasse %.0f" % [seen, rolled, plan.parts[rolled].label, s.money])
-	check(plan.parts[rolled].label == "Track section" and f.count(Field.CAR) == 1, "Draisine kommt mit dem letzten Gleisstück")
+	check(plan.parts[rolled].label == "Track section" and s.stage_progress(0).x == 112 and gone >= 0 and plan.parts[gone].area <= 2 and not f.has_car(), "Draisine kommt mit dem letzten Gleisstück und geht mit Bahnsteig 1 (Teil %d)" % gone)
 	check(is_equal_approx(Station.deck(s, Station.TO * Vector3(20, 0, 3)), Station.TOP) and is_equal_approx(Station.deck(s, Station.TO * Vector3(20, 0, 19.8)), Station.HIGH) and is_equal_approx(Station.deck(s, Station.TO * Vector3(20, 0, 8)), 0.20), "Höhen stimmen")
 
-	var car := -1
-	for id: int in f.things:
-		car = id
 	s.players[1].bag = [5, 5, 5]
-	check(f.fill(1, car, 1, 3) == 3 and f.unload(1, car, 1, 1) == 1 and f.load_of(car) == 2, "Kiste auf der Draisine")
-	check(not f.grab(1, car) and f.call_lift(1, 0) and f.lifts[0] and not f.call_lift(1, 1), "Hebel")
 	var copy := Site.new(Plan.new(Plan.STATION))
-	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.finished() and copy.field.has_car() and copy.field.lifts[0], "Spielstand lädt")
-	check(JSON.stringify(copy.to_dict()) == JSON.stringify(s.to_dict()), "Spielstand bleibt gleich")
+	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.finished() and not copy.field.has_car(), "Spielstand lädt")
+	check(_same(JSON.parse_string(JSON.stringify(copy.to_dict())), JSON.parse_string(JSON.stringify(s.to_dict()))), "Spielstand bleibt gleich")
+	# In Ständen bis Version 7 stehen die damaligen Punkte
+	var then: Array = plan.parts.map(func(p: Plan.Part) -> float: return p.last if p.last > 0.0 else p.total())
 	# Spielstand von vor dem Empfangsgebäude: 580 Teile, manche mit anderen Arbeitsgängen
 	var old: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
 	old.plan = 4
-	old.done = old.done.slice(0, 580)
+	old.done = then.slice(0, 580)
 	for i in 580:
 		if plan.parts[i].prior > 0.0:
 			old.done[i] = plan.parts[i].prior
@@ -110,7 +110,7 @@ func _whole() -> void:
 	# Version 5: Steine über den Fenstern und Giebel waren ohne Schräge fertig
 	old = JSON.parse_string(JSON.stringify(s.to_dict()))
 	old.plan = 5
-	old.done = old.done.slice(0, 1392)
+	old.done = then.slice(0, 1392)
 	for p in plan.parts:
 		if p.held > 0.0:
 			old.done[p.id] = p.held
@@ -119,7 +119,7 @@ func _whole() -> void:
 	# Version 7: fertiges Empfangsgebäude mit offenem Tor. Pfeiler und Oberlichter kamen dazu und sind gleich fertig.
 	old = JSON.parse_string(JSON.stringify(s.to_dict()))
 	old.plan = 7
-	old.done = old.done.slice(0, 1622)
+	old.done = then.slice(0, 1622)
 	for p in plan.parts:
 		if p.stage == Interior.STAGE and p.id < 1622:
 			old.done[p.id] = 0.0
@@ -134,30 +134,70 @@ func _whole() -> void:
 	check(is_equal_approx(Site.new(Plan.new()).done.size(), 249), "Haus unverändert")
 
 
-## Erst das Gleis: Die Draisine kommt nach den ersten Stücken und fährt so weit, wie es lückenlos reicht.
+## Gleich bis auf die letzten Stellen der Zahlen
+func _same(a: Variant, b: Variant) -> bool:
+	if a is Dictionary and b is Dictionary:
+		return a.size() == b.size() and a.keys().all(func(k: Variant) -> bool: return b.has(k) and _same(a[k], b[k]))
+	if a is Array and b is Array:
+		return a.size() == b.size() and range(a.size()).all(func(i: int) -> bool: return _same(a[i], b[i]))
+	return absf(a - b) < 1e-6 if a is float and b is float else a == b
+
+
+## Erst das Gleis: Die Draisine kommt, wenn es ganz liegt, und geht, wenn Bahnsteig 1 fertig ist.
 func _track_first() -> void:
 	var plan := Plan.new(Plan.STATION)
 	check(plan.parts[Station.SECOND].label == "Edge stone" and plan.parts[Station.SECOND - 1].label == "Track section", "Nummer von Bahnsteig 2")
 	var s := Site.new(plan)
 	s.join(1)
-	var first := plan.first("Track section", 0)
+	var f := s.field
 	check(not s.is_open(0) and s.is_open(plan.first("Ballast bed", 0)), "Zuerst das Gleis")
-	for i: int in [0, 1, 2, 3, 6]:
-		s.done[first + i] = plan.parts[first + i].total()
-	s.field._roll_out()
-	check(not s.field.has_car(), "Mit Lücke noch keine Draisine")
-	s.done[first + 4] = plan.parts[first + 4].total()
-	s.field._roll_out()
-	var short := Station.car_at(false, s).distance_to(Station.car_at(true, s))
-	check(s.field.has_car() and absf(short - 8.6) < 0.01, "Draisine fährt %.1f m" % short)
-	s.done[first + 5] = plan.parts[first + 5].total()
-	check(absf(Station.car_at(false, s).distance_to(Station.car_at(true, s)) - 13.8) < 0.01, "und mit jedem Stück weiter")
+	var last := Station.SECOND - 1
+	for p in plan.parts:
+		if p.stage == 0 and p.id < last:
+			s.done[p.id] = p.total()
+	f._roll_out()
+	check(not f.has_car(), "Ein Stück fehlt noch: keine Draisine")
+	s.done[last] = plan.parts[last].total()
+	s._check_stage()
+	f._roll_out()
+	check(f.has_car() and s.stage == 1, "Gleis fertig: Draisine da")
+	var car: int = f.things.keys()[0]
+	s.players[1].bag = [5, 5, 5]
+	check(f.fill(1, car, 1, 3) == 3 and f.unload(1, car, 1, 1) == 1 and f.load_of(car) == 2, "Kiste auf der Draisine")
+	check(not f.grab(1, car) and f.call_lift(1, 0) and f.lifts[0] and not f.call_lift(1, 1), "Hebel")
+	var copy := Site.new(Plan.new(Plan.STATION))
+	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.field.has_car() and copy.field.lifts[0], "Draisine bleibt im Spielstand")
+	for p in plan.parts:             # Bahnsteig 1 bis auf eine Bank, Bahnsteig 2 noch gar nicht
+		if p.stage == 1 and p.area <= 2 and p.id != 239:
+			s.done[p.id] = p.total()
+	f._roll_out()
+	check(f.has_car(), "Bahnsteig 1 fast fertig: Draisine noch da")
+	s.done[239] = plan.parts[239].total()
+	var on := [true]
+	f.riding = func() -> bool: return on[0]
+	f._roll_out()
+	check(f.has_car(), "Sie wartet, bis niemand mehr darauf steht")
+	on[0] = false
+	f._roll_out()
+	check(not f.has_car() and f.things.size() == 1 and f.things[car].kind == Field.CRATE and f.load_of(car) == 2 and not f.lifts[0], "Danach ist das Gleis frei, die Ladung steht in einer Kiste")
+	# Version 7: Draisine nach fünf Stücken, das Gleis noch halb, manches anders lang
+	var before := s.to_dict()
+	before.plan = 7
+	before.done = before.done.slice(0, 1622)
+	for i in 1622:
+		before.done[i] = 0.0 if i > 340 or i < 240 else (plan.parts[i].last if plan.parts[i].last > 0.0 else plan.parts[i].total())
+	before.done[0] = plan.parts[0].last * 0.5
+	before.field = [[[7, Field.CAR, 0, 0.0, 0.0, 0.0, 0.0, 4, 0, 0, true]], [], [true, 0]]
+	var half := Site.new(Plan.new(Plan.STATION))
+	check(half.from_dict(JSON.parse_string(JSON.stringify(before))) and half.stage == 0 and range(240, 341).all(func(i: int) -> bool: return half.is_done(i)) and absf(half.done[0] - plan.parts[0].total() * 0.5) < 0.01, "Halbes Gleis aus Version 7 lädt")
+	half.field._roll_out()
+	check(not half.field.has_car() and half.field.load_of(7) == 4, "Ihre Ladung bleibt erhalten")
 	# Spielstand aus der alten Reihenfolge: Bahnsteig 1 fertig, vom Gleis nur der Anfang
 	var old := s.to_dict()
 	old.plan = 5
 	old.done = old.done.slice(0, 1392)
 	for i in Station.SECOND:
-		old.done[i] = plan.parts[i].total() * (1.7 if i >= 240 else 1.0) if i < 270 else 0.0
+		old.done[i] = plan.parts[i].total() * (3.0 if i >= 240 else 1.0) if i < 270 else 0.0
 	old.field = []
 	var t := Site.new(Plan.new(Plan.STATION))
 	check(t.from_dict(JSON.parse_string(JSON.stringify(old))) and t.stage == 0 and t.is_done(0) and t.is_done(239) and t.is_done(269) and not t.field.has_car(), "Alter Spielstand: Bahnsteig 1 bleibt, das Gleis fehlt noch")

@@ -18,14 +18,15 @@ const TRACK := 8.0                   ## Mitte von Gleis 1
 const GAP := Vector2(11.0, 17.0)     ## hier fehlt das Geländer, davor liegen die Stufen
 const RAIL := 2.6                    ## Länge eines Gleisstücks, so lang wie ein Stahlträger aus dem Regal
 const SLEEPERS := 69
-## Arbeit je Bauwerk, mit WAGES zusammen aus der Zeitrechnung im Levelplan. Das Gleis geht leicht von der Hand, damit die Draisine bald fährt.
-const EFFORT := {"track": 0.45, "platform 1": 0.55, "platform 2": 0.80, "building": 1.15, "interior": 2.0}
+## Arbeit je Bauwerk, mit WAGES zusammen aus der Zeitrechnung im Levelplan. Das Gleis geht leicht von der Hand, denn erst wenn es
+## ganz liegt, fährt die Draisine. Was dort gespart ist, steckt in Bahnsteig 1, zu dem sie das Material bringt.
+const EFFORT := {"track": 0.16, "platform 1": 0.675, "platform 2": 0.80, "building": 1.15, "interior": 2.0}
+const EFFORT_7 := {"track": 0.45, "platform 1": 0.55}      ## bis Bauplan-Version 7, für alte Spielstände
 const WAGES: Array[float] = [0.35, 0.25, 0.26, 0.22]
 const STONE_CUT := 40.0             ## Stein wird nur für Schrägen gesägt. Das dauert lange, dafür gibt es das Diamantblatt
 
 const CAR_FROM := 10.2               ## Mitte der Draisine am Anfang von Gleis 1
 const CAR_END := 2.2                 ## so weit vor dem Ende des letzten Gleisstücks hält sie
-const CAR_FIRST := 5                 ## so viele Gleisstücke braucht sie, danach fährt sie immer so weit, wie das Gleis reicht
 const STORE := Vector3(4.4, 0, 8.0)  ## kleines Materiallager am Anfang von Gleis 1, bis der Bau des Empfangsgebäudes beginnt
 const CAR_DECK := 0.94
 const CAR_SPEED := 8.0
@@ -33,6 +34,7 @@ const CAR_SPEED := 8.0
 var plan: Plan
 var _stage := 0
 var _effort := 1.0
+var _before := 1.0                  ## Arbeit bis Version 7 im Verhältnis zu heute
 var _bays := 0                       ## erste Nummer der Bereiche dieses Abschnitts
 var _tops: Array = []
 
@@ -54,6 +56,7 @@ static func fill(p: Plan) -> void:
 	p.spot = Vector4(-13, -7, 43, 19)
 	s._stage = 1
 	s._effort = EFFORT["platform 1"]
+	s._before = EFFORT_7["platform 1"] / s._effort
 	s._platform(0, 1)
 	s._railing()
 	for x: float in [14.0, 44.0]:
@@ -61,9 +64,11 @@ static func fill(p: Plan) -> void:
 	s._benches(1.3, [20.0, 32.0, 38.0, 58.0], 2)
 	s._stage = 0
 	s._effort = EFFORT.track
+	s._before = EFFORT_7.track / s._effort
 	s._track(0)
 	s._stage = 1
 	s._effort = EFFORT["platform 2"]
+	s._before = 1.0
 	s._platform(1, 3)
 	for x: float in [14.0, 42.0]:
 		s._canopy(x, 17.0, 4, 4, -1.0)
@@ -84,6 +89,9 @@ func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector
 	var work := steps.map(func(s: Array) -> Array: return [s[0], s[1] * _effort if s[0] != Plan.PLACE else s[1]])
 	var p := plan._add(label, _stage, shape, size, TO * at, material, work, need, TO.basis * turn)
 	p.area = area
+	if _before != 1.0:
+		for s: Array in work:
+			p.last += s[1] * _before if s[0] != Plan.PLACE else s[1]
 	p.high = 0
 	p.late = _stage > 0
 	p.shy = _stage >= 2 or shape != &"stone" and shape != &"paving"
@@ -109,7 +117,7 @@ func _platform(nr: int, area: int) -> void:
 				need = edges.filter(func(e: Plan.Part) -> bool: return e.id % 2 == (edges[0].id + r / 2) % 2 and absf((TO.affine_inverse() * e.xform.origin).x - x) < 1.6)
 			var p := _put("Paving slab", area, &"paving", Vector3(1.985, TOP, 1.585), Vector3(x, TOP * 0.5, z + 1.4 + r * 1.6), &"stone", [[Plan.HAMMER, 16]], need)
 			if k % 3 == 0:
-				p.prior = 24.0 * _effort
+				p.prior = 24.0 * _effort * _before
 			row.append(p)
 		row[2].need = PackedInt32Array([row[0].id, row[1].id])
 		_tops.append(row)
@@ -137,7 +145,7 @@ func _railing() -> void:
 			var q := TO.affine_inverse() * e.xform.origin
 			return e.label == "Edge stone" and q.z < 1.0 and absf(q.x - x) < 2.0)
 		var p := _put("Railing", 2, &"railing", Vector3(2.72, 1.0, 0.10), Vector3(x, HIGH + 0.5, 0.14), &"oak", [[Plan.SAW, 8], [Plan.SAW, 8], [Plan.SCREW, 16]], on)
-		p.prior = 30.0 * _effort
+		p.prior = 30.0 * _effort * _before
 		plan._cross_cut(p, Vector3.RIGHT, 0.13)          # erst der Rahmen, seine Holme stehen am Ende über
 		plan._brace_cut(p, 1, Shapes.brace_ends())       # dann die Kreuze darin
 		for e: float in [-1.28, 0.0, 1.28]:
@@ -762,14 +770,25 @@ static func rails(site: Site) -> int:
 	return n
 
 
-## Schon auf dem ersten Stück Gleis fährt die Draisine und hilft beim Rest.
+## Die Draisine steht auf dem Gleis, sobald es ganz liegt, und bringt Material für den Bahnsteig daran. Ist der fertig,
+## macht sie das Gleis für die Züge frei. So gilt es für jedes Gleis: erst die Schienen, gleich danach sein Bahnsteig.
 static func car_ready(site: Site) -> bool:
-	return site.plan.kind == Plan.STATION and (site.stage > 0 or rails(site) >= CAR_FIRST)
+	return site.plan.kind == Plan.STATION and rails(site) == SLEEPERS / 3 and not platform_done(site)
 
 
-## Mitte der Draisine auf Schienenhöhe: am Lager oder am Ende des Gleises, das schon liegt
-static func car_at(far: bool, site: Site) -> Vector3:
-	return TO * Vector3(FROM + maxi(rails(site), CAR_FIRST) * RAIL - CAR_END if far else CAR_FROM, 0, TRACK)
+## Bahnsteig 1 samt Geländer, Dächern und Bänken
+static func platform_done(site: Site) -> bool:
+	for p in site.plan.parts:
+		if p.stage != 1 or p.area > 2:
+			return true
+		if not site.is_done(p.id):
+			return false
+	return true
+
+
+## Mitte der Draisine auf Schienenhöhe: am Lager oder am Ende des Gleises
+static func car_at(far: bool) -> Vector3:
+	return TO * Vector3(FROM + SLEEPERS / 3 * RAIL - CAR_END if far else CAR_FROM, 0, TRACK)
 
 
 ## Wo Besucher gern stehen

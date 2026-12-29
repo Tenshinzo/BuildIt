@@ -1333,6 +1333,8 @@ func from_dict(d: Dictionary) -> bool:
 			points *= plan.parts[i].total() / prior
 		elif int(d.plan) < 6 and plan.parts[i].held > 0.0:
 			points *= plan.parts[i].total() / plan.parts[i].held
+		elif int(d.plan) < 8 and plan.parts[i].last > 0.0:
+			points *= plan.parts[i].total() / plan.parts[i].last
 		done[i] = clampf(points, 0.0, plan.parts[i].total())
 	for i in range(known, plan.parts.size()):          # was zu einem schon fertigen Abschnitt dazukam, ist mit ihm fertig
 		var beside := range(known).filter(func(k: int) -> bool: return plan.parts[k].stage == plan.parts[i].stage)

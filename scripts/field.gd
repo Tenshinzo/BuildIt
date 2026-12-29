@@ -12,7 +12,7 @@ const LAMP := 2
 const MAST := 3
 const CART := 4                ## Stahlwagen, bag ist hier [Träger, Platten, Scheiben]
 const CART_ROOM := 6
-const CAR := 5                 ## Kiste auf der Draisine am Bahnhof, fährt auf Gleis 1 hin und her
+const CAR := 5                 ## Kiste auf der Draisine am Bahnhof, fährt auf Gleis 1 hin und her, solange dessen Bahnsteig noch nicht fertig ist
 const CRANE := Vector3(-9.0, 0, 25.0)          ## Fuß des Krans, neben dem Lager
 const CRANE_FAR := 38.0        ## so weit reicht er
 const CRANE_PILE := 4          ## so viele Stücke dürfen an der Stelle warten
@@ -46,6 +46,7 @@ var orders := {}                 ## Spieler -> Stelle, an der seine Robos zuerst
 var crane := {}                  ## leer oder {at: markierte Stelle, t: seit der letzten Lieferung, kind: was gerade am Haken hängt, sonst -1}
 var maps := {}                   ## Spieler -> wo seine Karte ausgerollt liegt
 var drones := {}                 ## Nummer -> {to: Spieler, thing: Nummer oder -1, material, count, t}
+var riding := Callable()         ## beim Host: steht gerade jemand auf der Draisine?
 var _next := 1
 var _roster := 0.0
 var _refill := 0.0
@@ -505,11 +506,28 @@ func has_car() -> bool:
 	return count(CAR) > 0
 
 
-## Sie kommt von selbst, sobald das erste Stück Gleis liegt.
+## Sie kommt von selbst, sobald das Gleis ganz liegt, und geht, wenn der Bahnsteig daran fertig ist und niemand mehr darauf steht.
 func _roll_out() -> void:
-	if not has_car() and Station.car_ready(site):
-		_put(CAR, Transform3D(Basis(), Station.car_at(false, site)))
-		changed.emit()
+	if Station.car_ready(site):
+		if not has_car():
+			_put(CAR, Transform3D(Basis(), Station.car_at(false)))
+			changed.emit()
+	elif has_car() and not (riding.is_valid() and riding.call()):
+		_roll_off()
+
+
+## Die Draisine hat ausgedient. Was noch darauf lag, steht in einer Kiste an den Stufen von Bahnsteig 1.
+func _roll_off() -> void:
+	for id: int in things.keys():
+		if things[id].kind == CAR:
+			if load_of(id) > 0 and count(CRATE) < maxi(1, most(CRATE)):
+				things[id].kind = CRATE
+				things[id].at = Transform3D(Basis(), Station.TO * Vector3(Station.GAP.x - 1.2, 0, -0.9))
+				things[id].at.origin.y = Station.deck(site, things[id].at.origin)
+			else:
+				_pour(id)
+	lifts[0] = false
+	changed.emit()
 
 
 func order(pid: int, at: Vector3) -> bool:
@@ -1076,14 +1094,20 @@ func retire_barrow() -> void:
 			q.kind = CRATE
 			q.by = 0
 			continue
-		things.erase(id)
-		var to := -1
-		for other: int in things:
-			if things[other].kind == CRATE and (to < 0 or load_of(other) < load_of(to)):
-				to = other
-		if to >= 0:
-			for m in 3:
-				things[to].bag[m] += q.bag[m]
+		_pour(id)
+
+
+## Ding wegnehmen, sein Inhalt kommt in die leerste Kiste, auch wenn sie davon übervoll wird
+func _pour(id: int) -> void:
+	var q: Dictionary = things[id]
+	things.erase(id)
+	var to := -1
+	for other: int in things:
+		if things[other].kind == CRATE and (to < 0 or load_of(other) < load_of(to)):
+			to = other
+	if to >= 0:
+		for m in 3:
+			things[to].bag[m] += q.bag[m]
 
 
 func unpack(a: Array, moving: Array = []) -> void:

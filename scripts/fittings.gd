@@ -897,5 +897,5 @@ static func writing(p: Plan.Part) -> Node3D:
 			var x := (Station.TO.affine_inverse() * p.xform.origin).x
 			return _text(str(1 + roundi((x + 12.55) / 1.5)), 0.07, Vector3(0, h.y + 0.095, 0.030), Color(0.12, 0.12, 0.12), 14.0)
 		&"entablature":
-			return _text("CENTRAL STATION", 0.20, Vector3(0, 0.005, h.z + 0.004), gold, 70.0)
+			return _text("CENTRAL STATION", 0.25, Vector3(0, 0.005, h.z + 0.004), gold, 70.0)
 	return null

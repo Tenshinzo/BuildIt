@@ -40,7 +40,7 @@ func _mia() -> void:
 	flag("in")
 	await until(func() -> bool: return s.field.has_car() and not game.gear._car.is_empty(), "Draisine ist auch bei Mia da")
 	var p: Player = game.player
-	var at := Station.car_at(false, s) + Vector3(0.1, Station.CAR_DECK + 0.05, 0.9)
+	var at := Station.car_at(false) + Vector3(0.1, Station.CAR_DECK + 0.05, 0.9)
 	p.global_position = at
 	p.velocity = Vector3.ZERO
 	await wait(0.5)
@@ -48,7 +48,7 @@ func _mia() -> void:
 	flag("called")
 	await until(func() -> bool: return game.gear._car.x > 0.99, "Draisine ist am anderen Ende", 25.0)
 	await wait(0.3)
-	var off := p.global_position - at - (Station.car_at(true, s) - Station.car_at(false, s))
+	var off := p.global_position - at - (Station.car_at(true) - Station.car_at(false))
 	check(off.length() < 0.6, "Mia ist mitgefahren, %s verrutscht" % off)
 	flag("rode")
 	await wait(1.0)

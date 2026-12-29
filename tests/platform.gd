@@ -112,7 +112,7 @@ func _shot(name: String, fast: bool) -> void:
 			_build(2, 0)
 			_view(Vector3(6.2, 3.0, 4.2), Vector3(24, 1.3, 9.5))
 		"car":
-			_build(2, 0)
+			_build(1, 60)
 			_view(Vector3(12.6, 2.4, 5.2), Vector3(10.4, 1.1, 8.0))
 		"air":
 			_build(2, 0)
@@ -241,13 +241,8 @@ func _shot(name: String, fast: bool) -> void:
 				"gate_back": _view(Vector3(-22, 1.9, 13.0), Vector3(-14, 2.2, 17))
 				"court": _view(Vector3(11.5, 2.4, 41), Vector3(3, 0.4, 33.5))
 				"sill": _view(Vector3(2.4, 2.1, 14.8), Vector3(-1.0, 0.5, 17.4))
-		"railhead":           # Gleisbau mit Draisine und kleinem Lager
-			_build(0, 74)
-			for p: Plan.Part in game.site.plan.parts:
-				if p.label == "Track section" and p.id < game.site.plan.first("Track section", 0) + 7:
-					while not game.site.is_done(p.id):
-						game.site.push(game.site.players.keys()[0], p.id)
-			game.site.field._roll_out()
+		"railhead":           # Draisine auf dem fertigen Gleis, Bahnsteig im Bau
+			_build(1, 40)
 			_view(Vector3(14.5, 3.0, 0.5), Vector3(8.2, 0.4, 8.6))
 		"works":              # Zaun und Bank mitten in der Arbeit
 			_build(0, 0)

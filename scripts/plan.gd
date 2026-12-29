@@ -58,6 +58,7 @@ class Part:
 	var high := -1                         ## 1: Robos brauchen Kletterfüße, 2: Schwebemodul, -1: nach der Höhe im Haus
 	var prior := 0.0                       ## Punkte vor Version 5, wenn sich die Arbeitsgänge seitdem geändert haben
 	var held := 0.0                        ## dasselbe für Version 6
+	var last := 0.0                        ## dasselbe für Version 8
 	var since := 1                         ## Version, seit der es das Teil gibt
 	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
 	var trim := &""                        ## Metall am Teil, siehe Shapes.trim. Leer: richtet sich nach der Form

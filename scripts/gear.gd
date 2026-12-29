@@ -178,6 +178,9 @@ func _refresh() -> void:
 		if not f.things.has(id) or f.things[id].kind != _views[id].kind:
 			_views[id].node.queue_free()
 			_views.erase(id)
+	f.riding = _ridden
+	if not _car.is_empty() and not f.has_car():
+		_wave_off()
 	for id: int in f.things:
 		if f.things[id].kind == Field.CAR:
 			if _car.is_empty():
@@ -470,14 +473,45 @@ func _build_car(id: int) -> void:
 	_car.sound = MoveSound.new()
 	deck.add_child(_car.sound)
 	_car.sound.setup(game.sounds, "cart_loop")
-	deck.position = Station.car_at(false, site).lerp(Station.car_at(true, site), _car.x)
+	deck.position = Station.car_at(false).lerp(Station.car_at(true), _car.x)
 	add_child(deck)
+
+
+func _ridden() -> bool:
+	return on_car(game.player.global_position) or game.net.mates.keys().any(func(pid: int) -> bool: return on_car(game.net.mates[pid].global_position))
+
+
+## Steht jemand auf der Draisine?
+func on_car(at: Vector3) -> bool:
+	if _car.is_empty():
+		return false
+	var q: Vector3 = at - (_car.deck as Node3D).position
+	return absf(q.x) < 2.0 and absf(q.z) < 1.2 and q.y > 0.5 and q.y < 3.5
+
+
+## Der Bahnsteig ist fertig: Sie rollt leer in die Ferne und verschwindet dort.
+func _wave_off() -> void:
+	var deck: Node3D = _car.deck
+	if not Station.platform_done(site):          # anderer Spielstand
+		deck.queue_free()
+		_car = {}
+		return
+	deck.collision_layer = 0
+	for b in deck.find_children("*", "StaticBody3D", true, false):
+		b.collision_layer = 0
+	for n: Node3D in _car.fill:
+		n.visible = false
+	var t := create_tween()
+	t.tween_property(deck, "position", Station.car_at(true) + Station.TO.basis * Vector3(90, 0, 0), 14.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_callback(deck.queue_free)
+	_car = {}
+	game.hud.toast("Platform 1 is finished. The handcar rolls off and leaves the track to the trains")
 
 
 ## Fährt mit sanftem Anfahren und Bremsen zum anderen Ende. Bei jedem Mitspieler rechnet das eigene Bild, das Ziel kommt vom Host.
 func _roll(delta: float) -> void:
-	var from := Station.car_at(false, site)
-	var to := Station.car_at(true, site)
+	var from := Station.car_at(false)
+	var to := Station.car_at(true)
 	var far := from.distance_to(to)
 	var at: float = _car.x * float(_car.get("far", far))          # das Gleis kann inzwischen länger sein
 	_car.far = far
