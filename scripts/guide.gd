@@ -19,7 +19,8 @@ var _time := 0.0
 var _title := UiKit.sign_label("", 21, UiKit.BRASS)
 var _text := UiKit.wrap("", 21, UiKit.PAPER, 590)
 var _check := UiKit.label("Done", 18, UiKit.GOOD)
-var _did := {"hits": 0, "bought": false, "took": {}, "good": 0, "empty": false, "out": 0, "gave": false}
+var _did := {"hits": 0, "bought": false, "took": {}, "good": 0, "empty": false, "out": 0, "gave": false, "lamp": 0, "radio": 0.0}
+var _lit := false
 
 
 func setup(s: Site, p: Player, w: Worker) -> void:
@@ -76,13 +77,18 @@ func forget() -> void:
 	_known.clear()
 	_now = {}
 	_file.clear()
-	_did = {"hits": 0, "bought": false, "took": {}, "good": 0, "empty": false, "out": 0, "gave": false}
+	_did = {"hits": 0, "bought": false, "took": {}, "good": 0, "empty": false, "out": 0, "gave": false, "lamp": 0, "radio": 0.0}
 	if save_path:
 		_file.save(save_path)
 
 
 func current() -> String:
 	return _now.get("id", "")
+
+
+## Beim Schritt mit der Stirnlampe wird es kurz Nacht.
+func dark() -> bool:
+	return enabled and current() == "lamp" and not _check.visible
 
 
 ## Der rote Faden in fester Reihenfolge, danach Hinweise je nach Lage
@@ -107,8 +113,10 @@ func _next() -> Dictionary:
 	var tips: Array[Dictionary] = [
 		{"id": "empty", "when": _did.empty, "title": "Out of material", "text": "You have no %s left. Get more at the light ring: aim at the pile and hold the left mouse button. With the right one you put back what you do not need." % Yard.NAMES[_did.out].to_lower(), "at": func() -> Array: return [_spot(_did.out)], "done": func() -> bool: return site.supplied(pid, _did.out)},
 		{"id": "screw", "when": small and _open_count(Plan.SCREW) > 0, "title": "Screwing: violet parts", "text": "Some parts need a second job. Press {screw}, aim at the violet screws and hold the left mouse button. Let go inside the golden zone: the screw sits at once and the next one starts by itself. Click in its golden zone to keep the streak going.", "at": house, "done": func() -> bool: return _any_done(Plan.SCREW)},
-		{"id": "night", "when": World.is_night(site.clock), "title": "Night on the site", "text": "Blueprints glow in the dark, so you can keep working. The headlamp from the workbench gives you light of your own. In the morning the sun is back." if not site.has(pid, "il") else "Press {lamp} to switch your headlamp on and off.", "done": func() -> bool: return _time > 9.0},
+		{"id": "night", "when": not small and World.is_night(site.clock), "title": "Night on the site", "text": "Press {lamp} to switch your headlamp on and off. Blueprints glow in the dark, and in the morning the sun is back.", "done": func() -> bool: return _time > 9.0},
 		{"id": "bird_walls", "when": small and site.stage == 1, "title": "Next section: walls", "text": "Finished sections unlock the next one. Bright parts can be built now, dim ones wait for something else. Some screws sit on the back, so walk around the birdhouse.", "done": func() -> bool: return site.stage_progress(1).x > 0},
+		{"id": "lamp", "when": small and site.stage >= 1, "title": "Your headlamp", "text": "It gets dark on the building site at night. Press {lamp} to switch your headlamp on, and press {lamp} again to switch it off.", "yields": true, "done": func() -> bool: return _did.lamp >= 2 or _time > 45.0},
+		{"id": "radio", "when": small and site.stage >= 1 and _known.has("lamp"), "title": "Your walkie-talkie", "text": "Hold {radio} to raise your walkie-talkie. When you build with friends, everybody hears you like this across the whole site, even with the microphone switched off. Otherwise you talk with {mic}, and only players near you hear it.", "yields": true, "done": func() -> bool: return _did.radio > 0.5 or _time > 45.0},
 		{"id": "bird_roof", "when": small and site.stage == 2, "title": "Last section: roof", "text": "Two boards, slate on top, then the ridge cap. Keep an eye on the perch when you are done.", "done": func() -> bool: return site.stage_progress(2).x > 0},
 		{"id": "station", "when": station and site.stage == 0, "title": "Track 1 comes first", "text": "Lay ballast, then sleepers, then the track sections: each one is a beam from the steel rack. Start at the light ring, supplies wait right next to it. As soon as the first five sections lie in a row, your handcar rolls out and helps with the rest.", "at": func() -> Array: return [_place("Start of the track", Station.TO * Vector3(10.0, 0, Station.TRACK), 2.2)], "done": func() -> bool: return site.stage_progress(0).x > 3 or site.stage > 0},
 		{"id": "handcar", "when": station and site.field.has_car(), "title": "The handcar", "text": "Step on it and press {use} at the lever, then it runs as far as your track goes. Press {use} again to turn around. The box in front holds 180 pieces, load it with the right mouse button.", "done": func() -> bool: return worker.use.has("lift") and _time > 4.0 or _time > 25.0},
@@ -220,6 +228,10 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_poll -= delta
+	if player.lamp.visible != _lit:
+		_lit = player.lamp.visible
+		_did.lamp += 1
+	_did.radio += delta if player.on_air else 0.0
 	if not enabled:
 		modulate.a = move_toward(modulate.a, 0.0, delta * 4.0)
 		return
@@ -231,6 +243,8 @@ func _process(delta: float) -> void:
 			if not n.is_empty():
 				_now = n
 				_time = 0.0
+				_did.lamp = 0          # hier zählt nur, was ab jetzt geschieht
+				_did.radio = 0.0
 				_title.text = n.title
 				_text.text = Keys.text(n.text)
 				_check.visible = false

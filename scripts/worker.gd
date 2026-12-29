@@ -4,6 +4,7 @@ extends Node3D
 ## Meldet Arbeit nur an Site.work() und Site.snap_screw(), ändert den Bau nie selbst.
 
 const REACH := 2.8                          ## ab Auge gemessen, tests/reach.gd beweist, dass das überall reicht
+const COVER := 0.32                         ## so dick darf ein Teil vor der Schnittlinie sein, durch das man hindurch sägt
 const BEAT := 0.72                          ## Takt der Hammerschläge in Sekunden
 const SWEET_BEFORE := 0.10
 const SWEET_AFTER := 0.17
@@ -20,6 +21,7 @@ signal fetched(material: int)
 signal bench_used
 signal coffee_used
 signal gave
+signal told(text: String)         ## kurzer Hinweis
 signal empty(material: int)
 
 var site: Site
@@ -263,6 +265,8 @@ func press() -> void:
 
 ## Links am Gestell, an einem abgestellten Stück oder am Wagen: ein Stück nehmen, mit Exoskelett auch ein zweites dazu
 func _take_piece() -> bool:
+	if _rack_cart(1):
+		return true
 	if player.rifle or site.field.hands(player.pid) >= 0 or not (use.has("rack") or use.has("pane") or use.has("cart")):
 		return false
 	var kind := -1
@@ -277,13 +281,28 @@ func _take_piece() -> bool:
 		kind = site.holds(player.pid)
 		if kind < 0 or site.field.on_cart(use.cart, kind) != kind:
 			kind = site.field.on_cart(use.cart, use.kind)
+		if kind < 0 and site.busy(player.pid) or kind >= 0 and not site.can_hold(player.pid, kind):
+			_put_piece()               # Stahl im Arm: Links legt ihn auf den Wagen
+			return true
 		ok = site.field.unstow(player.pid, use.cart, kind)
+		if kind < 0:
+			told.emit("The cart is empty. Bring steel from the rack")
 	sounds.play(Panes.sound(kind, true) if ok else "deny")
+	return true
+
+
+## Am Stahlgestell mit dem Wagen in den Händen: Links lädt ein Stück auf, rechts legt eines zurück.
+func _rack_cart(count: int) -> bool:
+	if site.field.pushing(player.pid) < 0 or use.get("rack", -1) not in [Site.BEAM, Site.PLATE]:
+		return false
+	sounds.play(Panes.sound(use.rack, count < 0) if site.field.rack_cart(player.pid, use.rack, count) else "deny")
 	return true
 
 
 ## Rechts mit Glas oder Stahl in den Händen: ein Stück zurück ins Gestell oder auf den Wagen, sonst abstellen
 func back_press() -> bool:
+	if _rack_cart(-1):
+		return true
 	if site.carrying(player.pid) < 0 or player.rifle:
 		return false
 	if use.has("slot"):
@@ -407,7 +426,7 @@ func _physics_process(_delta: float) -> void:
 		_set_target(-1)
 		_chain = false
 		return
-	var u := _ray(1 | Yard.USE_LAYER | (2 << Plan.WELD), 3.2)
+	var u := _ray(1 | Yard.USE_LAYER | (2 << Plan.WELD), 4.6 if player.pushing else 3.2)      # der Wagen ist lang, mit ihm steht man weiter weg
 	if not u and site.has(player.pid, "vg"):       # weit weg zählen nur Mitspieler
 		u = _ray(1 | Yard.USE_LAYER, THROW)
 		if u and not u.collider.has_meta("mate"):
@@ -441,6 +460,9 @@ func _physics_process(_delta: float) -> void:
 		use = {"slot": u.collider.get_meta("part")}
 	elif u and u.collider.has_meta("part") and u.collider.collision_layer == 2 << Plan.WELD:
 		use = {"weld": u.collider.get_meta("part")}
+	# Auf der Platte des Aufzugs reicht die Taste, außer man schaut gerade etwas anderes zum Benutzen an.
+	if player.on_lift >= 0 and not (use.has("slot") or ["bench", "coffee", "zip", "rack", "pane", "weld", "cart", "end"].any(func(k: String) -> bool: return use.has(k))):
+		use.lift = player.on_lift
 	if weld >= 0:
 		_set_target(-1)
 		_chain = false
@@ -461,6 +483,15 @@ func _physics_process(_delta: float) -> void:
 		_normal = h.normal
 		_set_target(h.collider.get_meta("part"))
 		return
+	# Sitzt dicht davor schon ein anderes Teil, zielt man beim Sägen hindurch. Die Schnittlinie leuchtet dann auch hindurch.
+	if tool == Plan.SAW and h and h.collider.has_meta("part"):
+		var far: float = h.position.distance_to(player.cam.global_position)
+		var behind := _ray(2 << tool)
+		if behind and behind.collider.has_meta("part") and behind.position.distance_to(player.cam.global_position) - far < COVER:
+			_hit = behind.position
+			_normal = behind.normal
+			_set_target(behind.collider.get_meta("part"))
+			return
 	_set_target(-1)
 	h = _ray(1 | 2 | 4 | 8)
 	if h and h.collider.has_meta("part") and h.collider.collision_layer > 1:
@@ -926,7 +957,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	goal.basis = goal.basis.orthonormalized()
 	if swapping > 0.0:                # Wegstecken und Ziehen laufen ohne Verzögerung
 		quick = 60.0
-	ToolPose.run(_models[tool], tool, tier(), _stroke, _spin)
+	ToolPose.run(_models[tool], tool, tier(), _stroke, _spin, minf(_swing, whack))
 	# Bei weiter Arbeit lehnt man sich ein wenig vor.
 	player.lean = lerpf(player.lean, clampf((away - 1.1) * 0.10, 0.0, 0.16), 1.0 - exp(-delta * 7.0))
 	if not _posed:
@@ -953,4 +984,4 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	var g := ToolModels.grip(shown, tier(shown))
 	player.shade.tool = shown
 	player.hand = _models[shown].global_transform * g[0]
-	_arm.pose(cam_now * SHOULDER, player.hand, _pose.basis * g[1], cam_now.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _size, 0.5))
+	_arm.pose(cam_now * SHOULDER, player.hand, _pose.basis * g[1], cam_now.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _size, 0.5), ToolPose.twist(tool, tier(), _spin) if driving else 0.0)

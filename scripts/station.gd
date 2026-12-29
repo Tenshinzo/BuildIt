@@ -585,12 +585,12 @@ static func deck(site: Site, at: Vector3) -> float:
 
 
 ## Wo ein Robo steht, wenn er an diesem Teil arbeitet
-static func spot(site: Site, p: Plan.Part) -> Vector3:
+static func spot(site: Site, p: Plan.Part, high := p.high) -> Vector3:
 	var o := p.xform.origin
 	if p.stage == Interior.STAGE:
 		return Interior.spot(site, p)
 	if p.stage == 2:
-		return _house_spot(site, p)
+		return _house_spot(site, p, high)
 	if p.high == 2:              # schwebt unter dem Dach
 		return o + Vector3(0.5, -1.35, 0)
 	if p.high == 1:              # hält sich oben am Pfosten fest
@@ -607,7 +607,7 @@ static func spot(site: Site, p: Plan.Part) -> Vector3:
 
 
 ## Am Empfangsgebäude: an der Mauer außen, auf dem Dach schwebend, am Boden daneben
-static func _house_spot(site: Site, p: Plan.Part) -> Vector3:
+static func _house_spot(site: Site, p: Plan.Part, high: int) -> Vector3:
 	var o := TO.affine_inverse() * p.xform.origin
 	if p.high == 2:
 		if p.label == "Ceiling beam":
@@ -624,7 +624,7 @@ static func _house_spot(site: Site, p: Plan.Part) -> Vector3:
 	var at := o + out * 0.95
 	if p.label == "Door leaf":
 		at = o + Vector3(0, 0, 0.8 * signf(17.0 - o.z))
-	if p.high == 1:
+	if high == 1:
 		return TO * (o + out * 0.62 + Vector3(0, -0.45, 0))
 	if p.label in ["Floor slab", "Forecourt slab"]:
 		at = o + Vector3(0, 0, 0.55 - p.size.z * 0.5)

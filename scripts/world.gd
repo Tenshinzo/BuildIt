@@ -15,7 +15,7 @@ var path := Vector4(0, 3.6, DEPOT.x, DEPOT.z)
 var camera_attributes := CameraAttributesPractical.new()
 var quality := 2
 
-var _sky := ProceduralSkyMaterial.new()
+var clouds := Clouds.new()
 var _bounce := OmniLight3D.new()
 var _dust := FogVolume.new()
 var grass: Meadow
@@ -29,7 +29,8 @@ func _ready() -> void:
 	add_child(we)
 	add_child(sun)
 	var sky := Sky.new()
-	sky.sky_material = _sky
+	add_child(clouds)
+	sky.sky_material = clouds.sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.sky = sky
@@ -270,6 +271,7 @@ func apply_time(clock: float, all := true) -> void:
 	var dir := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
 	sun.look_at_from_position(dir * 10.0, Vector3.ZERO)
 	RenderingServer.global_shader_parameter_set("sun_dir", dir)
+	clouds.set_clock(clock)
 	var warm := 1.0 - smoothstep(0.10, 0.75, high)
 	var light := daylight(clock)
 	if night:
@@ -285,18 +287,18 @@ func apply_time(clock: float, all := true) -> void:
 		return
 	# Dämmerung: Wenn die Sonne weg und der Mond noch nicht da ist, leuchtet der Himmel nach.
 	var dusk := 1.0 - smoothstep(0.0, 0.03, minf(absf(clock - RISE), absf(clock - SET)))
-	_sky.sky_top_color = Color(0.030, 0.050, 0.115).lerp(Color(0.10, 0.13, 0.30), dusk).lerp(Color(0.20, 0.38, 0.66).lerp(Color(0.16, 0.24, 0.50), warm), light)
-	_sky.sky_horizon_color = Color(0.085, 0.120, 0.215).lerp(Color(0.42, 0.33, 0.42), dusk).lerp(Color(0.74, 0.82, 0.90).lerp(Color(1.0, 0.62, 0.42), warm), light)
-	_sky.ground_horizon_color = _sky.sky_horizon_color
-	_sky.ground_bottom_color = Color(0.05, 0.06, 0.08).lerp(Color(0.16, 0.15, 0.11), light)
-	_sky.sky_curve = 0.22
-	_sky.sun_angle_max = 9.0
+	var top := Color(0.030, 0.050, 0.115).lerp(Color(0.10, 0.13, 0.30), dusk).lerp(Color(0.20, 0.38, 0.66).lerp(Color(0.16, 0.24, 0.50), warm), light)
+	var horizon := Color(0.085, 0.120, 0.215).lerp(Color(0.42, 0.33, 0.42), dusk).lerp(Color(0.74, 0.82, 0.90).lerp(Color(1.0, 0.62, 0.42), warm), light)
+	clouds.paint(top, horizon, Color(0.05, 0.06, 0.08).lerp(Color(0.16, 0.15, 0.11), light), sun.light_color.srgb_to_linear() * sun.light_energy, light)
+	clouds.sky.set_shader_parameter("moon", smoothstep(0.0, 0.03, minf(absf(clock - RISE), absf(clock - SET))) if night else -1.0)
 	env.ambient_light_energy = 1.0 + 0.8 * dusk * (1.0 - light)
 	_bounce.light_energy = 0.65 * light
 	_bounce.visible = quality == 2 and _dust.visible and light > 0.01
-	env.fog_light_color = _sky.sky_horizon_color
+	env.glow_intensity = lerpf(0.15, 0.45, light)      # nachts ist die Belichtung hoch, da würden Lampen sonst strahlen
+	camera_attributes.auto_exposure_scale = lerpf(0.24, 0.34, light)      # die Nacht bleibt dunkler als der Tag, auch im Licht der Lampen
+	env.fog_light_color = horizon
 	env.fog_light_energy = lerpf(0.6, 0.9, light)
-	RenderingServer.global_shader_parameter_set("sky_light", _sky.sky_horizon_color.lerp(Color.WHITE, 0.3) * lerpf(0.30, 1.0, light))
+	RenderingServer.global_shader_parameter_set("sky_light", horizon.lerp(Color.WHITE, 0.3) * lerpf(0.30, 1.0, light))
 	RenderingServer.global_shader_parameter_set("holo_gain", lerpf(0.35, 1.5, light))
 
 
@@ -314,6 +316,7 @@ func set_quality(q: int) -> void:
 	sun.directional_shadow_max_distance = [30.0, 45.0, 55.0][q]
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	grass.set_quality(q)
+	clouds.set_quality(q)
 	var vp := get_viewport()
 	# FSR2 rechnet mit weniger Bildpunkten und glättet dabei selbst die Kanten.
 	vp.use_taa = false

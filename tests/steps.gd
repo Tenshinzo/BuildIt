@@ -42,6 +42,21 @@ func _ready() -> void:
 			await walk(goal, 0.4, 7.0)
 			var p: Vector3 = game.player.global_position
 			check(Vector2(p.x - goal.x, p.z - goal.z).length() < 0.8, "%s %s, Rest %.2f m, Höhe %.2f" % [way[0], "zurück" if back else "hin", Vector2(p.x - goal.x, p.z - goal.z).length(), p.y])
+	# Mit dem Stahlwagen durch beide Tore
+	s.shared["wl"] = true
+	for way: Array in [["Haupteingang", Vector3(4, 0, 17), Vector3(-4, 0, 17)], ["Hinterausgang", Vector3(-10, 0, 17), Vector3(-18, 0, 17)]]:
+		await _put(Station.TO * way[1] + Vector3.UP * (Station.deck(s, Station.TO * way[1]) + 0.02))
+		f.things[901] = {"kind": Field.CART, "by": 1, "at": Transform3D(Basis(), Station.TO * way[1]), "bag": [3, 0, 0], "auto": true}
+		f.changed.emit()
+		await _wait(0.3)
+		check(game.player.pushing, "Wagen in den Händen")
+		var goal: Vector3 = Station.TO * way[2]
+		await walk(goal, 0.4, 14.0)
+		var p: Vector3 = game.player.global_position
+		check(Vector2(p.x - goal.x, p.z - goal.z).length() < 0.8, "%s mit Stahlwagen, Rest %.2f m, Höhe %.2f" % [way[0], Vector2(p.x - goal.x, p.z - goal.z).length(), p.y])
+		f.things.erase(901)
+		f.changed.emit()
+		await _wait(0.2)
 	print("OK" if fails == 0 else "FEHLER: %d" % fails)
 	get_tree().quit(int(fails > 0))
 

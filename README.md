@@ -36,8 +36,9 @@ Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspiele
 | F am Stahl eines Mitspielers | Das andere Ende nehmen, zu zweit geht es normal schnell. Noch einmal F lässt los |
 | G an einer Kiste | Kiste samt Inhalt tragen und wieder abstellen |
 | R an einer Kiste | Lieferungen der Drohnen für diese Kiste an oder aus |
-| Umschalt, C, E | Sprint, Scanner, Stirnlampe, wenn gekauft |
-| Q halten | ins Walkie-Talkie sprechen, wenn gekauft |
+| E | Stirnlampe an oder aus |
+| Umschalt, C | Sprint, Scanner, wenn gekauft |
+| Q halten | ins Walkie-Talkie sprechen |
 | Enter | Textchat an alle auf der Baustelle, Enter sendet, Esc schließt |
 | V | Mikrofon an oder aus, nach jedem Start aus |
 | T | Zeit zwei Stunden vorstellen, nur in der Testwelt |

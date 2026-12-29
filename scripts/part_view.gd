@@ -241,6 +241,7 @@ func _rebuild(step: int, open: bool) -> void:
 	if _extra:
 		_extra.queue_free()
 		_extra = null
+	_veiled = null
 	_screws.clear()
 	_plates.clear()
 	_holo.material_overlay = null
@@ -351,6 +352,8 @@ func _set_tones(open: bool) -> void:
 func set_highlight(on: bool) -> void:
 	if on != highlight:
 		highlight = on
+		if _veiled:
+			_veiled.visible = on
 		if not done():
 			_set_tones(site.is_open(part.id))
 
@@ -515,6 +518,24 @@ func _build_cut(step: int) -> void:
 	line.material_override = _line_material()
 	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_extra.add_child(line)
+	# Dieselbe Linie noch einmal, schwächer und durch alles hindurch: So sieht man sie auch, wenn ein anderes Teil davor sitzt.
+	_veiled = line.duplicate()
+	_veiled.material_override = _veil_material()
+	_veiled.visible = highlight
+	_extra.add_child(_veiled)
+
+
+var _veiled: MeshInstance3D
+static var _veil_mat: StandardMaterial3D
+
+static func _veil_material() -> StandardMaterial3D:
+	if _veil_mat == null:
+		_veil_mat = Mats.glowing(Color(1.0, 0.36, 0.04), 1.6)
+		_veil_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_veil_mat.albedo_color.a = 0.55
+		_veil_mat.no_depth_test = true
+		_veil_mat.render_priority = 90
+	return _veil_mat
 
 
 static var _line_mat: StandardMaterial3D

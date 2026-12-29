@@ -212,6 +212,21 @@ func unstow(pid: int, id: int, kind: int) -> bool:
 	return true
 
 
+## Wer den Wagen schiebt, lädt am Gestell gleich auf (count 1) oder legt zurück (count -1).
+func rack_cart(pid: int, kind: int, count: int) -> bool:
+	var id := pushing(pid)
+	if id < 0 or kind not in [Site.BEAM, Site.PLATE] or absi(count) != 1:
+		return false
+	if load_of(id) >= CART_ROOM if count > 0 else things[id].bag[kind - 1] <= 0:
+		return false
+	if site.remote.is_valid():
+		site.remote.call(&"rack_cart", [kind, count])
+		return true
+	things[id].bag[kind - 1] += count
+	changed.emit()
+	return true
+
+
 # --- Kran ---
 
 ## Stelle, an die der Kran liefert
@@ -601,11 +616,20 @@ func _enlist() -> void:
 
 ## Stufen, Höhenunterschiede und Lücken weit oben überwindet ein Robo mit einem einzigen Sprung, sonst läuft er.
 static func leaps(a: Vector3, b: Vector3) -> bool:
-	return absf(a.y - b.y) > 0.15 or maxf(a.y, b.y) > 0.6 and a.distance_to(b) > 1.0
+	return not steps(a, b) and (absf(a.y - b.y) > 0.15 or maxf(a.y, b.y) > 0.6 and a.distance_to(b) > 1.0)
+
+
+const STEP := 0.62         ## bis zu dieser Höhe steigt ein Robo zu Fuß, das reicht für den Bahnsteig
+
+static func steps(a: Vector3, b: Vector3) -> bool:
+	var flat := Vector2(b.x - a.x, b.z - a.z).length()
+	return absf(a.y - b.y) > 0.15 and absf(a.y - b.y) <= STEP and flat > 0.1 and flat <= 1.0
 
 
 ## Länge einer Teilstrecke. Ein Sprung zählt so viele Meter, wie der Robo in derselben Zeit laufen würde.
 static func _span(a: Vector3, b: Vector3, jump: bool) -> float:
+	if jump and steps(a, b):
+		return Vector2(b.x - a.x, b.z - a.z).length() + 2.5 * absf(b.y - a.y)
 	return Robot.leap_time(a, b) * BOT_SPEED if jump and leaps(a, b) else a.distance_to(b)
 
 
@@ -616,13 +640,19 @@ static func length(path: PackedVector3Array, jump := true) -> float:
 	return sum
 
 
-## [Ort, Richtung, (1 in der Luft, Schub der Düsen, 0)] nach so vielen Metern. jump: false folgt der Linie ohne Sprünge
+## [Ort, Richtung, (1 in der Luft, Schub der Düsen, 0)] und auf einer Stufe noch [unten, oben, (Verlauf von unten nach oben, 0, 0)] nach so vielen Metern. jump: false folgt der Linie ohne Sprünge
 static func along(path: PackedVector3Array, far: float, jump := true) -> Array[Vector3]:
 	for i in range(1, path.size()):
 		var a := path[i - 1]
 		var b := path[i]
 		var d := _span(a, b, jump)
 		if far <= d and d > 0.001:
+			if jump and steps(a, b):
+				var up := b.y > a.y
+				var v := far / d if up else 1.0 - far / d
+				var at := a.lerp(b, far / d)
+				at.y = lerpf(minf(a.y, b.y), maxf(a.y, b.y), smoothstep(0.30, 0.85, v))
+				return [at, a.direction_to(b), Vector3.ZERO, a if up else b, b if up else a, Vector3(v, 0, 0)]
 			if jump and leaps(a, b):
 				var now := Robot.leap(a, b, far / d)
 				return [now[0], a.direction_to(b), Vector3(float(far / d > Robot.LEAP_READY), now[1], 0)]
@@ -688,7 +718,7 @@ func _home(b: Dictionary) -> Vector3:
 ## Material holen, wo es für das nächste Bauteil am schnellsten geht: im Lager oder aus einer Kiste
 func _fetch(b: Dictionary, p: Plan.Part) -> void:
 	var here := _place_of(b)
-	var goal := spot(p)
+	var goal := spot(p, b.act)
 	var to := _home(b)
 	var least := here.distance_to(to) + to.distance_to(goal)
 	b.from = -1
@@ -739,7 +769,7 @@ func _choose(b: Dictionary) -> void:
 		if bots[key] != b and bots[key].state in [GO, WORK]:
 			taken[bots[key].part] = true
 	for p in site.plan.parts:
-		if p.stage > site.stage or taken.has(p.id) or not _wanted(b, p.id) or not (b.act == Plan.WELD or reaches(b.own, p)) or site.touched(p.id):
+		if p.stage > site.stage or taken.has(p.id) or not _wanted(b, p.id) or not (b.act == Plan.WELD or reaches(b.own, p, b.act)) or site.touched(p.id):
 			continue
 		var at := p.xform.origin
 		var cost := at.distance_to(here)
@@ -764,7 +794,7 @@ func _choose(b: Dictionary) -> void:
 		_fetch(b, site.plan.parts[best])
 		return
 	b.part = best
-	_state(b, GO, route(here, spot(site.plan.parts[best])))
+	_state(b, GO, route(here, spot(site.plan.parts[best], b.act)))
 
 
 func waiting_for(id: int) -> int:
@@ -780,8 +810,24 @@ func _walk(b: Dictionary, state: int, to: Vector3) -> void:
 	_state(b, state, route(_place_of(b), to))
 
 
-## 0: vom Boden aus, 1: braucht Kletterfüße, 2: braucht das Schwebemodul
-static func height(p: Plan.Part) -> int:
+const ARM := 2.2           ## bis hierher reicht ein Robo mit ausgefahrenem Arm vom Boden aus
+
+## 0: vom Boden aus, 1: braucht Kletterfüße, 2: braucht das Schwebemodul.
+## Mit act zählt, wo er wirklich arbeitet, nicht die Mitte des Teils: Pfosten und Rahmen werden unten verschraubt,
+## und der Hammer trifft die Kante, die ihm am nächsten ist. Gesägt wird an hohen Teilen immer oben.
+static func height(p: Plan.Part, act := -1) -> int:
+	var high := _height(p)
+	if high != 1:
+		return high
+	var near := false
+	if act == Plan.SCREW:
+		near = not p.screws.is_empty() and p.screws.all(func(x: Transform3D) -> bool: return (p.xform * x.origin).y < ARM)
+	elif act == Plan.HAMMER:
+		near = (p.xform * AABB(-p.size * 0.5, p.size)).position.y < ARM
+	return 0 if near else 1
+
+
+static func _height(p: Plan.Part) -> int:
 	if p.high >= 0:
 		return p.high
 	if p.stage == 2:
@@ -789,8 +835,8 @@ static func height(p: Plan.Part) -> int:
 	return 1 if p.stage == 1 and p.xform.origin.y > 1.4 else 0
 
 
-func reaches(pid: int, p: Plan.Part) -> bool:
-	return site.has(pid, ["r1", "rk", "rh"][height(p)])
+func reaches(pid: int, p: Plan.Part, act := -1) -> bool:
+	return site.has(pid, ["r1", "rk", "rh"][height(p, act)])
 
 
 ## Teile neben dem Haus: der Unterstand aus Stahl
@@ -805,10 +851,10 @@ func _inside(p: Plan.Part) -> bool:
 
 
 ## Wo der Robo steht, wenn er an diesem Teil arbeitet
-func spot(p: Plan.Part) -> Vector3:
+func spot(p: Plan.Part, act := -1) -> Vector3:
 	var o := p.xform.origin
 	if site.plan.kind == Plan.STATION:
-		return Station.spot(site, p)
+		return Station.spot(site, p, height(p, act))
 	if site.plan.kind != Plan.HOUSE:
 		return Vector3(o.x, 0.0 if p.high < 0 else floorf(o.y), o.z + 0.9)
 	if aside(p):         # steht oder schwebt unter dem Dach des Unterstands
@@ -821,7 +867,7 @@ func spot(p: Plan.Part) -> Vector3:
 			return Vector3(o.x + (0.45 if o.x < 0.0 else -0.45), Plan.FLOOR, o.z)
 		return Vector3(clampf(o.x, -1.6, 1.6), Plan.FLOOR, clampf(o.z + 0.75, -2.1, 1.4))
 	var out := _outward(o)
-	if height(p) == 1:
+	if height(p, act) == 1:
 		return Vector3(o.x, o.y - 0.45, o.z) + out * 0.50
 	return Vector3(o.x, 0, o.z) + out * 0.95
 
@@ -848,8 +894,8 @@ static func stands(p: Plan.Part) -> bool:
 
 
 ## An der Wand hält er sich mit den Kletterfüßen fest. In der Testwelt steht er auf den Plattformen.
-static func hangs(p: Plan.Part, kind: StringName) -> bool:
-	return kind in Plan.SITES and height(p) == 1
+static func hangs(p: Plan.Part, kind: StringName, act := -1) -> bool:
+	return kind in Plan.SITES and height(p, act) == 1
 
 
 static func _outward(o: Vector3) -> Vector3:

@@ -204,7 +204,7 @@ func _ticket_office() -> void:
 		var at := Vector3(-13.3 + W * (i + 0.5), 0, DESK)
 		var top := _desk("Ticket counter", TICKETS, at, Vector3.FORWARD, W)
 		if i in [0, DESKS - 1]:                  # der äußere Tresen steht nah an der Täfelung
-			for p in _behind(Vector3(IN_X.x, 0, DESK), 0.4) if i == 0 else []:
+			for p: Plan.Part in _behind(Vector3(IN_X.x, 0, DESK), 0.4) if i == 0 else []:
 				plan.parts[top.need[0]].need.append(p.id)
 		var f := _put("Ticket window", TICKETS, &"wicket", Vector3(W - 0.01, 1.15, 0.12), at + Vector3(0, 1.062 + 0.575, 0), Vector3.FORWARD, &"oak", [[Plan.SAW, 24], [Plan.SCREW, 16]], [top])
 		_top_cut(f, 0.045)
@@ -222,7 +222,7 @@ func _ticket_office() -> void:
 
 ## Lampen an den Pfosten der Durchgänge und an der Täfelung zwischen den Fenstern
 func _lamps() -> void:
-	for p in plan.parts.filter(func(q: Plan.Part) -> bool: return q.label == "Arch post"):
+	for p: Plan.Part in plan.parts.filter(func(q: Plan.Part) -> bool: return q.label == "Arch post"):
 		var o := Station.TO.affine_inverse() * p.xform.origin
 		for f: float in [-1.0, 1.0]:
 			var area := HALL if signf(17.0 - o.z) == f else (WAITING if o.z < 17.0 else TICKETS)

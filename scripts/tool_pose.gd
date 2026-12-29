@@ -24,11 +24,40 @@ static func _down(at: Vector3, normal: Vector3, eye: Vector3, side: Vector3) -> 
 static func hammer(tier: int, hit: Vector3, normal: Vector3, eye: Vector3, side: Vector3, swing: float, size: float) -> Transform3D:
 	var down := _down(hit, normal, eye, side)
 	var b := Basis(normal, -down, normal.cross(-down))
+	if tier > 1:       # elektrisch: ruhig angesetzt, es stößt nur der Kopf, siehe push(). Dazu etwas Rückstoß
+		var kick := 0.010 * (smoothstep(0.0, 0.05, swing) - smoothstep(0.20, 0.50, swing))
+		return Transform3D(b.scaled(Vector3.ONE * size), hit + normal * (ToolModels.FACE * size + kick))
 	var lift := raised(swing)
-	if tier > 1:       # elektrisch: gerade zurückfedern statt ausholen
-		return Transform3D(b.scaled(Vector3.ONE * size), hit + normal * (ToolModels.FACE * size + lift * 0.09))
 	b = Basis(b.z.normalized(), -lift * 0.95) * b
 	return Transform3D(b.scaled(Vector3.ONE * size), hit + normal * (ToolModels.FACE * size + lift * 0.20) + (-down) * lift * 0.10)
+
+
+## Wie weit der Kopf eines elektrischen Hammers ausgefahren ist, 1 berührt das Bauteil.
+## Die Stöße liegen genau auf den Schlägen in power_hit und jack_hit, siehe tools/sound/bauen.py.
+static func push(tier: int, swing: float) -> float:
+	var gap := 0.048 if tier == 2 else 0.056
+	var many := 4 if tier == 2 else 6
+	var k := floori(maxf(swing, 0.0) / gap)
+	var u := maxf(swing, 0.0) / gap - k
+	if k >= many or k == many - 1 and u > 0.5:
+		return 0.0
+	return 0.5 + 0.5 * cos(u * TAU)
+
+
+const TURN := 2.3               ## so weit dreht die Hand den Schraubendreher, dann greift sie nach
+const REGRIP := 6.0             ## Vorschub von spin je Drehung der Hand
+
+## [Drehung der Hand, Drehung der Klinge]
+static func wrist(spin: float) -> Array[float]:
+	var n := floorf(spin / REGRIP)
+	var c := spin / REGRIP - n
+	var ahead := smoothstep(0.0, 0.62, c)
+	return [TURN * (ahead - smoothstep(0.66, 1.0, c) - 0.5), TURN * (n + ahead - 0.5)]
+
+
+## Drehung der Hand um den Griff: Handschrauber dreht sie, bei allen anderen bleibt sie ruhig.
+static func twist(tool: int, tier: int, spin: float) -> float:
+	return -wrist(spin)[0] if tool == Plan.SCREW and tier < 2 else 0.0
 
 
 ## Nach dem Schlag ausholen, kurz vor dem nächsten schon wieder senken
@@ -47,12 +76,12 @@ static func saw(tier: int, at: Vector3, n: Vector3, along: Vector3, eye: Vector3
 		along = -along
 	var b := Basis(along, n, along.cross(n))
 	if tier > 1:
-		return Transform3D(b.scaled(Vector3.ONE * size), at + n * (0.001 + 0.0012 * sin(stroke * 7.0)))
+		return Transform3D(b.scaled(Vector3.ONE * size), at + n * (0.001 + (0.0012 * sin(stroke * 7.0) if tier < 4 else 0.0)))      # der Laser ruckelt nicht
 	return Transform3D((Basis(b.z, 0.22) * b).scaled(Vector3.ONE * size), at - along * (0.17 + sin(stroke) * 0.09) * size - n * 0.012)
 
 
 static func screw(tier: int, at: Vector3, n: Vector3, eye: Vector3, side: Vector3, spin: float, size: float) -> Transform3D:
-	var b := Worker._up_basis(n) * Basis(Vector3.UP, -spin)
+	var b := Worker._up_basis(n) * Basis(Vector3.UP, -wrist(spin)[tier ^ 1] if tier < 2 else 0.0)      # die Ratsche geht mit der Hand zurück, der Schraubendreher bleibt stehen
 	if tier > 1:       # nur der Bit dreht sich, der Griff zeigt zum Spieler
 		var z := _down(at, n, eye, side)
 		b = Basis(n.cross(z), n, z)
@@ -60,10 +89,15 @@ static func screw(tier: int, at: Vector3, n: Vector3, eye: Vector3, side: Vector
 
 
 ## Was sich am elektrischen Werkzeug selbst bewegt
-static func run(model: Node3D, tool: int, tier: int, stroke: float, spin: float) -> void:
+static func run(model: Node3D, tool: int, tier: int, stroke: float, spin: float, swing := 9.0) -> void:
+	var s: Node3D = model.get_node("Spin")
+	if tool == Plan.SCREW and tier == 1:       # Ratsche: nur die Klinge dreht weiter, während der Griff zurückgeht
+		var w := wrist(spin)
+		s.rotation.y = w[0] - w[1]
 	if tier < 2:
 		return
-	var s: Node3D = model.get_node("Spin")
+	if tool == Plan.HAMMER:
+		(model.get_node("Head") as Node3D).position.x = ToolModels.THROW[tier] * (1.0 - push(tier, swing))
 	if tier == 4 and tool != Plan.SCREW:
 		if tool == Plan.HAMMER:                 # Impulsringe drehen sich langsam
 			s.rotation.x = Time.get_ticks_msec() * 0.002

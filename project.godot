@@ -84,3 +84,7 @@ sky_light={
 "type": "color",
 "value": Color(1, 0.95, 0.88, 1)
 }
+cloud_move={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

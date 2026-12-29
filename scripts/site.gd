@@ -24,7 +24,8 @@ const RATE := [[1.0, 1.7, 2.8, 4.5, 7.0], [0.65, 1.0, 1.5, 2.2, 3.4], [0.65, 1.0
 const TOOL_UPGRADE := [["h2", "h3", "h4", "h5"], ["s2", "s3", "s4", "s5"], ["d2", "d3", "d4", "d5"]]
 const PAY: Array[float] = [0.7, 1.6, 3.5, 7.0, 9.0] ## Muttern pro Punkt am Haus, spätere Abschnitte zahlen besser. Andere Baupläne haben eigene Löhne in wages
 const HEAD_START := 0.35                       ## so weit ist die nächste Schraube nach perfektem Timing schon drin
-const UNIT_SECONDS := 5.0                      ## So lange reicht ein Stück Material
+const USE := 1.35                              ## Grundverbrauch an Stein, Holz und Schrauben, hier nachstellen
+const UNIT_SECONDS := 5.0 / USE                ## So lange reicht ein Stück Material
 const BONUS := 0.5                             ## Bestes Timing: 50 % mehr Tempo
 const BAG := 30
 const COFFEE := 180.0
@@ -102,7 +103,7 @@ func present() -> Array:
 # --- Abfragen ---
 
 func has(pid: int, upgrade: String) -> bool:
-	return players[pid].up.has(upgrade) or shared.has(upgrade)
+	return players[pid].up.has(upgrade) or shared.has(upgrade) or Upgrades.BASIC.has(upgrade)
 
 
 func rate(pid: int, act: int) -> float:
@@ -490,9 +491,26 @@ func twins(pid: int, id: int) -> Array[int]:
 func _neighbours(id: int) -> Array[int]:
 	var out: Array[int] = []
 	for p in plan.parts:
-		if p.id != id and is_open(p.id) and act(p.id) == Plan.HAMMER and p.xform.origin.distance_to(plan.parts[id].xform.origin) < NEXT_TO:
+		if p.id != id and is_open(p.id) and act(p.id) == Plan.HAMMER and (p.xform.origin.distance_to(plan.parts[id].xform.origin) < NEXT_TO or _touching(p, plan.parts[id])):
 			out.append(p.id)
 	return out
+
+
+## Liegen zwei Teile Kante an Kante? Bei großen Platten und Steinen sind die Mitten dafür zu weit auseinander. Nur über Eck zählt nicht.
+static func _touching(a: Plan.Part, b: Plan.Part) -> bool:
+	if a.xform.origin.distance_to(b.xform.origin) > (a.size.length() + b.size.length()) * 0.5 + 0.1:
+		return false
+	for q: Array in [[a, b], [b, a]]:
+		var box: AABB = (q[0].xform.affine_inverse() * q[1].xform) * AABB(q[1].size * -0.5, q[1].size)
+		var beside := 0
+		for i in 3:
+			var gap: float = maxf(box.position[i] - q[0].size[i] * 0.5, -q[0].size[i] * 0.5 - box.end[i])
+			if gap > 0.1:
+				return false
+			beside += int(gap > -0.03)
+		if beside > 1:
+			return false
+	return true
 
 
 ## Arbeit eines Robos für seinen Besitzer
@@ -1207,7 +1225,7 @@ func request(pid: int, what: StringName, a: Array) -> void:
 		&"put_back": [TYPE_INT, TYPE_INT], &"give": [TYPE_INT, TYPE_INT, TYPE_INT], &"buy": [TYPE_STRING],
 		&"pane_take": [TYPE_INT], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D, TYPE_FLOAT], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT], &"pane_join": [TYPE_INT], &"pane_leave": [],
 		&"weld": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT], &"spot_weld": [TYPE_INT, TYPE_INT], &"coffee": [], &"run_on": [TYPE_INT, TYPE_INT]}
-	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"stow": [TYPE_INT], &"unstow": [TYPE_INT, TYPE_INT], &"set_crane": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
+	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"stow": [TYPE_INT], &"rack_cart": [TYPE_INT, TYPE_INT], &"unstow": [TYPE_INT, TYPE_INT], &"set_crane": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
 		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}
 	kinds.merge(things)
 	if not kinds.has(what) or a.map(func(v: Variant) -> int: return typeof(v)) != kinds[what]:
@@ -1335,9 +1353,12 @@ func from_dict(d: Dictionary) -> bool:
 		var up := {}
 		for u in p.up:
 			var known_one := Upgrades.find(str(u))
-			if known_one.get("shared", false):       # Kaffee, Lohn und Karte gehörten früher einem allein
+			var less := 0.9 if "er" in p.up and str(u) != "er" else 1.0
+			if Upgrades.BASIC.has(str(u)):           # hat jetzt jeder
+				money += floorf(Upgrades.BASIC[str(u)] * less)
+			elif known_one.get("shared", false):     # Kaffee, Lohn und Karte gehörten früher einem allein
 				if shared.has(str(u)) and str(u) != "eg":        # mehrere hatten es: Die übrigen bekommen ihren Preis zurück
-					money += floorf(known_one.price * (0.9 if "er" in p.up and str(u) != "er" else 1.0))
+					money += floorf(known_one.get("was", known_one.price) * less)
 				shared[str(u)] = true
 			else:
 				up[str(u)] = true

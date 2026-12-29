@@ -134,6 +134,18 @@ func _shot(name: String, fast: bool) -> void:
 		"inside2":
 			_build(3, 0)
 			_view(Vector3(-2, 1.8, 30), Vector3(-9, 3.6, 8))
+		"veil":               # die Schnittlinie eines Sparrens, durch die Mauer hindurch gesehen
+			_build(2, 0)
+			var raft: int = game.site.plan.first("Rafter", 2)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.stage == 2 and p.label not in ["Rafter", "Slate field", "Ridge cap"]:
+					game.site.done[p.id] = p.total()
+			for v: PartView in game.views:
+				v.refresh()
+			game.views[raft].set_highlight(true)
+			var cut: Dictionary = game.views[raft].cut_spot(game.player.global_position)
+			var from: Vector3 = Station.TO.affine_inverse() * cut.pos
+			_view(from + Vector3(signf(-7.0 - from.x) * 3.0, -1.6, 1.5), from)
 		"lift":
 			_build(2, 5)
 			game.site.shared["ma"] = true

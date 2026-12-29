@@ -67,6 +67,8 @@ var rifle := false             ## hat das Schubsgewehr in der Hand, setzt prank.
 var zoom := 0.0                ## Blick durchs Zielfernrohr, 0 bis 1, setzt prank.gd
 var settling := false          ## nach dem Chat: Tasten vom Tippen zählen erst wieder, wenn alle losgelassen sind
 var on_air := false            ## spricht gerade ins Funkgerät, setzt main.gd
+var on_lift := -1              ## steht auf der Platte eines Aufzugs, setzt gear.gd
+var smoking := false           ## steht schon lange still und raucht eine, setzt main.gd
 var _soft := 0.0               ## geschubst: so lange tut kein Sturz weh und das Glas bleibt heil. Läuft nur am Boden ab.
 var toss := 0.0                ## wirft gerade Material
 var auto_jet := false          ## für die Testläufe
@@ -108,12 +110,14 @@ func _ready() -> void:
 	cam.far = 400.0
 	add_child(cam)
 	lamp.light_color = Color(1.0, 0.87, 0.68)
-	lamp.light_energy = 9.0
-	lamp.spot_angle = 27.0
+	lamp.light_energy = 1.0              # nachts ist die Belichtung hoch: mehr blendet und wäre heller als der Tag
+	lamp.spot_angle = 36.0
+	lamp.spot_angle_attenuation = 0.35   # weicher Rand
 	lamp.spot_range = 24.0
-	lamp.spot_attenuation = 0.9
+	lamp.spot_attenuation = 0.5          # nah nicht grell, weiter weg noch hell genug
+	lamp.light_specular = 0.3
 	lamp.shadow_enabled = true
-	lamp.light_volumetric_fog_energy = 0.7
+	lamp.light_volumetric_fog_energy = 0.5
 	lamp.position = Vector3(0.0, 0.16, 0.05)
 	lamp.visible = false
 	lamp.shadow_caster_mask &= ~BodyShadow.LAYER

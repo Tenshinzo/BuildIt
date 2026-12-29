@@ -65,6 +65,7 @@ func _init() -> void:
 			check(to.distance_to(p.xform.origin) < (3.4 if p.shape == &"pane" else 2.4) and to.y < 0.6, "%s %d: Robo steht %.1f m weg, Höhe %.2f" % [p.label, id, to.distance_to(p.xform.origin), to.y])
 			for i in range(1, path.size()):
 				check(absf(path[i].y - path[i - 1].y) < 0.56, "%s %d: Stufe von %.2f m" % [p.label, id, absf(path[i].y - path[i - 1].y)])
+				check(not Field.leaps(path[i - 1], path[i]), "%s %d: Der Robo springt, wo er steigen kann" % [p.label, id])
 		seen += 1
 		while not s.is_done(id):
 			s.push(1, id, 2.0)
@@ -109,6 +110,7 @@ func _init() -> void:
 	check(house.from_dict(copy.to_dict()), "Nach dem Wechsel lädt der Bahnhof")
 	check(is_equal_approx(Site.new(Plan.new()).done.size(), 249), "Haus unverändert")
 	_track_first()
+	_low()
 	_wood_is_sawn()
 	_crew()
 	print("OK" if failed == 0 else "%d Fehler" % failed)
@@ -228,6 +230,54 @@ func _relies(plan: Plan, id: int, on: int) -> bool:
 
 
 ## Robos allein müssen bauen können, auch oben am Dach.
+## Jeder Robo findet ohne Kletterfüße alles, was er vom Boden aus erreicht, und arbeitet auch wirklich daran.
+func _low() -> void:
+	for act: int in [Plan.HAMMER, Plan.SAW, Plan.SCREW]:
+		var s := Site.new(Plan.new(Plan.STATION))
+		s.join(1)
+		for u: String in ["r1", "rs", "rd"]:
+			s.players[1].up[u] = true
+		var f := s.field
+		f._enlist()
+		var b: Dictionary = {}
+		for key: String in f.bots:
+			if f.bots[key].act == act:
+				b = f.bots[key]
+		var hit := {}
+		while not s.finished():
+			var id := -1
+			for p in s.plan.parts:
+				if s.is_open(p.id):
+					id = p.id
+					break
+			var p := s.plan.parts[id]
+			while not s.is_done(id):
+				if s.act(id) == act:
+					var low := p.high == 0
+					if p.high == 1 and act == Plan.SCREW:
+						low = p.screws.all(func(x: Transform3D) -> bool: return (p.xform * x.origin).y < Field.ARM)
+					elif p.high == 1 and act == Plan.HAMMER:
+						low = p.xform.origin.y - p.size.y * 0.5 < Field.ARM
+					if low:
+						# Nur dieses Teil anbieten: Alle anderen gelten als gerade in Arbeit.
+						s._hands.clear()
+						for q in s.plan.parts:
+							if q.id != id:
+								s._hands[q.id] = {1: s.time}
+						b.load = 1.0
+						b.state = Field.IDLE
+						b.path = PackedVector3Array([World.DEPOT])
+						f._choose(b)
+						check(b.part == id and b.state == Field.GO, "%s %d: Robo für %d geht nicht hin" % [p.label, id, act])
+						check(b.path[-1].y < 0.7, "%s %d: Robo steht nicht am Boden" % [p.label, id])
+						hit["%d %s" % [p.stage, p.label]] = hit.get("%d %s" % [p.stage, p.label], 0) + 1
+						s._hands.clear()
+				var step := s.act(id)
+				while not s.is_done(id) and s.act(id) == step:
+					s.push(1, id, 2.0)
+		print("Robo %d vom Boden aus: %s" % [act, hit])
+
+
 func _crew() -> void:
 	var s := Site.new(Plan.new(Plan.STATION))
 	s.join(1)
