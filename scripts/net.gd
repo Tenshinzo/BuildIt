@@ -8,6 +8,7 @@ signal changed                          ## Status oder Mitspieler geändert
 signal notice(text: String)
 signal welcomed(world: Dictionary)      ## Gast: Baustelle des Hosts mit Spielstand
 signal said(pid: int, text: String)      ## Zeile im Textchat, auch die eigene
+signal marked(pid: int, at: Vector3, normal: Vector3)      ## jemand zeigt auf eine Stelle, auch ich selbst
 signal shoved(kind: int, from: int, to: int, dir: Vector3, end: Vector3)     ## Schuss oder Hammer-Schubs, to ist 0 ohne Treffer
 signal ended(why: String)               ## Verbindung weg oder abgelehnt
 
@@ -22,6 +23,8 @@ const CHAT_BURST := 5                   ## so viele Zeilen gehen in CHAT_TIME Se
 const CHAT_TIME := 8.0
 const SEND := 0.05                      ## Bewegung, 20 mal je Sekunde
 const FLUSH := 0.033                    ## Bau, höchstens 30 mal je Sekunde
+const MARK_BURST := 5                   ## so viele Markierungen gehen in MARK_TIME Sekunden
+const MARK_TIME := 6.0
 const REACH := 6.0                      ## so nah muss man zum Weitergeben sein, ohne "Zuwerfen"
 const VOICE_FULL := 4.0                 ## bis hier hört man Stimmen in voller Lautstärke
 const VOICE_END := 40.0                 ## ab hier gar nicht mehr
@@ -54,6 +57,7 @@ var _field := false              ## Kisten, Lampen, Robos oder Drohnen haben sic
 var _owned := []
 var _purse := false
 var _shots := {}                        ## Host: [Spieler, Art] -> Zeit des letzten Schusses oder Schubsers
+var _marks := {}                        ## Spieler -> Zeiten der letzten Markierungen
 var _lines := {}                        ## Spieler -> Zeiten der letzten Chatzeilen
 var _hits := {}                         ## Host: Spieler -> Zeit, zu der er zuletzt getroffen wurde
 var _send_wait := 0.0
@@ -314,6 +318,8 @@ func _ask(what: StringName, args: Array) -> void:
 	var pid: int = _pids[id]
 	if what == &"give" and args.size() == 3 and args[1] is int and _place(pid).distance_to(_place(args[0] if args[0] is int else 0)) > (Worker.THROW + 3.0 if site.has(pid, "vg") else REACH):
 		return
+	if what == &"pane_join" and args.size() == 1 and _place(pid).distance_to(_place(args[0] if args[0] is int else 0)) > REACH:
+		return
 	site.request(pid, what, args)
 	_bags[pid] = true        # auch angefangene Stücke mitteilen
 
@@ -431,6 +437,8 @@ func _judge(from: int, kind: int, dir: Vector3, to: int, end: Vector3) -> void:
 		to = 0
 	if to != 0:
 		_hits[to] = now
+		site.tally.add(from, "shoves")
+		site.tally.add(to, "shoved")
 	for id: int in _pids:
 		_shoved.rpc_id(id, kind, from, to, dir, end)
 	shoved.emit(kind, from, to, dir, end)
@@ -551,7 +559,7 @@ func write(text: String) -> bool:
 	text = clean(text, CHAT_LENGTH)
 	if not active() or text == "":
 		return true
-	if not _may_write(player.pid, CHAT_TIME):
+	if not _may(_lines, player.pid, CHAT_TIME, CHAT_BURST):
 		return false
 	if state == GUEST:
 		_say.rpc_id(1, text)
@@ -560,11 +568,12 @@ func write(text: String) -> bool:
 	return true
 
 
-func _may_write(pid: int, time: float) -> bool:
+## Höchstens "most" Mal in "time" Sekunden
+static func _may(log: Dictionary, pid: int, time: float, most: int) -> bool:
 	var now := Time.get_ticks_msec() / 1000.0
-	var last: Array = _lines.get(pid, []).filter(func(t: float) -> bool: return now - t < time)
-	_lines[pid] = last
-	if last.size() >= CHAT_BURST:
+	var last: Array = log.get(pid, []).filter(func(t: float) -> bool: return now - t < time)
+	log[pid] = last
+	if last.size() >= most:
 		return false
 	last.append(now)
 	return true
@@ -576,7 +585,7 @@ func _say(text: String) -> void:
 	if state != HOST or not mates.has(pid) or text.length() > CHAT_LENGTH:
 		return
 	text = clean(text, CHAT_LENGTH)
-	if text and _may_write(pid, CHAT_TIME * 0.75):      # etwas Spielraum, falls sich Zeilen unterwegs stauen
+	if text and _may(_lines, pid, CHAT_TIME * 0.75, CHAT_BURST):      # etwas Spielraum, falls sich Zeilen unterwegs stauen
 		_spread_line(pid, text)
 
 
@@ -595,6 +604,67 @@ func _said(from: int, text: String) -> void:
 func _read_line(from: int, text: String) -> void:
 	if people.has(from) and not muted.has(from):
 		said.emit(from, text)
+
+
+# --- Markierungen ---
+
+## Auf eine Stelle zeigen, geht auch allein. false, wenn es gerade zu viele sind.
+func mark(at: Vector3, normal: Vector3) -> bool:
+	if not _may(_marks, player.pid, MARK_TIME, MARK_BURST):
+		return false
+	if state == GUEST:
+		_mark.rpc_id(1, at, normal)
+	else:
+		_spread_mark(player.pid, at, normal)
+	return true
+
+
+static func _real(at: Vector3, normal: Vector3) -> bool:
+	return at.is_finite() and at.length() < 500.0 and normal.is_finite() and absf(normal.length() - 1.0) < 0.01
+
+
+@rpc("any_peer", "reliable")
+func _mark(at: Vector3, normal: Vector3) -> void:
+	var pid: int = _pids.get(multiplayer.get_remote_sender_id(), 0)
+	if state == HOST and mates.has(pid) and _real(at, normal) and _may(_marks, pid, MARK_TIME * 0.75, MARK_BURST):
+		_spread_mark(pid, at, normal)
+
+
+func _spread_mark(from: int, at: Vector3, normal: Vector3) -> void:
+	for id: int in _pids:
+		_marked.rpc_id(id, from, at, normal)
+	marked.emit(from, at, normal)
+
+
+@rpc("authority", "reliable")
+func _marked(from: int, at: Vector3, normal: Vector3) -> void:
+	if state == GUEST and people.has(from) and _real(at, normal):
+		marked.emit(from, at, normal)
+
+
+# --- Zahlen für die Tafel am Ende ---
+
+## Gast: was seit der letzten Meldung geschehen ist
+func report(what: Dictionary) -> void:
+	_report.rpc_id(1, what)
+
+
+@rpc("any_peer", "reliable")
+func _report(what: Dictionary) -> void:
+	var pid: int = _pids.get(multiplayer.get_remote_sender_id(), 0)
+	if state == HOST and mates.has(pid) and what.size() <= Tally.KEYS.size():
+		site.tally.take(pid, what)
+
+
+func share_tally() -> void:
+	for id: int in _pids:
+		_tally.rpc_id(id, site.tally.pack())
+
+
+@rpc("authority", "reliable")
+func _tally(all: Dictionary) -> void:
+	if state == GUEST:
+		site.tally.unpack(all, false)
 
 
 # --- Stimme ---

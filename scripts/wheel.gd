@@ -263,7 +263,7 @@ func _hub() -> void:
 	var px := roundi(25.0 + 5.0 * _beat)
 	for i in lines.size():
 		draw_string(UiKit.SIGN, Vector2(-100, (i - (lines.size() - 1) * 0.5) * 28.0), lines[i], HORIZONTAL_ALIGNMENT_CENTER, 200, px, UiKit.PAPER.lerp(UiKit.SAFETY, _beat))
-	draw_string(ThemeDB.fallback_font, Vector2(-80, 54), "no gadget on F" if none else "then press F", HORIZONTAL_ALIGNMENT_CENTER, 160, 15, UiKit.MUTED)
+	draw_string(ThemeDB.fallback_font, Vector2(-80, 54), ("no gadget on %s" if none else "then press %s") % Keys.label("use"), HORIZONTAL_ALIGNMENT_CENTER, 160, 15, UiKit.MUTED)
 
 
 func _edge(shape: PackedVector2Array, color: Color, width: float) -> void:

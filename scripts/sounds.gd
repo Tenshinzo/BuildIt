@@ -205,6 +205,13 @@ static func set_volume(value: float) -> void:
 
 
 ## value 0 bis 1, bei 0.5 unverändert
+## Teilregler: 1 ist die normale Lautstärke
+static func set_part(bus: StringName, value: float) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	AudioServer.set_bus_mute(i, value < 0.005)
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(value * value, 0.0001)))
+
+
 static func set_voices(value: float) -> void:
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(VOICES), linear_to_db(maxf(value * value * 4.0, 0.0001)))
 

@@ -50,7 +50,7 @@ var _mate_at := Vector3.INF      ## angesehene Stelle am Mitspieler
 var strikes := 0                 ## zählt die Schläge, damit Mitspieler sie sehen
 
 # Zahlen für die Auswertung am Ende
-var stats := {"work": 0.0, "time": 0.0, "trips": 0, "perfect": 0, "supply": 0.0}
+var stats := {"work": 0.0, "time": 0.0, "trips": 0, "perfect": 0, "supply": 0.0, "misses": 0}
 
 var _models: Array[Node3D] = []
 var _tiers := [-1, -1, -1]
@@ -320,6 +320,7 @@ func _strike(perfect: bool) -> void:
 		_spark.light_energy = 3.0
 		_celebrate()
 	else:
+		stats.misses += 1
 		struck.emit(false)
 
 
@@ -363,6 +364,8 @@ func _physics_process(_delta: float) -> void:
 	elif u and u.collider.has_meta("mate"):
 		use = {"mate": u.collider.get_meta("mate")}
 		_mate_at = u.position
+		if _free_end(use.mate):
+			use.end = use.mate
 	elif u and u.collider.has_meta("rack"):
 		use = {"rack": u.collider.get_meta("rack")}
 	elif u and u.collider.has_meta("pane"):
@@ -515,6 +518,7 @@ func _do_screw(delta: float) -> bool:
 			var next := site.near_screw(target, site.screw_at(target, screw))
 			screw = next if _in_reach(next) else _pick_screw()
 		else:                            # ohne gutes Timing: erst loslassen, dann die nächste
+			stats.misses += 1
 			_grab = -1
 			_chain = false
 			screw = _pick_screw()
@@ -602,6 +606,11 @@ func _carry(delta: float) -> void:
 		fetched.emit(m)
 
 
+## Trägt dieser Mitspieler Stahl, dessen anderes Ende noch frei ist?
+func _free_end(pid: int) -> bool:
+	return not site.busy(player.pid) and site.holds(pid) > Site.GLASS and not site.paired(pid) and _mate_at.distance_to(player.cam.global_position) < 3.2
+
+
 ## F oder Klick mit Glas oder Stahl in den Händen, oder F am Gestell und an einem abgestellten Stück
 func _glass_pressed() -> bool:
 	if site.carrying(player.pid) >= 0:
@@ -615,10 +624,14 @@ func _glass_pressed() -> bool:
 				sounds.play(Panes.sound(kind, false))
 		elif use.has("pane") and site.pane_lift(player.pid, use.pane):
 			sounds.play(Panes.sound(kind, true))
+		elif site.pane_leave(player.pid):      # zu zweit: nur das eigene Ende
+			sounds.play("swap")
 		else:
 			_let_go_pane()
 		return true
-	if use.has("rack"):
+	if use.has("end"):
+		sounds.play(Panes.sound(site.holds(use.end), true) if site.pane_join(player.pid, use.end) else "deny")
+	elif use.has("rack"):
 		sounds.play(Panes.sound(use.rack, true) if site.pane_take(player.pid, use.rack) else "deny")
 	elif use.has("pane"):
 		var kind: int = site.panes[use.pane].kind if site.panes.has(use.pane) else Site.GLASS
@@ -650,7 +663,7 @@ func _let_go_pane() -> void:
 func can_use() -> bool:
 	if site.carrying(player.pid) >= 0:
 		return true
-	return ["bench", "coffee", "lift", "zip", "rack", "pane"].any(func(k: String) -> bool: return use.has(k))
+	return ["bench", "coffee", "lift", "zip", "rack", "pane", "end"].any(func(k: String) -> bool: return use.has(k))
 
 
 func use_pressed() -> void:

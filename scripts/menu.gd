@@ -138,10 +138,10 @@ func setup() -> void:
 # --- Seiten ---
 
 func _game(p: VBoxContainer) -> void:
-	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	p.add_child(_note)
 	_skip = _button(p, "Skip tutorial", func() -> void: skip.emit())
 	_results = _button(p, "Show the results", func() -> void: results.emit())
+	_results.visible = false
 	var stuck := _button(p, "Unstuck: take me to free ground", func() -> void: unstuck.emit())
 	_site.append(stuck)
 	stuck.set_meta("site", true)
@@ -193,6 +193,7 @@ func _controls(p: VBoxContainer) -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 12)
 	p.add_child(foot)
+	_key_note.custom_minimum_size.x = 420
 	_key_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_key_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_key_note.custom_minimum_size.y = 44
@@ -423,7 +424,7 @@ func _texts() -> void:
 	_tips.text = "On" if tips else "Off"
 	_fps.text = "Shown" if fps else "Hidden"
 	_invert.text = "Inverted" if invert else "Normal"
-	_full.text = "Fullscreen" if get_tree() and get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else "Window"
+	_full.text = "Fullscreen" if is_inside_tree() and get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else "Window"
 	_show_keys()
 
 

@@ -68,7 +68,7 @@ func value(pid: int, key: String) -> float:
 func pack() -> Dictionary:
 	var out := {}
 	for pid: int in people:
-		var p := {}
+		var p := {"name": "", "color": 0}
 		for k: String in people[pid]:
 			var v: Variant = people[pid][k]
 			p[k] = snappedf(v, 0.1) if v is float else v

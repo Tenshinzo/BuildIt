@@ -13,7 +13,7 @@ var list := {}                   ## pid -> {at, normal, age, node, ring, color}
 
 
 func _ready() -> void:
-	set_anchors_preset(PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	game.net.marked.connect(_on_marked)
 
@@ -118,7 +118,7 @@ func _draw() -> void:
 	if not game.player.active:
 		return
 	var cam: Camera3D = game.player.cam
-	var area := Rect2(Vector2.ZERO, size).grow(-EDGE)
+	var area := Rect2(Vector2.ZERO, size).grow(-minf(EDGE, minf(size.x, size.y) * 0.2))
 	for pid: int in list:
 		var m: Dictionary = list[pid]
 		var a := shown(m)

@@ -75,7 +75,7 @@ func put_away() -> void:
 
 
 func hint() -> String:
-	return "[Click]  %s     [Right mouse]  Aim     [F]  Put away" % ("Shoot" if reload <= 0.0 else "Reloading %d s" % ceili(reload))
+	return "[Click]  %s     [Right mouse]  Aim     [{use}]  Put away" % ("Shoot" if reload <= 0.0 else "Reloading %d s" % ceili(reload))
 
 
 func fire() -> void:

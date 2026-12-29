@@ -37,6 +37,7 @@ var talking := false
 var swing := 9.0                 ## Zeit seit dem letzten Hammerschlag
 var carry := false               ## hält Glas oder Stahl, setzt panes.gd
 var load_kind := Site.GLASS      ## was davon
+var load_hands := Panes.hands(Site.GLASS)      ## wo die Hände es halten
 var pane := Transform3D()        ## wo sie gerade ist, im Raum der Figur
 var hold := Transform3D(Basis(), Vector3(0, 0.22, -0.42))       ## wo sie beim Tragen hingehört
 var grip_at := Vector3.INF       ## fester Platz der rechten Hand (im Raum der Figur), für den eigenen Schatten
@@ -576,7 +577,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		hold = Panes.before(load_kind, Vector3(0, hip.y - HIP + 1.02, -0.36))
 	var goal := from + free
 	if carry:
-		goal = pane * (Panes.GRIPS[load_kind] * Vector3(-1, 1, 1))
+		goal = pane * (load_hands[1] as Vector3)
 	var gun := _prop("Schubsgewehr", rifle)
 	if rifle:
 		_gun = Transform3D(Basis(Vector3.RIGHT, pitch), hip + body * SHOULDER + Vector3(-0.085, 0.045, 0) + aim * 0.30)
@@ -652,8 +653,8 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		_started = true
 		return
 	if carry:
-		_hand[1] = pane * Panes.GRIPS[load_kind]
-		_arm.pose(from, _hand[1], pane.basis * Panes.AXES[load_kind], pole)
+		_hand[1] = pane * (load_hands[0] as Vector3)
+		_arm.pose(from, _hand[1], pane.basis * (load_hands[2] as Vector3), pole)
 		_started = true
 		return
 	_tool.transform = x

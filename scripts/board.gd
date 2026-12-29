@@ -57,7 +57,7 @@ func _fill() -> void:
 	for pid: int in t.people:
 		broken += t.value(pid, "glass")
 		walked += t.value(pid, "walk")
-	for q: Array in [[Tally.clock(t.time), "building time"], [str(site.plan.parts.size()), "parts built"], ["%.1f km" % (walked / 1000.0), "walked together"], [str(roundi(broken)), "panes broken"]]:
+	for q: Array in [[Tally.clock(t.time), "building time"], [str(site.plan.parts.size()), "parts built"], ["%.1f km" % (walked / 1000.0), "walked together" if all.size() > 1 else "walked"], [str(roundi(broken)), "panes broken"]]:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		var big := UiKit.sign_label(q[0], 34, UiKit.BRASS)

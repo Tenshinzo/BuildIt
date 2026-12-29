@@ -10,6 +10,9 @@ var _views := {}               ## Nummer -> StaticBody3D
 var _move := {}                ## Nummer -> {from, k, by}: Weg von der letzten Stelle zur neuen, by hat sie dabei in der Hand
 var _arms: Array[Arm] = []     ## die eigenen Arme, rechts und links
 var _bits: Array[Dictionary] = []
+var _stretched := 0.0          ## Sekunden, die der andere schon zu weit weg ist
+var _left := 0.0               ## eben losgelassen, der Host weiß es noch nicht
+var _ends := {}                ## Spieler -> an welchem Ende er zu zweit trägt
 var _kinds := {}               ## Nummer -> Art, auch wenn das Stück gerade verschwindet
 var _kind := Site.GLASS        ## was die eigenen Hände zuletzt hielten
 var _gone := Transform3D()     ## wo die letzte verschwundene Scheibe war
@@ -21,6 +24,8 @@ const GRIPS: Array[Vector3] = [Vector3(0.362, 1.02, 0), Vector3(0.30, 0.03, 0), 
 const AXES: Array[Vector3] = [Vector3.UP, Vector3.RIGHT, Vector3.RIGHT]      ## Richtung des Griffs
 const TAKE: Array[String] = ["take_glass", "take_wood", "take_wood"]
 const SET: Array[String] = ["set_glass", "offcut", "offcut"]
+const INSET := 0.10            ## zu zweit: so weit vom Ende fasst man an
+const AWAY := 0.44             ## und so weit steht man dahinter
 const LIE := 6.0               ## so lange liegen Scherben
 
 static var _meshes := {}
@@ -203,6 +208,56 @@ static func before(kind: int, grip: Vector3) -> Transform3D:
 	return Transform3D(b, grip - b * (GRIPS[kind] * Vector3(0, 1, 1)))
 
 
+## Wo ein Stück gehalten wird: [rechte Hand, linke Hand, Richtung des Griffs] im Raum des Stücks.
+## side: 0 allein, sonst das Ende, an dem man steht (-1 der erste, 1 der zweite)
+static func hands(kind: int, side := 0) -> Array:
+	if side == 0:
+		return [GRIPS[kind], GRIPS[kind] * Vector3(-1, 1, 1), AXES[kind]]
+	var x := side * (dims(kind).x * 0.5 - INSET)
+	if kind == Site.PLATE:
+		var y := Plan.SHEET.y * 0.5
+		return [Vector3(x, y + side * 0.30, 0), Vector3(x, y - side * 0.30, 0), Vector3(0, side, 0)]
+	return [Vector3(x, 0.03, -side * 0.05), Vector3(x, 0.03, side * 0.05), Vector3(0, 0, -side)]
+
+
+## So weit stehen zwei Träger auseinander
+static func apart(kind: int) -> float:
+	return dims(kind).x - 2.0 * INSET + 2.0 * AWAY
+
+
+## Zwischen zwei Trägern, von den Händen des einen zu denen des anderen
+static func between(kind: int, a: Vector3, b: Vector3) -> Transform3D:
+	var x := (b - a).normalized()
+	if absf(x.y) > 0.95 or a.distance_to(b) < 0.05:
+		x = Vector3.RIGHT
+	var z := x.cross(Vector3.UP).normalized()
+	var level := Basis(x, z.cross(x), z)
+	if kind == Site.PLATE:
+		level = level * Basis(Vector3.RIGHT, -PI * 0.5)
+		return Transform3D(level, (a + b) * 0.5 - level.y * Plan.SHEET.y * 0.5)
+	return Transform3D(level, (a + b) * 0.5 - level.y * 0.03)
+
+
+## Wie weit der andere mit dem Loslassen warten darf: Reißt der Abstand ab, trägt einer allein weiter.
+func _tie(delta: float) -> void:
+	var p: Player = game.player
+	var site: Site = game.site
+	var other := site.partner(p.pid)
+	p.tied = Vector3.INF
+	if other == 0 or not game.net.mates.has(other):
+		_stretched = 0.0
+		return
+	var at := _holder(other)
+	p.tied = at
+	p.tie = apart(site.holds(p.pid))
+	var gap := Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length() - p.tie
+	_stretched = _stretched + delta if gap > 1.6 or absf(at.y - p.global_position.y) > 2.4 else 0.0
+	if p.stun > 0.0 or _stretched > 0.4:
+		if _left <= 0.0 and site.pane_leave(p.pid):
+			_left = 1.0
+			game.hud.toast("You lost your end")
+
+
 ## Füße des Trägers
 func _holder(pid: int) -> Vector3:
 	if pid == game.player.pid:
@@ -224,14 +279,30 @@ func _held(pid: int) -> Transform3D:
 	return m.robot.global_transform * m.robot.hold
 
 
+## Das Stück in den Händen von einem oder zweien
+func _carried(pane: Dictionary) -> Transform3D:
+	if pane.with == 0 or not _known(pane.by) or not _known(pane.with):
+		return _held(pane.by if _known(pane.by) else pane.with)
+	var a := _holder(pane.by) + Vector3.UP * 1.02
+	var b := _holder(pane.with) + Vector3.UP * 1.02
+	var to := Vector3(b.x - a.x, 0, b.z - a.z).normalized() * AWAY
+	return between(pane.kind, a + to, b - to)
+
+
+func _known(pid: int) -> bool:
+	return pid != 0 and (pid == game.player.pid or game.net.mates.has(pid))
+
+
 func _process(delta: float) -> void:
+	_left -= delta
+	_tie(delta)
 	var busy := {}                 # Träger -> Ort der Scheibe
+	_ends.clear()
 	for id: int in _views:
 		var pane: Dictionary = game.site.panes[id]
-		var known: bool = pane.by == game.player.pid or game.net.mates.has(pane.by)
-		if pane.by != 0 and not known:
+		if pane.by != 0 and not _known(pane.by) and not _known(pane.with):
 			continue
-		var goal: Transform3D = _resting(pane) if pane.by == 0 else _held(pane.by)
+		var goal: Transform3D = _resting(pane) if pane.by == 0 else _carried(pane)
 		if _move.has(id):
 			var m: Dictionary = _move[id]
 			m.k = minf(m.k + delta / MOVE, 1.0)
@@ -244,6 +315,10 @@ func _process(delta: float) -> void:
 				_move.erase(id)
 		if pane.by != 0:
 			busy[pane.by] = goal
+		if pane.with != 0:
+			busy[pane.with] = goal
+			_ends[pane.by] = -1
+			_ends[pane.with] = 1
 		if pane.by != 0 or busy.values().has(goal) or not _views[id].global_transform.is_equal_approx(goal):
 			_views[id].global_transform = goal
 	for pid: int in game.net.mates:
@@ -251,6 +326,7 @@ func _process(delta: float) -> void:
 		robot.carry = busy.has(pid)
 		if robot.carry:
 			robot.load_kind = maxi(game.site.holds(pid), 0)
+			robot.load_hands = hands(robot.load_kind, _ends.get(pid, 0))
 			robot.pane = robot.global_transform.affine_inverse() * busy[pid]
 	_own(busy.get(game.player.pid))
 	_fall(delta)
@@ -264,6 +340,8 @@ func _own(at: Variant) -> void:
 	if game.site.carrying(p.pid) >= 0:
 		_kind = game.site.holds(p.pid)
 	p.shade.robot.load_kind = _kind
+	var held := hands(_kind, _ends.get(p.pid, 0))
+	p.shade.robot.load_hands = held
 	for side in 2:
 		_arms[side].visible = p.loaded
 		if not p.loaded:
@@ -272,14 +350,14 @@ func _own(at: Variant) -> void:
 		var cam := p.cam.global_transform
 		var body := Transform3D(Basis(Vector3.UP, p.yaw), cam.origin)
 		var to := body.affine_inverse() * (at as Transform3D)
-		var grip := to * (GRIPS[_kind] * Vector3(s, 1, 1))
+		var grip := to * (held[side] as Vector3)
 		var mirror: Node3D = _arms[side].get_parent()
 		mirror.global_transform = body * Transform3D(Basis().scaled(Vector3(s, 1, 1)), Vector3.ZERO)
 		var flip := Vector3(s, 1, 1)
 		_arms[side].gloves(game.site.has(p.pid, "t0"))
-		_arms[side].pose(Vector3(0.24, -0.36, 0.06), grip * flip, to.basis * AXES[_kind] * flip, Vector3(0.8, -1.0, 0.1))
+		_arms[side].pose(Vector3(0.24, -0.36, 0.06), grip * flip, to.basis * (held[2] as Vector3) * flip, Vector3(0.8, -1.0, 0.1))
 		if side == 0:
-			p.hand = (at as Transform3D) * GRIPS[_kind]
+			p.hand = (at as Transform3D) * (held[0] as Vector3)
 		else:
 			p.shade.robot.pane = p.shade.robot.global_transform.affine_inverse() * (at as Transform3D)
 
