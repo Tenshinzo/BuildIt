@@ -318,9 +318,10 @@ func _process(delta: float) -> void:
 	_money.amount = _shown_money
 	if site.finished():
 		var small := site.plan.kind == Plan.BIRDHOUSE
-		_stage.text = "Birdhouse finished" if small else "House finished"
+		var station := site.plan.kind == Plan.STATION
+		_stage.text = "Platforms finished" if station else "%s finished" % site.plan.title.capitalize()
 		_bar.value = 100
-		_count.text = "Someone is moving in" if small else "Walk around and enjoy the light"
+		_count.text = "Someone is moving in" if small else "The station building comes in a later update" if station else "Walk around and enjoy the light"
 	else:
 		var n := site.stage_progress(site.stage)
 		_stage.text = "%d/%d  %s" % [site.stage + 1, site.plan.stages.size(), site.plan.stages[site.stage]]
@@ -469,6 +470,8 @@ func _hint() -> String:
 	if worker.use.has("weld"):
 		return "%s     [{use}]  Take the welding set" % site.plan.parts[worker.use.weld].label
 	if worker.use.has("lift"):
+		if site.plan.kind == Plan.STATION:
+			return "[{use}]  Pump the handcar to the other end"
 		return "[{use}]  Move the lift"
 	if worker.use.has("zip"):
 		return "[{use}]  Ride the zip line"
@@ -520,7 +523,7 @@ func _hint() -> String:
 
 func _inside(id: int) -> String:
 	var bag: Array = site.field.things[id].bag
-	return "Crate   %d stone, %d wood, %d screws" % [bag[0], bag[1], bag[2]]
+	return "%s   %d stone, %d wood, %d screws" % ["Handcar" if site.field.things[id].kind == Field.CAR else "Crate", bag[0], bag[1], bag[2]]
 
 
 func _thing_hint(id: int) -> String:
@@ -529,6 +532,8 @@ func _thing_hint(id: int) -> String:
 	if player.hauling:           # von Kiste zu Kiste
 		return inside + "\n[Hold left mouse]  Load     [Hold right mouse]  Unload"
 	inside += "\n" + ("" if worker.target >= 0 else "[Hold left mouse]  Take %s     " % m) + "[Hold right mouse]  Put %s in" % m
+	if site.field.things[id].kind == Field.CAR:
+		return inside
 	inside += "     [{carry}]  Carry"
 	if site.shared.has("vx"):
 		inside += "\n[{drone}]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")

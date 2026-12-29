@@ -158,6 +158,13 @@ func _shot(name: String) -> void:
 				_stand(c + Vector3(0.75, 0, 1.55), c + Vector3(0.0, 1.55, 0.3))
 			else:
 				_stand(c + Vector3(1.5, 0, 2.3), c + Vector3(0, 1.35, 0))
+		"hall":                     # mit kind=test, die ganze Halle mit hall=full
+			_stand(Vector3(1.5, 0.56, -13.5), Vector3(-3.0, 7.5, -30))
+		"hallout":
+			_stand(Vector3(-27, 0, 3), Vector3(0, 7, -22))
+		"station0", "station1", "station2":       # mit kind=station: leer, Bahnsteig 1 fertig, alles fertig
+			_build(int(name.right(1)))
+			_stand(Station.TO * Vector3(6.2, 0.6, 4.2), Station.TO * Vector3(24, 1.3, 7.0))
 		"shadow":
 			game.site.clock = 0.60
 			_stand(Vector3(9.0, 0, 20.0), Vector3(9.0, 0, 20.0) - game.world.sun.global_basis.z * Vector3(2.6, 0, 2.6))

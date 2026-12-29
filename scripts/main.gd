@@ -37,6 +37,7 @@ var wheel := Wheel.new()
 var jet := JetSound.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
 var views: Array[PartView] = []
+var _house: Node3D              ## darin stehen alle Bauteile
 var glass := [-1, -1]
 var ui := CanvasLayer.new()
 var _scan := 0.0
@@ -49,6 +50,8 @@ var _peer_kind := ""            ## wie Gäste gerade hereinkommen: "online" oder
 static func _kind() -> StringName:
 	if (Net.next.has("test") or "kind=test" in OS.get_cmdline_user_args()) and Plan.has_test_world():
 		return Plan.TEST
+	if "kind=station" in OS.get_cmdline_user_args():
+		return Plan.STATION
 	return Plan.BIRDHOUSE if Net.next.has("tutorial") or "kind=birdhouse" in OS.get_cmdline_user_args() else Plan.HOUSE
 
 
@@ -71,11 +74,8 @@ func _ready() -> void:
 			start.trained = true
 	site.join(player.pid)
 	PartView.filter = -1
-	if tutorial:
-		world.spot = Vector4(plan.center.x, plan.center.z, 0.0, 0.0)
-		world.path = Vector4(plan.center.x, plan.center.z, World.DEPOT.x, World.DEPOT.z)
-	if sandbox:                    # Bauplatz um den Block in der Mitte und die Teile rechts daneben
-		world.spot = Vector4(7.5, 5.0, 11.0, 10.0)
+	world.survey(plan)
+	if sandbox:
 		site.money = load(Plan.TEST_WORLD).MONEY
 		add_child(load(Plan.TEST_WORLD).new())
 		yard.raise_scaffold.call_deferred()
@@ -84,16 +84,7 @@ func _ready() -> void:
 	add_child(world)
 	yard.glass = plan.kind != Plan.BIRDHOUSE
 	add_child(yard)
-	var house := Node3D.new()
-	house.name = "House"
-	add_child(house)
-	for p in plan.parts:
-		var v := PartView.new()
-		v.setup(p, site)
-		house.add_child(v)
-		views.append(v)
-		if p.shape == &"glass":
-			glass[0 if p.xform.origin.x < 0.0 else 1] = p.id
+	_raise()
 	player.site = site
 	add_child(player)
 	player.global_position = Vector3(0.2, 0, 28.5)
@@ -279,12 +270,44 @@ func _ready() -> void:
 
 # --- Baustelle wechseln ---
 
+## Alle Bauteile des Bauplans anzeigen
+func _raise() -> void:
+	if _house:
+		_house.queue_free()
+	_house = Node3D.new()
+	_house.name = "House"
+	add_child(_house)
+	views.clear()                 # worker.gd liest dieselbe Liste
+	glass = [-1, -1]
+	for p in plan.parts:
+		var v := PartView.new()
+		v.setup(p, site)
+		_house.add_child(v)
+		views.append(v)
+		if p.shape == &"glass" and plan.kind == Plan.HOUSE:
+			glass[0 if p.xform.origin.x < 0.0 else 1] = p.id
+
+
+## Eine andere Baustelle herrichten, solange noch niemand darauf spielt. Auch Gäste landen so auf der des Hosts.
+func _switch(kind: StringName) -> bool:
+	if kind not in Plan.SITES or playing or tutorial or sandbox:
+		return false
+	if kind == plan.kind:
+		return true
+	plan = Plan.new(kind)
+	site.replan(plan)
+	world.survey(plan)
+	_raise()
+	chart._sheet.measure()
+	return true
+
+
 ## Neue Baustelle oder Startbildschirm. Eine schon benutzte Szene wird dafür frisch geladen.
 func _go(what: Dictionary) -> void:
 	if not start.trained and (what.has("code") or what.has("address") or what.has("open")):
 		start.say("Finish the birdhouse first, or skip the tutorial")
 		return
-	if not playing and what and plan.kind == Plan.HOUSE and not what.has("tutorial") and not what.has("test"):
+	if not playing and what and plan.kind in Plan.SITES and not what.has("tutorial") and not what.has("test"):
 		_begin(what)
 		return
 	save()
@@ -374,13 +397,14 @@ func _begin(what: Dictionary) -> void:
 		return
 	if what.has("load"):
 		var w := Saves.read(what.load)
-		if w.is_empty() or not site.from_dict(w.site):
+		if w.is_empty() or not _switch(StringName(str(w.site.get("kind", Plan.HOUSE)))) or not site.from_dict(w.site):
 			_failed("This site can't be opened. It may come from another version")
 			return
 		site.forget_carried()
 		net.world_id = what.load
 		net.world_name = Net.clean(str(w.name), 30)
 	else:
+		_switch(StringName(str(what.get("kind", Plan.HOUSE))))
 		net.world_id = Saves.new_id()
 		net.world_name = what.new
 	site.join(player.pid)
@@ -451,7 +475,7 @@ func _situation() -> PackedStringArray:
 		return ["On the start screen"]
 	var done := views.filter(func(v: PartView) -> bool: return v.done()).size()
 	var at := player.global_position
-	return ["%s, %s, %d of %d parts done" % ["Tutorial" if tutorial else "House", "finished" if site.finished() else "section " + plan.stages[site.stage], done, views.size()],
+	return ["%s, %s, %d of %d parts done" % [plan.title.capitalize(), "finished" if site.finished() else "section " + plan.stages[site.stage], done, views.size()],
 		"Players: %d%s" % [net.people.size(), ", online" if net.active() else ""],
 		"Position: %.1f, %.1f, %.1f, tool %d, quality %d" % [at.x, at.y, at.z, worker.tool + 1, menu.quality]]
 
@@ -506,7 +530,7 @@ func _wire_net() -> void:
 		hud.gift(who, material, count))
 	net.welcomed.connect(func(w: Dictionary) -> void:
 		online.arrived()
-		if not w.get("site") is Dictionary or not site.from_dict(w.site) or not site.players.has(player.pid):
+		if not w.get("site") is Dictionary or not _switch(StringName(str(w.site.get("kind", Plan.HOUSE)))) or not site.from_dict(w.site) or not site.players.has(player.pid):
 			net.leave()
 			_failed("Different game versions. Please update both")
 			return
@@ -615,10 +639,12 @@ func _radio(on: bool) -> void:
 ## Untergrund unter den Füßen, für den Klang der Schritte
 func _ground() -> String:
 	var at := player.global_position
-	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.DOWN * 0.4, 1)
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.DOWN * 0.4, 1 | Gear.CAR_LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit and hit.collider.has_meta("part"):
 		return "step_wood" if plan.parts[hit.collider.get_meta("part")].material == &"oak" else "step_stone"
+	if hit and hit.collider.collision_layer == Gear.CAR_LAYER:
+		return "step_wood"
 	if hit and yard.is_ancestor_of(hit.collider):
 		return "step_stone" if hit.collider.get_meta("supply", -1) == 0 else "step_wood"
 	var q2 := world.spot
@@ -680,7 +706,7 @@ func _on_stage_done(stage: int) -> void:
 			add_child(bird)
 			_trained()
 			_graduate()
-		hud.announce("The birdhouse is finished!" if tutorial else "The house is finished!", "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 5.0)
+		hud.announce("Both platforms are finished!" if plan.kind == Plan.STATION else "The %s is finished!" % plan.title, "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 5.0)
 		if not tutorial:
 			_show_board(7.0)
 	else:
@@ -709,6 +735,8 @@ func _stage_look(stage: int) -> void:
 			add_child(m)
 		return
 	if sandbox:
+		return
+	if plan.kind != Plan.HOUSE:
 		return
 	if stage == 1 and site.scaffold():
 		yard.raise_scaffold()
@@ -897,7 +925,7 @@ func _escape() -> void:
 	elif not playing:
 		if menu.visible:
 			menu.closed.emit()
-		elif start.page in ["worlds", "join"]:
+		elif start.page in ["worlds", "join", "pick"]:
 			start.show_page("main")
 	elif start.visible:
 		start.back.emit()

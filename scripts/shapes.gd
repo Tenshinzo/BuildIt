@@ -59,11 +59,130 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 			girder(m, s)
 		&"sheet":
 			sheet(m, s)
+		&"paving":
+			_paving(m, s)
+		&"gravel":
+			_gravel(m, s)
+		&"railing":
+			_railing(m, s)
+		&"prop":
+			_prop(m, s)
+		&"planks":
+			for i in 3:
+				m.box(Vector3(0, 0, (i - 1) * s.z / 3.0), Vector3(s.x, s.y, s.z / 3.0 - 0.006), Basis(), 0.005, Vector2(i * 0.37, i * 0.8))
+		&"benchframe":
+			_bench_frame(m, s)
+		&"benchseat":
+			_bench_seat(m, s)
+		&"rails":
+			_rails(m, s)
 		&"glass":
 			for z: float in [-1.0, 1.0]:
 				var h := s * 0.5
 				m.quad(Vector3(-h.x, -h.y, z * h.z), Vector3(h.x, -h.y, z * h.z), Vector3(h.x, h.y, z * h.z), Vector3(-h.x, h.y, z * h.z), Vector3(0, 0, z))
 	return m.mesh()
+
+
+# --- Bahnhof ---
+
+## Bodenplatte, oben mit Fugen in sechs Felder geteilt
+static func _paving(m: MeshKit, s: Vector3) -> void:
+	m.box(Vector3(0, -0.012, 0), s - Vector3(0, 0.024, 0), Basis(), 0.004)
+	for i in 3:
+		for k in 2:
+			m.box(Vector3((i - 1) * s.x / 3.0, s.y * 0.5 - 0.03, (k - 0.5) * s.z * 0.5), Vector3(s.x / 3.0 - 0.014, 0.06, s.z * 0.5 - 0.014), Basis(), 0.007)
+
+
+## Schotterbett: flacher Damm mit schrägen Flanken, darauf lose Steine
+static func _gravel(m: MeshKit, s: Vector3) -> void:
+	var h := s * 0.5
+	var low := h.y - 0.035
+	var in_z := h.z - 0.32
+	m.quad(Vector3(-h.x, low, -in_z), Vector3(h.x, low, -in_z), Vector3(h.x, low, in_z), Vector3(-h.x, low, in_z), Vector3.UP)
+	for f: float in [-1.0, 1.0]:
+		m.quad(Vector3(-h.x, low, f * in_z), Vector3(h.x, low, f * in_z), Vector3(h.x, -h.y, f * h.z), Vector3(-h.x, -h.y, f * h.z), Vector3(0, 0.8, f * 0.6).normalized())
+		m.quad(Vector3(f * h.x, low, -in_z), Vector3(f * h.x, low, in_z), Vector3(f * h.x, -h.y, h.z), Vector3(f * h.x, -h.y, -h.z), Vector3(f, 0, 0))
+	var r := RandomNumberGenerator.new()
+	r.seed = 8
+	for i in 420:
+		var z := r.randf_range(-h.z + 0.04, h.z - 0.04)
+		var y := low if absf(z) < in_z else lerpf(low, -h.y, (absf(z) - in_z) / (h.z - in_z))
+		var a := r.randf_range(0.05, 0.10)
+		var turn := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU))
+		_pebble(m, Vector3(r.randf_range(-h.x + 0.05, h.x - 0.05), y + a * 0.12, z), turn.scaled(Vector3(a, a * 0.7, a * 0.85)))
+
+
+## Kantiger Stein aus acht Dreiecken
+static func _pebble(m: MeshKit, at: Vector3, b: Basis) -> void:
+	for x: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			for z: float in [-1.0, 1.0]:
+				var n := (b * Vector3(x, y, z)).normalized()
+				m.tri(at + b.x * x * 0.5, at + b.y * y * 0.5, at + b.z * z * 0.5, n, n, n)
+
+
+## Geländer mit drei Pfosten, zwei Holmen und Andreaskreuzen
+static func _railing(m: MeshKit, s: Vector3) -> void:
+	var h := s * 0.5
+	for x: float in [-1.40, 0.0, 1.40]:
+		m.box(Vector3(x, -0.03, 0), Vector3(0.10, s.y - 0.06, 0.10), Basis(), 0.008, Vector2(x, 0))
+	m.box(Vector3(0, h.y - 0.03, 0), Vector3(s.x, 0.06, 0.13), Basis(), 0.012)
+	m.box(Vector3(0, -h.y + 0.16, 0), Vector3(s.x, 0.07, 0.06), Basis(), 0.008, Vector2(0.4, 0.2))
+	var tall := s.y - 0.28
+	for x: float in [-0.70, 0.70]:
+		for f: float in [-1.0, 1.0]:
+			var a := atan2(tall, 1.30) * f
+			m.box(Vector3(x, 0.05, f * 0.014), Vector3(Vector2(1.30, tall).length() - 0.03, 0.05, 0.028), Basis(Vector3.BACK, a), 0.005, Vector2(x + f, 0.6))
+
+
+## Dachpfosten mit Sockel, Kapitell und Kopfbändern zum Querbalken
+static func _prop(m: MeshKit, s: Vector3) -> void:
+	var h := s.y * 0.5
+	m.box(Vector3(), s, Basis(), 0.018)
+	m.box(Vector3(0, -h + 0.45, 0), Vector3(s.x + 0.06, 0.05, s.z + 0.06), Basis(), 0.012)
+	m.box(Vector3(0, h - 0.95, 0), Vector3(s.x + 0.05, 0.05, s.z + 0.05), Basis(), 0.012)
+	for f: float in [-1.0, 1.0]:
+		var p := PackedVector2Array()         # geschwungenes Kopfband
+		for i in 9:
+			var t := i / 8.0
+			p.append(Vector2(0.06 + 0.80 * t * t * 0.55 + 0.80 * t * 0.45, h - 0.92 + 0.88 * sqrt(t) * 0.4 + 0.88 * t * 0.6))
+		for i in 8:
+			var a := Vector3(0, p[i].y, f * p[i].x)
+			var b := Vector3(0, p[i + 1].y, f * p[i + 1].x)
+			m.box((a + b) * 0.5, Vector3(0.10, a.distance_to(b) + 0.03, 0.12), Basis(Vector3.RIGHT, atan2(b.z - a.z, b.y - a.y)), 0.008, Vector2(0, i * 0.1))
+
+
+static func _bench_frame(m: MeshKit, s: Vector3) -> void:
+	var h := s * 0.5
+	for x: float in [-0.70, 0.70]:
+		for z: float in [-h.z + 0.04, h.z - 0.04]:
+			m.box(Vector3(x, 0, z), Vector3(0.09, s.y, 0.08), Basis(), 0.008, Vector2(x, z))
+		m.box(Vector3(x, h.y - 0.04, 0), Vector3(0.07, 0.08, s.z - 0.10), Basis(), 0.006)
+	for z: float in [-h.z + 0.05, h.z - 0.05]:
+		m.box(Vector3(0, h.y - 0.04, z), Vector3(s.x, 0.08, 0.05), Basis(), 0.006, Vector2(z, 0.3))
+	m.box(Vector3(0, -h.y + 0.12, 0), Vector3(1.40, 0.06, 0.05), Basis(), 0.006)
+
+
+## Sitzlatten und leicht geneigte Lehne, die Vorderkante zeigt nach +z
+static func _bench_seat(m: MeshKit, s: Vector3) -> void:
+	var y := -s.y * 0.5
+	for i in 3:
+		m.box(Vector3(0, y + 0.025, -0.07 + i * 0.135), Vector3(s.x, 0.05, 0.125), Basis(), 0.010, Vector2(i * 0.4, i * 0.7))
+	var lean := Basis(Vector3.RIGHT, -0.18)
+	for i in 2:
+		m.box(Vector3(0, y + 0.26, -0.19) + lean * Vector3(0, i * 0.17, 0), Vector3(s.x, 0.14, 0.04), lean, 0.010, Vector2(i * 0.3, 0.2))
+	for x: float in [-0.70, 0.70]:
+		m.box(Vector3(x, y + 0.27, -0.155) + lean * Vector3(0, 0, 0), Vector3(0.08, 0.56, 0.04), lean, 0.006, Vector2(x, 0))
+
+
+## Zwei Schienen im Abstand der Spurweite: breiter Fuß, schmaler Steg, runder Kopf
+static func _rails(m: MeshKit, s: Vector3) -> void:
+	var h := s.y * 0.5
+	for f: float in [-1.0, 1.0]:
+		var z := f * 0.72
+		m.box(Vector3(0, -h + 0.010, z), Vector3(s.x, 0.020, 0.13), Basis(), 0.004)
+		m.box(Vector3(0, -0.010, z), Vector3(s.x, s.y - 0.05, 0.020), Basis(), 0.002)
+		m.box(Vector3(0, h - 0.022, z), Vector3(s.x, 0.044, 0.068), Basis(), 0.012)
 
 
 ## Schweißnaht mit Schuppen, vom Ursprung aus entlang +y
@@ -149,7 +268,7 @@ static func offcut_at(p: Plan.Part, cut: Dictionary) -> Vector3:
 	match cut.mode:
 		&"curve": return Vector3(0, (p.size.y * 0.5 + OVER) * 0.5, 0)
 		&"cross": return cut.dir * (p.size[cut.dir.abs().max_axis_index()] * 0.5 + cut.stub * 0.5 + 0.002)
-	return (cut.a + cut.b) * 0.5 + cut.dir * 0.08 + Vector3.UP * 0.03
+	return (cut.a + cut.b) * 0.5 + cut.dir * 0.08 + cut.get("face", Vector3.UP) * 0.03
 
 
 const OVER := 0.07        ## so viel Rohling steht über dem Scheitel des Bogens

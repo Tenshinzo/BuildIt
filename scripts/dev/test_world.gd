@@ -3,6 +3,7 @@ extends Node3D
 ## Dieser Ordner ist in export_presets.cfg ausgeschlossen. Ohne diese Datei gibt es die Testwelt nicht,
 ## deshalb kann sie in keinem Release auftauchen. Absichtlich ohne class_name.
 
+const HALL := preload("res://scripts/dev/hall.gd")
 const MONEY := 100000.0
 const AREAS: Array[String] = ["Practice row", "Curved cuts", "Sawing stone", "High up", "Second section", "Steel"]
 ## [Mitte am Boden, Breite, Höhe, Tiefe]
@@ -28,6 +29,9 @@ static func fill(plan: Plan) -> void:
 	plan.areas = AREAS
 	plan.levels = [{"name": "Ground", "from": -1.0, "to": 3.0}, {"name": "Up high", "from": 3.0, "to": 30.0}]
 	plan.center = Vector3(14, 0, 6)
+	if HALL.is_full():               # die ganze Halle braucht mehr flachen Boden
+		plan.middle = Vector2(0, -22)
+		plan.radius = 74.0
 	# Reihe 1: gleiche Teile nebeneinander, für Druckwelle, Stapelschnitt und Kombos
 	var base: Array[Plan.Part] = []
 	for i in 6:
@@ -111,6 +115,8 @@ static func _arch(plan: Plan, at: Vector3, material: StringName, points: float, 
 
 
 func _ready() -> void:
+	add_child(HALL.new())
+	_label("Station hall (look only)", Vector3(0, 3.2, HALL.FROM + 0.7), 0.004)
 	var mats: Array[Material] = [Mats.paint(Color(0.46, 0.46, 0.44), 0.85), Mats.paint(Color(0.36, 0.38, 0.40), 0.85)]
 	for i in BLOCKS.size():
 		var q: Array = BLOCKS[i]

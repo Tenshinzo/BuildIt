@@ -39,12 +39,16 @@ func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4) -> void:
 		m.set_shader_parameter("spot", spot)
 		m.set_shader_parameter("path", path)
 		_mats.append(m)
-	var span := ceili(64.0 / CELL)
+	var reach_ := World.radius + 18.0
+	var span := ceili(reach_ / CELL)
 	for i in range(-span, span + 1):
 		for j in range(-span, span + 1):
-			var x := i * CELL
-			var z := j * CELL + 10.0
-			if Vector2(x, z - 10.0).length() > 64.0:
+			var x := i * CELL + World.middle.x
+			var z := j * CELL + World.middle.y
+			if Vector2(i, j).length() * CELL > reach_:
+				continue
+			# Mitten auf einem großen Bauplatz wächst nichts
+			if absf(x - spot.x) < spot.z - 5.0 and absf(z - spot.y) < spot.w - 5.0:
 				continue
 			# Das Feld liegt schräg am Hang an
 			var h := World.height(x, z, nz)

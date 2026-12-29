@@ -1,0 +1,98 @@
+extends SceneTree
+## Prüft den Bahnhof ohne Bild: Bauplan, Spielstand, Robos, Draisine und Baustellenwechsel.
+## godot --headless --path . -s tests/station.gd
+
+var failed := 0
+
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		failed += 1
+		printerr("FEHLER: ", what)
+
+
+func _init() -> void:
+	var plan := Plan.new(Plan.STATION)
+	var by := {}
+	var points := [0.0, 0.0]
+	var count := [0, 0]
+	for p in plan.parts:
+		by[p.material] = by.get(p.material, 0) + 1
+		points[p.stage] += p.total()
+		count[p.stage] += 1
+		check(p.label in ["Edge stone", "Ballast bed", "Step"] or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
+		for n in p.need:
+			check(n < p.id and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
+		for i in p.steps.size():
+			check(p.steps[i].act != Plan.SCREW or not p.screws.is_empty(), "%s ohne Schrauben" % p.label)
+			check(p.steps[i].act != Plan.SAW or not p.cut_of(i).is_empty(), "%s ohne Sägelinie" % p.label)
+	print("%s Teile, Punkte %s, %s" % [count, points, by])
+	check(by[&"steel"] < 0.1 * plan.parts.size(), "Stahl nur vereinzelt")
+
+	var s := Site.new(plan)
+	s.join(1)
+	check(is_equal_approx(s.pay(1, 0), Station.WAGES[0]), "eigener Lohn")
+	var f := s.field
+	check(is_zero_approx(Station.deck(s, Station.TO * Vector3(20, 0, 3))), "noch kein Boden")
+	var rolled := -1
+	var seen := 0
+	for m in 3:
+		s.players[1].bag[m] = 1
+	while not s.finished():
+		var id := -1
+		for p in plan.parts:
+			if s.is_open(p.id):
+				id = p.id
+				break
+		check(id >= 0, "Es geht nicht weiter")
+		if id < 0:
+			break
+		var p := plan.parts[id]
+		var to := f.spot(p)
+		var path := f.route(World.DEPOT, to)
+		check(path[-1].is_equal_approx(to) and path[0] == World.DEPOT, "%s %d: Weg endet falsch" % [p.label, id])
+		if p.high == 0:
+			check(to.distance_to(p.xform.origin) < 2.4 and to.y < 0.6, "%s %d: Robo steht %.1f m weg, Höhe %.2f" % [p.label, id, to.distance_to(p.xform.origin), to.y])
+			for i in range(1, path.size()):
+				check(absf(path[i].y - path[i - 1].y) < 0.56, "%s %d: Stufe von %.2f m" % [p.label, id, absf(path[i].y - path[i - 1].y)])
+		seen += 1
+		while not s.is_done(id):
+			s.push(1, id, 2.0)
+		f._roll_out()
+		if f.has_car() and rolled < 0:
+			rolled = id
+	print("%d Teile gebaut, Draisine nach Teil %d (%s), Kasse %.0f" % [seen, rolled, plan.parts[rolled].label, s.money])
+	check(plan.parts[rolled].label == "Track section" and f.count(Field.CAR) == 1, "Draisine kommt mit dem letzten Gleisstück")
+	check(is_equal_approx(Station.deck(s, Station.TO * Vector3(20, 0, 3)), Station.TOP) and is_equal_approx(Station.deck(s, Station.TO * Vector3(20, 0, 19.8)), Station.HIGH) and is_equal_approx(Station.deck(s, Station.TO * Vector3(20, 0, 8)), 0.20), "Höhen stimmen")
+
+	var car := -1
+	for id: int in f.things:
+		car = id
+	s.players[1].bag = [5, 5, 5]
+	check(f.fill(1, car, 1, 3) == 3 and f.unload(1, car, 1, 1) == 1 and f.load_of(car) == 2, "Kiste auf der Draisine")
+	check(not f.grab(1, car) and f.call_lift(1, 0) and f.lifts[0] and not f.call_lift(1, 1), "Hebel")
+	var copy := Site.new(Plan.new(Plan.STATION))
+	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.finished() and copy.field.has_car() and copy.field.lifts[0], "Spielstand lädt")
+	check(JSON.stringify(copy.to_dict()) == JSON.stringify(s.to_dict()), "Spielstand bleibt gleich")
+	var house := Site.new(Plan.new())
+	check(not house.from_dict(s.to_dict()) and not s.from_dict(house.to_dict()), "Bahnhof und Haus lassen sich nicht verwechseln")
+	house.replan(Plan.new(Plan.STATION))
+	check(house.from_dict(copy.to_dict()), "Nach dem Wechsel lädt der Bahnhof")
+	check(is_equal_approx(Site.new(Plan.new()).done.size(), 249), "Haus unverändert")
+	_crew()
+	print("OK" if failed == 0 else "%d Fehler" % failed)
+	quit(int(failed > 0))
+
+
+## Robos allein müssen bauen können, auch oben am Dach.
+func _crew() -> void:
+	var s := Site.new(Plan.new(Plan.STATION))
+	s.join(1)
+	for u: String in ["r1", "rs", "rd", "rk", "rh", "rc", "rz", "h5", "s5", "d5", "h2", "s2", "d2"]:
+		s.players[1].up[u] = true
+	for i in 60 * 60 * 4:
+		s.tick(0.25)
+		if s.stage > 0:
+			print("Robos schaffen Bahnsteig 1 in %d min" % (i / 240))
+			return
+	check(false, "Robos bleiben stecken bei %s" % s.stage_progress(0))
