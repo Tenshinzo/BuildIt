@@ -34,6 +34,7 @@ static func trim(p: Plan.Part, layer := -1) -> Mesh:
 					_bench_arms(m, s)
 			&"skin", &"skin_low", &"skin_high": _skin(m, s, what)
 			&"gateleaf": _leaf_trim(m, s)
+			&"timetable", &"counter", &"clockpost", &"dial", &"lamp": Interior.trim(m, what, s)
 			&"flitch":           # Eisen unter und um den Torbalken, er trägt die Mauer über der breiten Öffnung
 				m.box(Vector3(0, -s.y * 0.5 - 0.008, 0), Vector3(s.x - 0.70, 0.018, s.z - 0.10), Basis(), 0.004)
 				for x: float in [-1.9, 0.0, 1.9]:
@@ -143,6 +144,8 @@ static func _make(p: Plan.Part, holo: bool, flush := false, layer := -1) -> Mesh
 			var h := s * 0.5 - (Vector3(0.045, 0.050, 0) if p.shape == &"glass" else Vector3(0.03, 0.03, 0))
 			for z: float in [-1.0, 1.0]:
 				m.quad(Vector3(-h.x, -h.y, z * h.z), Vector3(h.x, -h.y, z * h.z), Vector3(h.x, h.y, z * h.z), Vector3(-h.x, h.y, z * h.z), Vector3(0, 0, z))
+		_:
+			Interior.shape(m, p)
 	for q in p.steps_at:
 		m.box(q.get_center(), q.size, Basis(), 0.014)
 	return m.mesh()

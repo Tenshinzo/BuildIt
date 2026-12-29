@@ -15,6 +15,7 @@ var _extra: Node3D                       ## Sägelinie, Verschnitt, einzelne Sch
 var _screws: Array = []                  ## [Schraube, Hologramm] je Schraube
 var _plates: Array = []
 var _hardware: MeshInstance3D
+var _light: Node3D                       ## Licht einer fertigen Lampe
 var _stubs: Array[Dictionary] = []       ## Überstand, der erst in einem späteren Gang abgesägt wird: {step, real, holo}
 var _layers: Array[Dictionary] = []      ## Lagen, die erst in einem späteren Gang entstehen: {step, cut, layer, real, trim, holo}
 var _trim: MeshInstance3D                ## Metall am Teil, siehe Shapes.trim
@@ -246,7 +247,7 @@ func _rebuild(step: int, open: bool) -> void:
 	_solid.material_overlay = null
 	var finished := step >= part.steps.size()
 	var act: int = -1 if finished else part.steps[step].act
-	_body.collision_layer = (1 if part.solid and part.shape not in [&"frame", &"archframe", &"glass"] else 0) if finished else ((2 << act) if open else 0)      # beim Einsetzen von Glas ist das Yard.USE_LAYER
+	_body.collision_layer = (1 if part.solid and part.shape not in [&"frame", &"archframe", &"wicket", &"glass"] else 0) if finished else ((2 << act) if open else 0)      # beim Einsetzen von Glas ist das Yard.USE_LAYER
 	_aim_box(step, open)
 	if part.shape in [&"glass", &"pane"]:
 		_solid.material_override = Mats.glass() if part.shape == &"glass" else Mats.clear()
@@ -275,6 +276,9 @@ func _rebuild(step: int, open: bool) -> void:
 			_hardware.visibility_range_end = 25.0
 			_hardware.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(_hardware)
+		if part.shape == &"lamp" and _light == null:
+			_light = Interior.glow(part.size)
+			add_child(_light)
 		return
 	if _hardware:                 # in der Testwelt fangen fertige Teile wieder von vorn an
 		_hardware.queue_free()

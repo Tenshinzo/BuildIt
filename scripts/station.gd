@@ -1,7 +1,7 @@
 class_name Station
 extends RefCounted
-## Der Hauptbahnhof als Bauplan. Bisher gibt es die ersten drei Abschnitte: Gleis 1 mit der Draisine, dann die beiden Bahnsteige, dann das Empfangsgebäude.
-## Die Teile stehen in der Reihenfolge, in der sie dazukamen: Bahnsteig 1, Gleis 1, Bahnsteig 2, Gebäude. Gebaut wird nach stage, so passen alte Spielstände.
+## Der Hauptbahnhof als Bauplan. Bisher gibt es vier Abschnitte: Gleis 1 mit der Draisine, die beiden Bahnsteige, das Empfangsgebäude und dessen Innenausbau (Interior).
+## Die Teile stehen in der Reihenfolge, in der sie dazukamen: Bahnsteig 1, Gleis 1, Bahnsteig 2, Gebäude, Innenausbau. Gebaut wird nach stage, so passen alte Spielstände.
 ## Maße wie im Levelplan: x läuft an den Gleisen entlang, z quer dazu vom Lager weg, y nach oben.
 ## put() dreht das in die Welt, dort liegt das Lager am Kopf von Bahnsteig 1.
 
@@ -19,8 +19,8 @@ const GAP := Vector2(11.0, 17.0)     ## hier fehlt das Geländer, davor liegen d
 const RAIL := 2.6                    ## Länge eines Gleisstücks, so lang wie ein Stahlträger aus dem Regal
 const SLEEPERS := 69
 ## Arbeit je Bauwerk, mit WAGES zusammen aus der Zeitrechnung im Levelplan. Das Gleis geht leicht von der Hand, damit die Draisine bald fährt.
-const EFFORT := {"track": 0.45, "platform 1": 0.55, "platform 2": 0.80, "building": 1.15}
-const WAGES: Array[float] = [0.35, 0.25, 0.26]
+const EFFORT := {"track": 0.45, "platform 1": 0.55, "platform 2": 0.80, "building": 1.15, "interior": 1.0}
+const WAGES: Array[float] = [0.35, 0.25, 0.26, 0.22]
 const STONE_CUT := 40.0             ## Stein wird nur für Schrägen gesägt. Das dauert lange, dafür gibt es das Diamantblatt
 
 const CAR_FROM := 10.2               ## Mitte der Draisine am Anfang von Gleis 1
@@ -41,8 +41,8 @@ static func fill(p: Plan) -> void:
 	var s := Station.new()
 	s.plan = p
 	p.title = "station"
-	p.stages = ["Track 1", "Platforms 1 & 2", "Station building"]
-	p.areas = ["Track 1", "Platform 1", "Railing, roofs & benches", "Platform 2", "Roofs & benches", "Floors", "Walls & windows", "Roof"]
+	p.stages = ["Track 1", "Platforms 1 & 2", "Station building", "Station interior"]
+	p.areas = ["Track 1", "Platform 1", "Railing, roofs & benches", "Platform 2", "Roofs & benches", "Floors", "Walls & windows", "Roof", "Main hall", "Waiting room & café", "Ticket office"]
 	p.levels = [{"name": "Station", "from": -1.0, "to": EAVE}, {"name": "Roof", "from": EAVE, "to": 30.0}]
 	p.wages = WAGES
 	p.center = TO * Vector3(38, 0, 10)
@@ -72,6 +72,9 @@ static func fill(p: Plan) -> void:
 	s._effort = EFFORT.building
 	s._ground_floor(5)
 	s._building()
+	s._stage = Interior.STAGE
+	s._effort = EFFORT.interior
+	Interior.build(s)
 
 
 func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector3, material: StringName, steps: Array, need: Array = [], turn := Basis()) -> Plan.Part:
@@ -80,8 +83,8 @@ func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector
 	p.area = area
 	p.high = 0
 	p.late = _stage > 0
-	p.shy = _stage == 2 or shape != &"stone" and shape != &"paving"
-	p.since = 5 if _stage == 2 else 1
+	p.shy = _stage >= 2 or shape != &"stone" and shape != &"paving"
+	p.since = {2: 5, Interior.STAGE: 7}.get(_stage, 1)
 	return p
 
 
@@ -169,20 +172,23 @@ func _canopy(from: float, z: float, bays: int, area: int, up: float) -> void:
 
 func _benches(z: float, xs: Array, area: int) -> void:
 	for x: float in xs:
-		var at := Vector3(x, TOP, z)
-		var frame := _put("Bench frame", area, &"benchframe", Vector3(1.80, 0.42, 0.45), at + Vector3(0, 0.21, 0), &"oak", [[Plan.SAW, 10], [Plan.SCREW, 12]], _under(at, 0.9))
-		plan._long_cut(frame, Vector3(-0.80, 0.211, 0.18), Vector3(0.80, 0.211, 0.18), Vector3.BACK)
-		for e: float in [-0.70, 0.70]:
-			plan._bracket(frame, Vector3(e, -0.10, 0.225), Vector3.BACK, Vector3.UP, 0.16, 2, 0.06)
-		var seat := _put("Bench seat", area, &"benchseat", Vector3(2.0, 0.55, 0.52), at + Vector3(0, 0.42 + 0.275, 0), &"oak", [[Plan.SAW, 2], [Plan.SAW, 2], [Plan.SAW, 2], [Plan.SAW, 2], [Plan.SAW, 1], [Plan.SAW, 1], [Plan.SCREW, 12]], [frame])
-		for i in 6:                  # je Latte ein kurzer Schnitt, abwechselnd hin und zurück
-			var s: Array = Shapes.slat(i)
-			var far := Vector3(0.90 if i % 2 else -0.90, 0, 0)
-			var line: Vector3 = s[0] + s[1] * Vector3(0, s[2].y * 0.5 + 0.001, s[2].z * 0.3)
-			plan._slat_cut(seat, i, line + far, line - far, s[1] * Vector3.BACK, s[1] * Vector3.UP)
-		for e: float in [-0.70, 0.0, 0.70]:
-			for w: float in [Shapes.slat(0)[0].z, Shapes.slat(2)[0].z]:
-				seat.screws.append(Plan._screw_at(Vector3(e, -0.225, w), Vector3.UP))
+		_bench(Vector3(x, TOP, z), area, _under(Vector3(x, TOP, z), 0.9))
+
+
+func _bench(at: Vector3, area: int, on: Array, turn := Basis()) -> void:
+	var frame := _put("Bench frame", area, &"benchframe", Vector3(1.80, 0.42, 0.45), at + Vector3(0, 0.21, 0), &"oak", [[Plan.SAW, 10], [Plan.SCREW, 12]], on, turn)
+	plan._long_cut(frame, Vector3(-0.80, 0.211, 0.18), Vector3(0.80, 0.211, 0.18), Vector3.BACK)
+	for e: float in [-0.70, 0.70]:
+		plan._bracket(frame, Vector3(e, -0.10, 0.225), Vector3.BACK, Vector3.UP, 0.16, 2, 0.06)
+	var seat := _put("Bench seat", area, &"benchseat", Vector3(2.0, 0.55, 0.52), at + Vector3(0, 0.42 + 0.275, 0), &"oak", [[Plan.SAW, 2], [Plan.SAW, 2], [Plan.SAW, 2], [Plan.SAW, 2], [Plan.SAW, 1], [Plan.SAW, 1], [Plan.SCREW, 12]], [frame], turn)
+	for i in 6:                  # je Latte ein kurzer Schnitt, abwechselnd hin und zurück
+		var s: Array = Shapes.slat(i)
+		var far := Vector3(0.90 if i % 2 else -0.90, 0, 0)
+		var line: Vector3 = s[0] + s[1] * Vector3(0, s[2].y * 0.5 + 0.001, s[2].z * 0.3)
+		plan._slat_cut(seat, i, line + far, line - far, s[1] * Vector3.BACK, s[1] * Vector3.UP)
+	for e: float in [-0.70, 0.0, 0.70]:
+		for w: float in [Shapes.slat(0)[0].z, Shapes.slat(2)[0].z]:
+			seat.screws.append(Plan._screw_at(Vector3(e, -0.225, w), Vector3.UP))
 
 
 ## Schotter, Schwellen und Gleisstücke. Ein Stück trägt man als Stahlträger heran, es liegt dann auf drei Schwellen.
@@ -581,6 +587,8 @@ static func deck(site: Site, at: Vector3) -> float:
 ## Wo ein Robo steht, wenn er an diesem Teil arbeitet
 static func spot(site: Site, p: Plan.Part) -> Vector3:
 	var o := p.xform.origin
+	if p.stage == Interior.STAGE:
+		return Interior.spot(site, p)
 	if p.stage == 2:
 		return _house_spot(site, p)
 	if p.high == 2:              # schwebt unter dem Dach
@@ -635,7 +643,9 @@ const RING := Rect2(-16.8, -5.4, 20.0, 43.6)     ## so weit außen gehen Robos u
 
 
 ## Vom Bau bis auf den Ring darum. Aus der Halle geht es durch das Tor.
-static func _exit(q: Vector3) -> Array:
+static func _exit(q: Vector3, rooms := false) -> Array:
+	if rooms and Interior.contains(q):
+		return Interior.way_out(q) + [Vector3(-1.4, 0, 17), Vector3(RING.end.x, 0, 17)]
 	if q.y < 2.0 and q.x > HOUSE_X.x + 0.4 and q.x < HOUSE_X.y - 0.4 and q.z > HOUSE_Z.x + 0.4 and q.z < HOUSE_Z.y - 0.4:
 		return [Vector3(-1.4, 0, 17), Vector3(RING.end.x, 0, 17)]
 	return [Field._gate(q * Vector3(1, 0, 1), RING)]
@@ -652,9 +662,12 @@ static func route(site: Site, from: Vector3, to: Vector3) -> PackedVector3Array:
 	var b := inv * to
 	var pass_by := [from]
 	var along := func(q: Vector3) -> bool: return q.x > FROM and q.x < FROM + LONG
-	if (_at_house(a) or _at_house(b)) and a.distance_to(b) > 1.6:
-		var leave := _exit(a)
-		var enter := _exit(b)
+	if Interior.contains(a) and Interior.contains(b) and site.stage >= Interior.STAGE:
+		if a.distance_to(b) > 1.6:
+			pass_by.append_array(Interior.inside(a, b).map(func(q: Vector3) -> Vector3: return TO * q))
+	elif (_at_house(a) or _at_house(b)) and a.distance_to(b) > 1.6:
+		var leave := _exit(a, site.stage >= Interior.STAGE)
+		var enter := _exit(b, site.stage >= Interior.STAGE)
 		enter.reverse()
 		var way := leave + Array(Field._around(leave[-1], enter[0], RING)).slice(1) + enter.slice(1)
 		pass_by.append_array(way.map(func(q: Vector3) -> Vector3: return TO * q))

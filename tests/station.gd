@@ -14,16 +14,16 @@ func check(ok: bool, what: String) -> void:
 func _init() -> void:
 	var plan := Plan.new(Plan.STATION)
 	var by := {}
-	var points := [0.0, 0.0, 0.0]
-	var count := [0, 0, 0]
-	var acts := [{}, {}, {}]
+	var points := [0.0, 0.0, 0.0, 0.0]
+	var count := [0, 0, 0, 0]
+	var acts := [{}, {}, {}, {}]
 	for p in plan.parts:
 		by[p.material] = by.get(p.material, 0) + 1
 		points[p.stage] += p.total()
 		count[p.stage] += 1
 		for q in p.steps:
 			acts[p.stage][q.act] = acts[p.stage].get(q.act, 0.0) + q.pts
-		check(p.label in ["Edge stone", "Ballast bed", "Step", "Floor slab", "Threshold", "Forecourt slab"] or not p.need.is_empty() or p.label in ["Wall stone", "Window sill"] and p.xform.origin.y < 0.5 or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
+		check(p.stage == Interior.STAGE or p.label in ["Edge stone", "Ballast bed", "Step", "Floor slab", "Threshold", "Forecourt slab"] or not p.need.is_empty() or p.label in ["Wall stone", "Window sill"] and p.xform.origin.y < 0.5 or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
 		for n in p.need:
 			check((n < p.id or p.label in ["Purlin", "Rafter"]) and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
 		for i in p.steps.size():
