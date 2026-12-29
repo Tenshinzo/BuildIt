@@ -123,6 +123,10 @@ func _ready() -> void:
 	ui.add_child(shop)
 	board.setup(site)
 	ui.add_child(board)
+	if Plan.has_dev_tools():         # nie in einem Release, der Ordner scripts/dev fehlt dort
+		var tools: Control = load(Plan.DEV_TOOLS).new()
+		tools.game = self
+		menu.extra["Developer Tools"] = tools
 	menu.setup()
 	ui.add_child(menu)
 	net.name = "Net"              # Bei allen gleich, darüber finden sich die Gegenstellen

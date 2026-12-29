@@ -17,6 +17,8 @@ Beim ersten Start gibt es eine kleine Tutorial-Welt: ein Vogelhaus aus 16 Teilen
 
 Wer aus dem Projektordner startet (`Spielen.bat`), hat im Startbildschirm zusätzlich "Test world": Plattformen, Wände, Bögen, Stein zum Sägen und genug Geld für alle Upgrades. Sie liegt in `scripts/dev`, dieser Ordner fehlt in jedem Release, und der Release-Ablauf prüft das.
 
+Im Menü gibt es dann auch "Developer Tools": Upgrades einzeln schalten, sofort bauen, zu einem Bauabschnitt springen, Nuts, Material, Uhrzeit, fliegen und Cutscenes abspielen. Der erste Eingriff legt eine Testkopie der Baustelle an, der echte Spielstand bleibt unberührt.
+
 Gebaut wird danach ein kleines Testhaus mit einem Raum. Jede Baustelle wird automatisch gespeichert, mehrere liegen nebeneinander.
 
 Mit Freunden (bis zu 8): Einer öffnet im Menü unter **Friends** seine Baustelle, die anderen wählen im Startbildschirm **Join friends**. Im selben Netz erscheint sie dort von selbst. Übers Internet geht es mit dem Einladungscode, der unter **Friends** steht (Vermittlung: `server/README.md`).
@@ -70,6 +72,7 @@ Prüfungen (mit der Konsolenversion von Godot):
 godot --headless --path . -s tests/site.gd       Regeln, Spieldauer, Spielstand
 godot --headless --path . -s tests/update.gd     Selbst-Update mit lokalem Server
 godot --headless --path . -- run=reach           jedes Bauteil ist zu Fuß erreichbar
+godot --headless --path . -- run=devtools user=dev      Developer Tools: Testkopie, Upgrades, sofort bauen, Abschnitte
 godot --headless --path . -- run=sandbox kind=test    Testwelt: Sägeblätter, Karte, alle Upgrades
 godot --headless --path . -- run=bird kind=birdhouse    Testspieler baut das ganze Vogelhaus der Tutorial-Welt
 godot --headless --path . -- run=first user=neu fresh   erster Start: Sperre, Tutorial, Überspringen

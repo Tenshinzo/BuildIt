@@ -113,6 +113,13 @@ static func has_test_world() -> bool:
 	return OS.has_feature("editor") and ResourceLoader.exists(TEST_WORLD)
 
 
+## Ebenso die Seite "Developer Tools" im Menü
+const DEV_TOOLS := "res://scripts/dev/dev_tools.gd"
+
+static func has_dev_tools() -> bool:
+	return OS.has_feature("editor") and ResourceLoader.exists(DEV_TOOLS)
+
+
 func _init(what := HOUSE) -> void:
 	kind = what
 	if kind == TEST:

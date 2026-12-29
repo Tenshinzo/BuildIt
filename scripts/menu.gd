@@ -39,6 +39,7 @@ var rules := func() -> Array: return [false, true]      ## [friedlich, darf ich 
 var tutorial := false       ## im Vogelhaus: überspringen statt Freunde
 var trained := false
 var sandbox := false        ## Testwelt
+var extra := {}             ## weitere Seiten, Name -> Inhalt. Nur beim Start aus dem Projektordner, siehe main.gd
 var voice := VoicePage.new()
 var net: Net
 var online: Online
@@ -99,7 +100,7 @@ func setup() -> void:
 	_go = _button(left, "Continue", func() -> void: closed.emit())
 	UiKit.primary(_go)
 	left.add_child(_gap(6))
-	for t in TABS:
+	for t in TABS + extra.keys():
 		var b := _button(left, t, show_tab.bind(t))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_override("font", UiKit.SIGN)
@@ -113,12 +114,14 @@ func setup() -> void:
 	var right := MarginContainer.new()
 	right.custom_minimum_size = PAGE
 	cols.add_child(right)
-	for t in TABS:
+	for t in TABS + extra.keys():
 		var page := VBoxContainer.new()
 		page.add_theme_constant_override("separation", 10)
 		page.add_child(UiKit.title(t, 40))
 		right.add_child(page)
 		_pages[t] = page
+		if extra.has(t):
+			page.add_child(extra[t])
 	_game(_pages.Game)
 	_controls(_pages.Controls)
 	_video(_pages.Video)
@@ -290,7 +293,7 @@ func show_tab(which: String) -> void:
 	tab = which
 	_asked = ""
 	_show_keys()
-	for t: String in TABS:
+	for t: String in _pages:
 		_pages[t].visible = t == which
 		if t == which:
 			UiKit.primary(_side[t])

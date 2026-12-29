@@ -82,6 +82,7 @@ jobs:
           # Aus einem leeren Ordner: findet das Spiel hier die Testwelt nicht, fehlt sie wirklich im Paket
           exe="$PWD/build/windows/BuildIt.exe"
           (cd "$(mktemp -d)" && run "Testwelt versteckt" --main-pack "$exe" -- run=first user=release fresh release) & pids+=($!)
+          run "Developer Tools" --path . -- run=devtools user=dev & pids+=($!)
           run "sandbox" --path . -- run=sandbox kind=test & pids+=($!)
           run hold --fixed-fps 97 --main-pack build/windows/BuildIt.exe -- run=hold & pids+=($!)
           for p in "${pids[@]}"; do wait "$p"; done
