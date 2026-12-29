@@ -8,6 +8,7 @@ const FAR := 20.0      ## Mittelpunkt der Baufront weit weg, dann läuft sie als
 var part: Plan.Part
 var site: Site
 var highlight := false
+var pile: Pile                           ## zeichnet das fertige Teil mit, null auf kleinen Baustellen
 
 var _solid := MeshInstance3D.new()
 var _holo := MeshInstance3D.new()
@@ -103,6 +104,8 @@ func refresh() -> void:
 		if _extra:
 			_extra.visible = false
 		return
+	if pile and pile.has(part.id) and step < part.steps.size():
+		pile.take(part.id)
 	if step != _shown_step or open != _was_open:
 		_was_open = open
 		_shown_step = step
@@ -123,6 +126,19 @@ func refresh() -> void:
 	if part.seams:
 		_refresh_beads()
 	_sink(step)
+	if pile and step >= steps:
+		_pack()
+
+
+## Fertig: Ab jetzt zeichnet der Haufen dieses Teil zusammen mit gleichen in der Nähe. Der Zusammenstoß bleibt hier.
+func _pack() -> void:
+	var what := [[_solid.mesh, _solid.material_override, true, 0.0]]
+	if _hardware:
+		what.append([_hardware.mesh, _hardware.material_override, false, _hardware.visibility_range_end + Pile.CELL * 0.5])
+	pile.add(part.id, part.xform, what)
+	_solid.visible = false
+	if _hardware:
+		_hardware.visible = false
 
 
 ## Vorschau des fertigen Zustands an- oder abschalten

@@ -1166,10 +1166,10 @@ func push(pid: int, id: int, seconds := 2.0) -> void:
 
 func can_buy(pid: int, id: String) -> bool:
 	var u := Upgrades.find(id)
-	if u.is_empty() or has(pid, id) and id != "eg" or money < price(pid, id):
+	if u.is_empty() or id in plan.hidden or has(pid, id) and id != "eg" or money < price(pid, id):
 		return false
 	for n: String in u.need:
-		if not has(pid, n):
+		if not has(pid, n) and n not in plan.hidden:
 			return false
 	return true
 

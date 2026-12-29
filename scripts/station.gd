@@ -38,6 +38,7 @@ static func fill(p: Plan) -> void:
 	p.areas = ["Platform 1", "Railing, roofs & benches", "Track 1", "Platform 2", "Roofs & benches"]
 	p.levels = [{"name": "Station", "from": -1.0, "to": 30.0}]
 	p.wages = WAGES
+	p.hidden = ["ma", "vh"]            # Aufzüge hängen am Gerüst, das gibt es hier nicht
 	p.center = TO * Vector3(38, 0, 10)
 	p.middle = Vector2(-14, 1)
 	p.radius = 64.0

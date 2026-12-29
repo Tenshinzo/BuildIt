@@ -85,6 +85,7 @@ var parts: Array[Part] = []
 ## Lohn in diesem Projekt, 1.0 ist das Tempo des Hauses. Für ein etwa zehnmal so großes Bauwerk ist rund 0.15 vorgesehen.
 var pay := 1.0
 var wages: Array[float] = Site.PAY         ## Muttern pro Punkt je Abschnitt
+var hidden: Array[String] = []             ## Upgrades, die auf dieser Baustelle nichts bringen. Die Werkbank zeigt sie nicht.
 var title := "house"                       ## wie das Bauwerk in Texten heißt
 # Das Gelände: Mitte und Radius der ebenen Fläche, dazu der festgetretene Bauplatz (Mitte und halbe Größe)
 var middle := Vector2(0, 10)

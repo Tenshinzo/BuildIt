@@ -47,6 +47,8 @@ func _mia() -> void:
 	await wait(0.5)
 	s.field.call_lift(p.pid, 0)
 	flag("called")
+	var packed: int = game.views.filter(func(v: PartView) -> bool: return v.pile.has(v.part.id)).size()
+	check(packed == s.plan.parts.filter(func(q: Plan.Part) -> bool: return s.is_done(q.id)).size(), "%d fertige Teile sind zusammengefasst" % packed)
 	await until(func() -> bool: return game.gear._car.x > 0.99, "Draisine ist am anderen Ende", 25.0)
 	await wait(0.3)
 	var off := p.global_position - at - (Station.car_at(true) - Station.car_at(false))

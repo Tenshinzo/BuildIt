@@ -79,6 +79,13 @@ func _init() -> void:
 	house.replan(Plan.new(Plan.STATION))
 	check(house.from_dict(copy.to_dict()), "Nach dem Wechsel lädt der Bahnhof")
 	check(is_equal_approx(Site.new(Plan.new()).done.size(), 249), "Haus unverändert")
+	var shop := Site.new(Plan.new(Plan.STATION))
+	shop.join(1)
+	shop.money = 90000.0
+	for u: String in Upgrades.find("mr").need:
+		if u != "ma":
+			shop._own(1, u)
+	check(not shop.can_buy(1, "ma") and not shop.buy(1, "vh") and shop.buy(1, "mr"), "Aufzüge gibt es hier nicht, der Rückrufknopf geht ohne")
 	_crew()
 	print("OK" if failed == 0 else "%d Fehler" % failed)
 	quit(int(failed > 0))
