@@ -5,6 +5,7 @@ extends Node3D
 
 const NAMES: Array[String] = ["Stone", "Wood", "Screws"]
 const USE_LAYER := 16
+const TALL_SINK := 9.0
 const SINK := 2.6                ## so lange fährt das Gerüst bis zum Boden hinunter
 ## Ort eines Ladeplatzes für die Markierung im Tutorial: Material 0 bis 2, "bench", "rack" oder "steel"
 const SPOTS := {
@@ -23,6 +24,7 @@ var station: Bench               ## das Modell der Werkbank, wird mit den Invest
 var glass := true               ## Gestelle mit Scheiben und Stahl, nicht beim Vogelhaus
 var lantern: OmniLight3D
 var _scaffold: Node3D
+var _tall := false               ## das hohe Gerüst am Bahnhof
 var _coffee: Node3D              ## Kaffeetisch neben der Werkbank, sobald ihn jemand gekauft hat
 var _ends: Node3D                ## Geländer am hinteren Ende, weicht den Aufzügen
 
@@ -181,7 +183,7 @@ const STEEL_TONE := Color(0.62, 0.74, 0.88)
 
 
 ## Zwei Gerüste mit Treppe an den Traufseiten, damit das Dach ohne Jetpack erreichbar ist
-func raise_scaffold() -> void:
+func raise_scaffold(station := false) -> void:
 	if _scaffold:
 		return
 	_scaffold = Node3D.new()
@@ -189,6 +191,11 @@ func raise_scaffold() -> void:
 	add_child(_scaffold)
 	_ends = Node3D.new()
 	_scaffold.add_child(_ends)
+	_tall = station
+	if station:
+		_scaffold.transform = Transform3D(Basis(), -World.DEPOT) * Station.TO
+		_station_scaffold()
+		return
 	var rail := MeshKit.new()
 	var wood := MeshKit.new()
 	var steel := MeshKit.new()
@@ -234,8 +241,104 @@ func drop_scaffold() -> void:
 	_scaffold = null
 	_ends = null
 	var t := gone.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	t.tween_property(gone, "position:y", gone.position.y - 3.2, SINK * 3.2 / 1.95)
+	if _tall:
+		t.tween_property(gone, "position:y", gone.position.y - 10.8, TALL_SINK)
+	else:
+		t.tween_property(gone, "position:y", gone.position.y - 3.2, SINK * 3.2 / 1.95)
 	t.tween_callback(gone.queue_free)
+
+
+## Rund um das Empfangsgebäude: drei Ebenen, an der Stirnseite zum Lager hin eine lange Treppe mit Absätzen. Maße im Levelplan.
+func _station_scaffold() -> void:
+	var wood := MeshKit.new()
+	var steel := MeshKit.new()
+	var rail := MeshKit.new()
+	var a := Rect2(Station.HOUSE_X.x - 0.25, Station.HOUSE_Z.x - 0.25, 14.5, 38.5)      # innen
+	var b := a.grow(1.2)                                                             # außen
+	var lane := b.position.y - 1.0           # Außenkante der Treppe
+	var top: float = Station.DECKS[2]
+	# Stangen, innen und außen, dazwischen Querrohre
+	var feet := []
+	for i in 11:
+		var z := lerpf(a.position.y, a.end.y, i / 10.0)
+		feet.append([Vector2(a.position.x, z), Vector2(b.position.x, z)])
+		feet.append([Vector2(a.end.x, z), Vector2(b.end.x, z)])
+	for i in 5:
+		var x := lerpf(a.position.x, a.end.x, i / 4.0)
+		feet.append([Vector2(x, a.position.y), Vector2(x, b.position.y)])
+		feet.append([Vector2(x, a.end.y), Vector2(x, b.end.y)])
+	for q: Array in feet:
+		var u := Vector3(q[0].x, 0, q[0].y)
+		var v := Vector3(q[1].x, 0, q[1].y)
+		steel.tube(MeshKit.seg(u, u + Vector3.UP * top), 0.028, 8)
+		steel.tube(MeshKit.seg(v, v + Vector3.UP * (top + 1.05)), 0.028, 8)
+		for y: float in Station.DECKS:
+			steel.tube(MeshKit.seg(u + Vector3.UP * (y - 0.06), v + Vector3.UP * (y - 0.06)), 0.024, 6)
+	for x: float in [b.position.x, b.end.x]:
+		for l in 3:
+			var y0: float = 0.1 if l == 0 else Station.DECKS[l - 1]
+			for i: int in [0, 4, 8]:
+				steel.tube(MeshKit.seg(Vector3(x, y0, lerpf(a.position.y, a.end.y, i / 10.0)), Vector3(x, Station.DECKS[l], lerpf(a.position.y, a.end.y, (i + 1) / 10.0))), 0.020, 6)
+	# Treppe: jede Stufe führt weiter nach links, dazwischen Absätze auf Höhe der Ebenen
+	var flights := [[1.0, -3.4], [-4.6, -9.0], [-10.2, -14.6]]
+	var rests := [[-4.6, -3.4], [-10.2, -9.0], [b.position.x, -14.6]]
+	for l in 3:
+		var y: float = Station.DECKS[l]
+		for i in 4:
+			var o := 0.15 + i * 0.30
+			for x: float in [a.position.x - o, a.end.x + o]:
+				for k in 4:
+					wood.box(Vector3(x, y - 0.022, lerpf(b.position.y, b.end.y, (k + 0.5) / 4.0)), Vector3(0.29, 0.045, b.size.y / 4.0 - 0.01), Basis(), 0.006, Vector2(i * 0.6 + k, i * 1.7 + x))
+			for z: float in [a.position.y - o, a.end.y + o]:
+				for k in 3:
+					wood.box(Vector3(lerpf(a.position.x, a.end.x, (k + 0.5) / 3.0), y - 0.022, z), Vector3(a.size.x / 3.0 - 0.01, 0.045, 0.29), Basis(), 0.006, Vector2(i * 0.6 + k, i * 1.3 + z))
+		for x: float in [a.position.x - 0.6, a.end.x + 0.6]:
+			_wall(Vector3(x, y - 0.025, 17.0), Vector3(1.2, 0.05, b.size.y))
+		for z: float in [a.position.y - 0.6, a.end.y + 0.6]:
+			_wall(Vector3(-7.0, y - 0.025, z), Vector3(a.size.x, 0.05, 1.2))
+		var r: Array = rests[l]
+		var mid: float = (r[0] + r[1]) * 0.5
+		wood.box(Vector3(mid, y - 0.022, lane + 0.5), Vector3(r[1] - r[0], 0.045, 0.98), Basis(), 0.006)
+		_wall(Vector3(mid, y - 0.025, lane + 0.5), Vector3(r[1] - r[0], 0.05, 1.0))
+		for x: float in r:
+			steel.tube(MeshKit.seg(Vector3(x, 0, lane + 0.03), Vector3(x, y + 1.03, lane + 0.03)), 0.028, 8)
+		_rail(steel, Vector3(r[0], y, lane), Vector3(r[1], y, lane))
+		if l == 2:
+			_rail(steel, Vector3(r[0], y, lane), Vector3(r[0], y, b.position.y))
+		# Außengeländer, mit Lücken am Absatz und am Aufzug
+		_rail(steel, Vector3(b.position.x, y, b.position.y), Vector3(b.position.x, y, b.end.y))
+		_rail(steel, Vector3(b.end.x, y, a.position.y), Vector3(b.end.x, y, b.end.y))
+		_rail(steel, Vector3(b.position.x, y, b.end.y), Vector3(b.end.x, y, b.end.y))
+		_rail(steel, Vector3(r[1], y, b.position.y), Vector3(b.end.x, y, b.position.y))
+		if r[0] > b.position.x:
+			_rail(steel, Vector3(b.position.x, y, b.position.y), Vector3(r[0], y, b.position.y))
+		_rail(rail, Vector3(b.end.x, y, b.position.y), Vector3(b.end.x, y, a.position.y), _ends)
+		# Stufen
+		var y0: float = 0.0 if l == 0 else Station.DECKS[l - 1]
+		var x0: float = flights[l][0]
+		var run: float = x0 - flights[l][1]
+		var rise := y - y0
+		for i in 14:
+			var t := (i + 0.5) / 14.0
+			wood.box(Vector3(x0 - run * t, y0 + rise * (i + 1) / 14.0 - 0.022, lane + 0.5), Vector3(0.30, 0.04, 0.86), Basis(), 0.005, Vector2(i, l))
+		var pitch := atan2(rise, run)
+		var turn := Basis(Vector3.BACK, -pitch)
+		for z: float in [lane + 0.08, lane + 0.92]:
+			wood.box(Vector3(x0 - run * 0.5, y0 + rise * 0.5 - 0.08, z), Vector3(Vector2(run, rise).length(), 0.20, 0.05), turn, 0.008)
+		steel.tube(MeshKit.seg(Vector3(x0, y0 + 1.0, lane + 0.03), Vector3(x0 - run, y + 1.0, lane + 0.03)), 0.022, 8)
+		steel.tube(MeshKit.seg(Vector3(x0, y0, lane + 0.03), Vector3(x0, y0 + 1.0, lane + 0.03)), 0.022, 8)
+		_wall(Vector3(x0 - run * 0.5, y0 + rise * 0.5 - 0.025, lane + 0.5), Vector3(Vector2(run, rise).length() + 0.06, 0.05, 0.98), turn)
+		_wall(Vector3(x0 - run * 0.5, y0 + rise * 0.5 + 0.5, lane), Vector3(Vector2(run, rise).length(), 1.0, 0.05), turn, true)
+	_put(wood.mesh(), Mats.build(&"oak"), Transform3D(), _scaffold)
+	_put(steel.mesh(), Mats.bright(), Transform3D(), _scaffold)
+	_put(rail.mesh(), Mats.bright(), Transform3D(), _ends)
+
+
+## Geländer aus zwei Rohren samt Kollision
+func _rail(m: MeshKit, from: Vector3, to: Vector3, node: Node3D = _scaffold) -> void:
+	for h: float in [0.55, 1.03]:
+		m.tube(MeshKit.seg(from + Vector3.UP * h, to + Vector3.UP * h), 0.022, 8)
+	_wall((from + to) * 0.5 + Vector3.UP * 0.55, (to - from).abs() + Vector3(0.05, 1.1, 0.05), Basis(), true, node)
 
 
 ## Platz für die Aufzüge machen

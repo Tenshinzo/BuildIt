@@ -64,6 +64,19 @@ static func glass() -> ShaderMaterial:
 	return _cache["glass"]
 
 
+## Klares Fensterglas, das Glas des Hauses ist ein buntes Fenster
+static func clear() -> StandardMaterial3D:
+	if not _cache.has("clear"):
+		var m := StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.62, 0.78, 0.80, 0.18)
+		m.roughness = 0.06
+		m.metallic_specular = 0.6
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_cache["clear"] = m
+	return _cache["clear"]
+
+
 static func metal(rough: float, color: Color) -> StandardMaterial3D:
 	var key := "metal%s%s" % [rough, color]
 	if not _cache.has(key):

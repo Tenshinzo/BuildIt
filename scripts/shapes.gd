@@ -20,7 +20,7 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 	var s := p.size
 	match p.shape:
 		&"stone":
-			m.box(Vector3(), s, Basis(), 0.014)
+			m.box(Vector3(), s, Basis(), 0.040 if is_equal_approx(s.y, Station.ROW - 0.004) else 0.014)      # Quader mit breiter Fase am Empfangsgebäude
 			if not holo:      # Mörtel, der die Fugen zum Nachbarn schließt
 				var core := s + Vector3.ONE * 0.05
 				core.y = s.y + 0.012
@@ -62,7 +62,7 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 		&"paving":
 			_paving(m, s)
 		&"gravel":
-			_gravel(m, s)
+			gravel_bed(m, s)
 		&"railing":
 			_railing(m, s)
 		&"prop":
@@ -76,7 +76,15 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 			_bench_seat(m, s)
 		&"rails":
 			_rails(m, s)
-		&"glass":
+		&"archframe":
+			_arch_frame(m, s)
+		&"roofing":
+			_roofing(m, s)
+		&"ridge":
+			for side: float in [-1.0, 1.0]:
+				m.box(Vector3(side * s.x * 0.23, -0.055, 0), Vector3(s.x * 0.54, 0.022, s.z), Basis(Vector3.BACK, -side * Station.PITCH), 0.004)
+			m.box(Vector3(0, 0.022, 0), Vector3(0.07, 0.04, s.z), Basis(), 0.006)
+		&"glass", &"pane":
 			for z: float in [-1.0, 1.0]:
 				var h := s * 0.5
 				m.quad(Vector3(-h.x, -h.y, z * h.z), Vector3(h.x, -h.y, z * h.z), Vector3(h.x, h.y, z * h.z), Vector3(-h.x, h.y, z * h.z), Vector3(0, 0, z))
@@ -84,6 +92,46 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 
 
 # --- Bahnhof ---
+
+## Hohes Fenster mit Rundbogen: Rahmen, Mittelpfosten, Querhölzer und gefüllte Ecken über dem Bogen
+static func _arch_frame(m: MeshKit, s: Vector3) -> void:
+	var h := s * 0.5
+	var w := 0.12
+	for x: float in [-1.0, 1.0]:
+		m.box(Vector3(x * (h.x - w * 0.5), 0, 0), Vector3(w, s.y, s.z), Basis(), 0.010, Vector2(x, 0))
+	m.box(Vector3(0, -h.y + w * 0.5, 0), Vector3(s.x - w * 2.0, w, s.z), Basis(), 0.010)
+	m.box(Vector3(0, h.y - 0.03, 0), Vector3(s.x - w * 2.0, 0.06, s.z), Basis(), 0.006)
+	var r := h.x - w
+	var base := h.y - 0.06 - r
+	var z := h.z - 0.02
+	var n := 20
+	for i in n:
+		var a := Vector2.from_angle(PI * i / n) * r + Vector2(0, base)
+		var b := Vector2.from_angle(PI * (i + 1) / n) * r + Vector2(0, base)
+		var top := h.y - 0.05
+		for f: float in [-1.0, 1.0]:
+			m.quad(Vector3(a.x, a.y, z * f), Vector3(b.x, b.y, z * f), Vector3(b.x, top, z * f), Vector3(a.x, top, z * f), Vector3(0, 0, f), a, b, Vector2(b.x, top), Vector2(a.x, top))
+		var down := (Vector2(0, base) - (a + b) * 0.5).normalized()
+		m.quad(Vector3(a.x, a.y, -z), Vector3(b.x, b.y, -z), Vector3(b.x, b.y, z), Vector3(a.x, a.y, z), Vector3(down.x, down.y, 0), Vector2(i * 0.15, -z), Vector2(i * 0.15 + 0.15, -z), Vector2(i * 0.15 + 0.15, z), Vector2(i * 0.15, z))
+	var tall := base + r + h.y - w
+	m.box(Vector3(0, -h.y + w + tall * 0.5, 0), Vector3(0.07, tall, 0.10), Basis(), 0.008)
+	for y: float in [base, base - 1.05, base - 2.1]:
+		m.box(Vector3(0, y, 0), Vector3(s.x - w * 2.0, 0.07 if y == base else 0.05, 0.10), Basis(), 0.006, Vector2(y, 0.3))
+
+
+## Dachfeld: fünf überlappende Reihen Schiefer auf dünner Schalung
+static func _roofing(m: MeshKit, s: Vector3) -> void:
+	m.box(Vector3(0, -s.y * 0.5 + 0.01, 0), Vector3(s.x, 0.02, s.z), Basis(), 0.002)
+	var l := s.x / 5.0
+	for row in 5:
+		var edges: Array[float] = [0.0, 0.25, 0.5, 0.75, 1.0]
+		if row % 2 == 1:
+			edges = [0.0, 0.125, 0.375, 0.625, 0.875, 1.0]
+		for i in edges.size() - 1:
+			var a := (edges[i] - 0.5) * s.z
+			var b := (edges[i + 1] - 0.5) * s.z
+			m.box(Vector3(s.x * 0.5 - (row + 0.5) * l, 0.010, (a + b) * 0.5), Vector3(l + 0.05, 0.016, b - a - 0.007), Basis(Vector3.BACK, -0.05), 0.003, Vector2(i * 0.61, row * 0.43))
+
 
 ## Bodenplatte, oben mit Fugen in sechs Felder geteilt
 static func _paving(m: MeshKit, s: Vector3) -> void:
@@ -94,7 +142,7 @@ static func _paving(m: MeshKit, s: Vector3) -> void:
 
 
 ## Schotterbett: flacher Damm mit schrägen Flanken, darauf lose Steine
-static func _gravel(m: MeshKit, s: Vector3) -> void:
+static func gravel_bed(m: MeshKit, s: Vector3, stones := 420) -> void:
 	var h := s * 0.5
 	var low := h.y - 0.035
 	var in_z := h.z - 0.32
@@ -104,16 +152,16 @@ static func _gravel(m: MeshKit, s: Vector3) -> void:
 		m.quad(Vector3(f * h.x, low, -in_z), Vector3(f * h.x, low, in_z), Vector3(f * h.x, -h.y, h.z), Vector3(f * h.x, -h.y, -h.z), Vector3(f, 0, 0))
 	var r := RandomNumberGenerator.new()
 	r.seed = 8
-	for i in 420:
+	for i in stones:
 		var z := r.randf_range(-h.z + 0.04, h.z - 0.04)
 		var y := low if absf(z) < in_z else lerpf(low, -h.y, (absf(z) - in_z) / (h.z - in_z))
 		var a := r.randf_range(0.05, 0.10)
 		var turn := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU))
-		_pebble(m, Vector3(r.randf_range(-h.x + 0.05, h.x - 0.05), y + a * 0.12, z), turn.scaled(Vector3(a, a * 0.7, a * 0.85)))
+		pebble(m, Vector3(r.randf_range(-h.x + 0.05, h.x - 0.05), y + a * 0.12, z), turn.scaled(Vector3(a, a * 0.7, a * 0.85)))
 
 
 ## Kantiger Stein aus acht Dreiecken
-static func _pebble(m: MeshKit, at: Vector3, b: Basis) -> void:
+static func pebble(m: MeshKit, at: Vector3, b: Basis) -> void:
 	for x: float in [-1.0, 1.0]:
 		for y: float in [-1.0, 1.0]:
 			for z: float in [-1.0, 1.0]:
@@ -123,16 +171,21 @@ static func _pebble(m: MeshKit, at: Vector3, b: Basis) -> void:
 
 ## Geländer mit drei Pfosten, zwei Holmen und Andreaskreuzen
 static func _railing(m: MeshKit, s: Vector3) -> void:
-	var h := s * 0.5
-	for x: float in [-1.40, 0.0, 1.40]:
+	for x: float in [-1.28, 0.0, 1.28]:
 		m.box(Vector3(x, -0.03, 0), Vector3(0.10, s.y - 0.06, 0.10), Basis(), 0.008, Vector2(x, 0))
-	m.box(Vector3(0, h.y - 0.03, 0), Vector3(s.x, 0.06, 0.13), Basis(), 0.012)
-	m.box(Vector3(0, -h.y + 0.16, 0), Vector3(s.x, 0.07, 0.06), Basis(), 0.008, Vector2(0.4, 0.2))
+	rail_ends(m, s, s.x)
 	var tall := s.y - 0.28
-	for x: float in [-0.70, 0.70]:
+	for x: float in [-0.64, 0.64]:
 		for f: float in [-1.0, 1.0]:
-			var a := atan2(tall, 1.30) * f
-			m.box(Vector3(x, 0.05, f * 0.014), Vector3(Vector2(1.30, tall).length() - 0.03, 0.05, 0.028), Basis(Vector3.BACK, a), 0.005, Vector2(x + f, 0.6))
+			var a := atan2(tall, 1.18) * f
+			m.box(Vector3(x, 0.05, f * 0.014), Vector3(Vector2(1.18, tall).length() - 0.03, 0.05, 0.028), Basis(Vector3.BACK, a), 0.005, Vector2(x + f, 0.6))
+
+
+## Die beiden Holme auf dieser Länge, auch für Überstand und Sägelinie
+static func rail_ends(m: MeshKit, s: Vector3, long: float, more := 0.0) -> void:
+	var bevel := minf(0.012, long * 0.2)
+	m.box(Vector3(0, s.y * 0.5 - 0.03, 0), Vector3(long, 0.06 + more, 0.13 + more), Basis(), bevel)
+	m.box(Vector3(0, -s.y * 0.5 + 0.16, 0), Vector3(long, 0.07 + more, 0.06 + more), Basis(), minf(0.008, bevel), Vector2(0.4, 0.2))
 
 
 ## Dachpfosten mit Sockel, Kapitell und Kopfbändern zum Querbalken
@@ -245,6 +298,13 @@ static func offcut(p: Plan.Part, cut: Dictionary) -> Mesh:
 		if not _cache.has(key):
 			var m := MeshKit.new()
 			_counter_arch(m, p.size)
+			_cache[key] = m.mesh()
+		return _cache[key]
+	if p.shape == &"railing":
+		var key := "holme%s%s" % [p.size, cut.stub]
+		if not _cache.has(key):
+			var m := MeshKit.new()
+			rail_ends(m, p.size, cut.stub)
 			_cache[key] = m.mesh()
 		return _cache[key]
 	return box(offcut_size(p, cut))

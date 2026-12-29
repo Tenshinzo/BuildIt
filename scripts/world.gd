@@ -6,6 +6,7 @@ const DAY_SECONDS := 900.0
 const DEPOT := Vector3(0, 0, 22.0)      ## Weg zum Lager: hin, holen und zurück etwa 20 Sekunden
 static var middle := Vector2(0, 10)     ## Mitte und Radius des ebenen Geländes, aus dem Bauplan
 static var radius := 46.0
+static var valley := false              ## am Bahnhof schneiden die Gleise ein flaches Tal durch die Hügel
 
 var env := Environment.new()
 var sun := DirectionalLight3D.new()
@@ -18,6 +19,7 @@ var _sky := ProceduralSkyMaterial.new()
 var _bounce := OmniLight3D.new()
 var _dust := FogVolume.new()
 var grass: Meadow
+var _plan: Plan
 var _land: Node3D                       ## Boden, Gras und Wald dieser Baustelle
 
 
@@ -102,6 +104,8 @@ func survey(plan: Plan) -> void:
 	middle = plan.middle
 	radius = plan.radius
 	spot = plan.spot
+	valley = not plan.tracks.is_empty()
+	_plan = plan
 	path = Vector4(plan.spot.x if plan.kind == Plan.BIRDHOUSE else 0.0, {Plan.BIRDHOUSE: plan.spot.y, Plan.STATION: 10.0}.get(plan.kind, 3.6), DEPOT.x, DEPOT.z)
 	if is_inside_tree():
 		lay()
@@ -116,12 +120,17 @@ func lay() -> void:
 	grass = Meadow.new()
 	_ground()
 	_forest()
+	if valley:
+		_land.add_child(FarTracks.new(_plan))
 
 
 ## Höhe des Geländes: flach auf der Baustelle, Hügel ringsum
 static func height(x: float, z: float, nz: FastNoiseLite) -> float:
 	var d := Vector2(x - middle.x, z - middle.y).length()
 	var out := smoothstep(radius - 6.0, radius + 70.0, d)
+	if valley and x < middle.x:
+		var there := Station.TO.origin.x - Station.FROM - Station.LONG - x       # so weit hinter den Bahnsteigen
+		out *= maxf(smoothstep(22.0, 52.0, absf(z - Station.TO.origin.z + 17.0)), smoothstep(Station.FAR - 15.0, Station.FAR + 60.0, there))
 	return out * (9.0 + nz.get_noise_2d(x, z) * 16.0 + nz.get_noise_2d(x * 3.0, z * 3.0) * 3.0)
 
 
@@ -133,7 +142,7 @@ func _ground() -> void:
 	var ring := [0.0, 8.0, 18.0, 30.0, 42.0, 52.0, 62.0, 74.0, 88.0, 104.0, 124.0, 150.0, 190.0, 250.0]
 	for i in ring.size():              # der flache Teil wächst mit
 		ring[i] *= radius / 46.0
-	var sides := 72
+	var sides := 144 if valley else 72
 	for i in ring.size() - 1:
 		for s in sides:
 			var p := []
@@ -154,6 +163,12 @@ func _ground() -> void:
 	mat.set_shader_parameter("tex_normal", Mats.tex("plain_n"))
 	mat.set_shader_parameter("spot", spot)
 	mat.set_shader_parameter("path", path)
+	if _plan:
+		cover(mat, _plan)
+		var holes := _plan.holes()
+		mat.set_shader_parameter("hole_count", mini(holes.size(), 8))
+		holes.resize(8)
+		mat.set_shader_parameter("holes", holes)
 	g.material_override = mat
 	_land.add_child(g)
 	var body := StaticBody3D.new()
@@ -162,8 +177,17 @@ func _ground() -> void:
 	body.add_child(shape)
 	_land.add_child(body)
 
-	grass.setup(nz, spot, path)
+	grass.setup(nz, spot, path, _plan)
 	_land.add_child(grass)
+
+
+## Beton und Kies, für Boden und Gras gleich
+static func cover(mat: ShaderMaterial, plan: Plan) -> void:
+	for q: Array in [["pads", "pad_count", plan.pads], ["gravels", "gravel_count", plan.gravel]]:
+		var all: Array[Vector4] = q[2].duplicate()
+		mat.set_shader_parameter(q[1], all.size())
+		all.resize(4)
+		mat.set_shader_parameter(q[0], all)
 
 
 func _forest() -> void:
@@ -197,6 +221,10 @@ func _forest() -> void:
 		var d := r.randf_range(radius + 14.0, radius + 129.0)
 		var x := cos(a) * d + middle.x
 		var z := sin(a) * d + middle.y
+		while valley and x < middle.x and absf(z - Station.TO.origin.z + 17.0) < 20.0:      # auf den Gleisen steht kein Baum
+			a = r.randf() * TAU
+			x = cos(a) * d + middle.x
+			z = sin(a) * d + middle.y
 		var s := r.randf_range(0.7, 1.7)
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.9, 1.3), s)), Vector3(x, height(x, z, nz) - 0.2, z)))
 		var v := r.randf()

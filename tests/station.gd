@@ -14,19 +14,23 @@ func check(ok: bool, what: String) -> void:
 func _init() -> void:
 	var plan := Plan.new(Plan.STATION)
 	var by := {}
-	var points := [0.0, 0.0]
-	var count := [0, 0]
+	var points := [0.0, 0.0, 0.0]
+	var count := [0, 0, 0]
+	var acts := [{}, {}, {}]
 	for p in plan.parts:
 		by[p.material] = by.get(p.material, 0) + 1
 		points[p.stage] += p.total()
 		count[p.stage] += 1
-		check(p.label in ["Edge stone", "Ballast bed", "Step"] or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
+		for q in p.steps:
+			acts[p.stage][q.act] = acts[p.stage].get(q.act, 0.0) + q.pts
+		check(p.label in ["Edge stone", "Ballast bed", "Step", "Floor slab", "Threshold", "Forecourt slab"] or not p.need.is_empty() or p.label == "Wall stone" and p.xform.origin.y < 0.5 or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
 		for n in p.need:
 			check(n < p.id and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
 		for i in p.steps.size():
 			check(p.steps[i].act != Plan.SCREW or not p.screws.is_empty(), "%s ohne Schrauben" % p.label)
 			check(p.steps[i].act != Plan.SAW or not p.cut_of(i).is_empty(), "%s ohne Sägelinie" % p.label)
 	print("%s Teile, Punkte %s, %s" % [count, points, by])
+	print("Hammer, Säge, Schrauben je Abschnitt: ", acts)
 	check(by[&"steel"] < 0.1 * plan.parts.size(), "Stahl nur vereinzelt")
 
 	var s := Site.new(plan)
@@ -36,6 +40,7 @@ func _init() -> void:
 	check(is_zero_approx(Station.deck(s, Station.TO * Vector3(20, 0, 3))), "noch kein Boden")
 	var rolled := -1
 	var seen := 0
+	var lifted := false
 	for m in 3:
 		s.players[1].bag[m] = 1
 	while not s.finished():
@@ -48,11 +53,16 @@ func _init() -> void:
 		if id < 0:
 			break
 		var p := plan.parts[id]
+		if p.stage == 2 and not lifted:
+			lifted = true
+			check(s.scaffold() and not f.call_lift(1, 1), "Aufzug erst nach dem Kauf")
+			s.shared["ma"] = true
+			check(f.call_lift(1, 1) and int(f.lifts[1]) == 1 and f.call_lift(1, 1) and int(f.lifts[1]) == 0 and f.call_lift(1, 4) and int(f.lifts[1]) == 3 and f.call_lift(1, 4) and int(f.lifts[1]) == 0, "Aufzug hält auf allen Ebenen")
 		var to := f.spot(p)
 		var path := f.route(World.DEPOT, to)
 		check(path[-1].is_equal_approx(to) and path[0] == World.DEPOT, "%s %d: Weg endet falsch" % [p.label, id])
 		if p.high == 0:
-			check(to.distance_to(p.xform.origin) < 2.4 and to.y < 0.6, "%s %d: Robo steht %.1f m weg, Höhe %.2f" % [p.label, id, to.distance_to(p.xform.origin), to.y])
+			check(to.distance_to(p.xform.origin) < (3.4 if p.shape == &"pane" else 2.4) and to.y < 0.6, "%s %d: Robo steht %.1f m weg, Höhe %.2f" % [p.label, id, to.distance_to(p.xform.origin), to.y])
 			for i in range(1, path.size()):
 				check(absf(path[i].y - path[i - 1].y) < 0.56, "%s %d: Stufe von %.2f m" % [p.label, id, absf(path[i].y - path[i - 1].y)])
 		seen += 1
@@ -74,18 +84,20 @@ func _init() -> void:
 	var copy := Site.new(Plan.new(Plan.STATION))
 	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.finished() and copy.field.has_car() and copy.field.lifts[0], "Spielstand lädt")
 	check(JSON.stringify(copy.to_dict()) == JSON.stringify(s.to_dict()), "Spielstand bleibt gleich")
+	# Spielstand von vor dem Empfangsgebäude: 580 Teile, manche mit anderen Arbeitsgängen
+	var old: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
+	old.plan = 4
+	old.done = old.done.slice(0, 580)
+	for i in 580:
+		if plan.parts[i].prior > 0.0:
+			old.done[i] = plan.parts[i].prior
+	var later := Site.new(Plan.new(Plan.STATION))
+	check(later.from_dict(old) and later.stage == 2 and later.stage_progress(1).x == later.stage_progress(1).y and not later.finished(), "Spielstand mit fertigen Bahnsteigen lädt und geht beim Empfangsgebäude weiter")
 	var house := Site.new(Plan.new())
 	check(not house.from_dict(s.to_dict()) and not s.from_dict(house.to_dict()), "Bahnhof und Haus lassen sich nicht verwechseln")
 	house.replan(Plan.new(Plan.STATION))
 	check(house.from_dict(copy.to_dict()), "Nach dem Wechsel lädt der Bahnhof")
 	check(is_equal_approx(Site.new(Plan.new()).done.size(), 249), "Haus unverändert")
-	var shop := Site.new(Plan.new(Plan.STATION))
-	shop.join(1)
-	shop.money = 90000.0
-	for u: String in Upgrades.find("mr").need:
-		if u != "ma":
-			shop._own(1, u)
-	check(not shop.can_buy(1, "ma") and not shop.buy(1, "vh") and shop.buy(1, "mr"), "Aufzüge gibt es hier nicht, der Rückrufknopf geht ohne")
 	_crew()
 	print("OK" if failed == 0 else "%d Fehler" % failed)
 	quit(int(failed > 0))

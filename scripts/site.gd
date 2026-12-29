@@ -822,18 +822,18 @@ func _check_stage() -> void:
 
 ## Am Haus stehen die Gerüste nur, solange am Dach gebaut wird.
 func scaffold() -> bool:
-	return plan.kind == Plan.HOUSE and stage == 2 or plan.kind == Plan.TEST
+	return plan.kind in Plan.SITES and stage == 2 or plan.kind == Plan.TEST
 
 
 ## Das Gerüst ist weg: Was darauf stand, kommt heil auf den Boden.
 func _clear_scaffold() -> void:
-	if plan.kind != Plan.HOUSE or stage < 3:
+	if plan.kind not in Plan.SITES or stage < 3:
 		return
 	field.clear_scaffold()
 	for id: int in panes:
 		var at: Vector3 = panes[id].at.origin
-		if panes[id].by == 0 and Field.on_scaffold(at):
-			pane_sink(id, Vector3(at.x, 0, at.z))
+		if panes[id].by == 0 and field.on_scaffold(at):
+			pane_sink(id, Vector3(at.x, field.ground(at), at.z))
 
 
 func take(pid: int, material: int, count := 1) -> int:
@@ -1166,10 +1166,10 @@ func push(pid: int, id: int, seconds := 2.0) -> void:
 
 func can_buy(pid: int, id: String) -> bool:
 	var u := Upgrades.find(id)
-	if u.is_empty() or id in plan.hidden or has(pid, id) and id != "eg" or money < price(pid, id):
+	if u.is_empty() or has(pid, id) and id != "eg" or money < price(pid, id):
 		return false
 	for n: String in u.need:
-		if not has(pid, n) and n not in plan.hidden:
+		if not has(pid, n):
 			return false
 	return true
 
@@ -1310,6 +1310,9 @@ func from_dict(d: Dictionary) -> bool:
 			points += 1.0        # vor Version 2 gab es das Einsetzen noch nicht
 		if int(d.plan) < 3 and plan.parts[i].was > 0.0:      # Teile, die seit Version 3 länger dauern
 			points *= plan.parts[i].total() / plan.parts[i].was
+		var prior := plan.parts[i].prior
+		if int(d.plan) < 5 and prior > 0.0:
+			points *= plan.parts[i].total() / prior
 		done[i] = clampf(points, 0.0, plan.parts[i].total())
 	turned.clear()
 	_take_turns(d.get("turns", {}))

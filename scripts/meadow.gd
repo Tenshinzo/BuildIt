@@ -18,7 +18,7 @@ var _mats: Array[ShaderMaterial] = []
 var _flat := {}               ## wo etwas auf dem Gras liegt
 
 
-func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4) -> void:
+func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4, plan: Plan = null) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 3
 	var plain := _tuft(r, 4, 0.016, 0.24, 0.12, false)
@@ -38,6 +38,8 @@ func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4) -> void:
 		m.set_shader_parameter("reach", reach)
 		m.set_shader_parameter("spot", spot)
 		m.set_shader_parameter("path", path)
+		if plan:
+			World.cover(m, plan)
 		_mats.append(m)
 	var reach_ := World.radius + 18.0
 	var span := ceili(reach_ / CELL)
@@ -48,7 +50,10 @@ func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4) -> void:
 			if Vector2(i, j).length() * CELL > reach_:
 				continue
 			# Mitten auf einem großen Bauplatz wächst nichts
-			if absf(x - spot.x) < spot.z - 5.0 and absf(z - spot.y) < spot.w - 5.0:
+			if (plan == null or plan.pads.is_empty()) and absf(x - spot.x) < spot.z - 5.0 and absf(z - spot.y) < spot.w - 5.0:
+				continue
+			var full := func(q: Vector4) -> bool: return x - CELL * 0.5 > q.x and z - CELL * 0.5 > q.y and x + CELL * 0.5 < q.z and z + CELL * 0.5 < q.w
+			if plan and (plan.pads.any(full) or plan.gravel.any(full)):
 				continue
 			# Das Feld liegt schräg am Hang an
 			var h := World.height(x, z, nz)

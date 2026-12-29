@@ -316,7 +316,7 @@ func _steel(plan: Plan) -> void:
 	s.players[1].bag[0] = 0
 	check(s.pane_set(1, post) and s.act(post) == Plan.HAMMER and not s.costs(post), "Stütze steht und will den Hammer")
 	s.pane_drop(1, Transform3D())
-	for i in 20:
+	for i in 200:
 		s.work(1, post, Plan.HAMMER, 1.0)
 	check(s.is_done(post) and s.players[1].bag[0] == 0, "eingeschlagen, ohne Stein")
 	s.push(1, post + 1)
@@ -389,7 +389,7 @@ func _steel(plan: Plan) -> void:
 	check(copy.field.crane.at.origin == at.origin, "Kran im Spielstand")
 	# Der Robo schweißt allein
 	s._own(2, "wr")
-	for i in 9:
+	for i in 90:
 		for k in [1, 2]:
 			if not s.is_done(post + k):
 				s.push(1, post + k)

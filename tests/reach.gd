@@ -25,6 +25,10 @@ func _ready() -> void:
 	var layout := -1
 	var wide: bool = s.plan.kind == Plan.STATION
 	var every := 3 if wide and not "all" in OS.get_cmdline_user_args() else 1
+	var only := 0                  # from=1100 baut bis dorthin ohne Prüfung
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("from="):
+			only = int(a.trim_prefix("from="))
 	while not s.finished():
 		var id := -1
 		for p in s.plan.parts:
@@ -35,16 +39,22 @@ func _ready() -> void:
 			print("FEHLER: kein offenes Teil, aber nicht fertig")
 			bad += 1
 			break
-		if id % every:
+		if id % every or id < only:
 			while not s.is_done(id):
 				s.push(1, id)
 			continue
 		await get_tree().physics_frame
 		await get_tree().physics_frame
+		if wide and s.stage == 2 and not high:
+			high = true
+			for i in 20:             # Gerüst steht erst nach dem Abschluss
+				await get_tree().physics_frame
+			if not _climb():
+				bad += 1
 		if wide:
 			var c: Vector3 = s.plan.parts[id].xform.origin
 			middle = Vector3(c.x, 0, c.z)
-			across = Rect2i(-12, -14, 25, 29)
+			across = Rect2i(-26, -9, 53, 19) if high else Rect2i(-12, -14, 25, 29)
 			spots = _spots()
 		elif layout < 0 or checked % 8 == 0 or s.stage != layout:
 			layout = s.stage
@@ -69,6 +79,23 @@ func _ready() -> void:
 	get_tree().quit(int(bad > 0))
 
 
+var high := false            ## am Empfangsgebäude, mit Gerüst
+var stairs := false
+
+## Kommt man vom Boden aus über die Treppe auf alle drei Ebenen?
+func _climb() -> bool:
+	stairs = true
+	middle = Station.TO * Vector3(-6.5, 0, -3.6)
+	across = Rect2i(-34, -6, 69, 12)
+	var all := _spots()
+	stairs = false
+	for y in Station.DECKS:
+		if not all.any(func(at: Vector3) -> bool: return absf(at.y - y) < 0.03):
+			print("Treppe führt nicht auf %.1f m" % y)
+			return false
+	return true
+
+
 const CELL := 0.3
 var middle := Vector3.INF                        ## um diesen Ort wird gesucht
 var across := Rect2i(-20, -20, 56, 45)           ## so viele Zellen, rechts vom Haus steht der Unterstand
@@ -86,9 +113,9 @@ func _spots() -> Array[Vector3]:
 		middle = game.plan.center
 	for ix in range(across.position.x, across.end.x):
 		for iz in range(across.position.y, across.end.y):
-			var a: Vector3 = middle + Vector3(ix * CELL, 7.0, iz * CELL)
+			var a: Vector3 = middle + Vector3(ix * CELL, 16.0 if high else 7.0, iz * CELL)
 			var here: Array[Vector3] = []
-			while a.y > 0.0 and here.size() < 4:
+			while a.y > 0.0 and here.size() < (8 if high else 4):
 				var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, Vector3(a.x, -0.5, a.z), 1))
 				if not h:
 					break
@@ -101,17 +128,25 @@ func _spots() -> Array[Vector3]:
 					here.append(at)
 			cells[Vector2i(ix, iz)] = here
 	var first := Vector2i(0, 22)
-	if across.size.x < 56:           # am Bahnhof ein freier Platz am Boden, der liegt überall am Rand der Bahnsteige
+	if across.size.y < 40:           # am Bahnhof ein freier Platz am Boden, der liegt überall am Rand der Bahnsteige
 		for k: Vector2i in cells:
 			if not cells[k].is_empty() and cells[k][0].y < 0.1:
 				first = k
 				break
-		if cells.get(first, []).is_empty():
+		if not high and cells.get(first, []).is_empty():
 			return []
 	var out: Array[Vector3] = []
 	var seen := {}
 	var todo: Array = [[first, 0]]
-	seen[[first, 0]] = true
+	if high and not stairs:          # auf jede Ebene des Gerüsts führt die Treppe, das prüft _climb()
+		todo.clear()
+		for k: Vector2i in cells:
+			for i in cells[k].size():
+				var at: Vector3 = cells[k][i]
+				if at.y < 0.1 or Station.on_scaffold(at) and Station.DECKS.any(func(y: float) -> bool: return absf(at.y - y) < 0.03):
+					todo.append([k, i])
+	for k: Array in todo:
+		seen[k] = true
 	while not todo.is_empty():
 		var now: Array = todo.pop_back()
 		var from: Vector3 = cells[now[0]][now[1]]
@@ -203,7 +238,7 @@ func _find(id: int, act: int, spots: Array[Vector3]) -> Vector3:
 		return found
 	for s in spots:
 		var eye := s + Vector3(0, Player.EYE, 0)
-		if eye.distance_to(v.global_position) > Worker.REACH + 2.5:
+		if eye.distance_to(v.global_position) > Worker.REACH + maxf(2.5, v.part.size.length() * 0.5):
 			continue
 		var goals: Array[Vector3] = [v.global_position]
 		if v.part.shape == &"gable":

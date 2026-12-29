@@ -90,6 +90,39 @@ func _shot(name: String, fast: bool) -> void:
 		"air":
 			_build(2, 0)
 			_view(Vector3(0, 12, -10), Vector3(32, 0, 9))
+		"far":
+			_build(2, 0)
+			_view(Vector3(62, 2.4, 5.0), Vector3(95, 0.3, 14))
+		"fence":
+			_build(0, 0)
+			_view(Vector3(21, 1.9, 1.9), Vector3(20.4, 0.9, 0.1))
+		"walls":
+			_build(2, 430)
+			_view(Vector3(12.0, 2.6, -8.5), Vector3(-3, 4.0, 8))
+		"deck":
+			_build(2, 520)
+			_view(Vector3(0.9, 4.7, 30), Vector3(0.0, 4.4, 12))
+		"rafters":
+			_build(2, 640)
+			_view(Vector3(8, 15.5, -9), Vector3(-7, 9.5, 12))
+		"building":
+			_build(3, 0)
+			_view(Vector3(23, 3.2, 10.4), Vector3(-2, 5.6, 17.5))
+		"inside":
+			_build(3, 0)
+			_view(Vector3(-11, 1.8, 3), Vector3(-4, 3.6, 24))
+		"front":
+			_build(3, 0)
+			_view(Vector3(15, 6, -19), Vector3(-4, 5.0, 8))
+		"houseground":
+			game.player.set_physics_process(false)
+			game.player.global_position = Vector3(6.5, 1.2, 11.5)
+			game.player.face(Vector3(2.5, 0, 0))
+		"housepost":
+			_build(4, 1)
+			game.player.set_physics_process(false)
+			game.player.global_position = Vector3(6.9, 0.0, 3.5)
+			game.player.face(Vector3(6.4, 0, 1.9))
 		"hall":
 			game.player.set_physics_process(false)
 			game.player.global_position = Vector3(1.5, 0.56, -13.5)
@@ -101,16 +134,16 @@ func _shot(name: String, fast: bool) -> void:
 		"pick":
 			game.start.show_page("pick")
 		"card":
-			_build(2, 0)
-			_view(Vector3(6.6, 2.7, 4.9), Vector3(24, 1.7, 7.4))
+			_build(3, 0)
+			_view(Vector3(27, 5.4, 12.4), Vector3(0, 4.2, 14.5))
 			game.player.cam.fov = 60.0
 		"housecard":
 			_build(5, 0)
 			game.player.set_physics_process(false)
 			game.player.global_position = Vector3(7.8, 0.6, 9.4)
 			game.player.face(Vector3(1.4, 2.0, 0))
-	game.site.clock = 0.62 if name.ends_with("card") else 0.40
-	for i in 200:
+	game.site.clock = 0.62 if name == "housecard" else 0.40
+	for i in (640 if name in ["building", "inside", "front", "card"] else 200):          # so lange versinkt das Gerüst
 		await get_tree().process_frame
 	print(name, " bereit nach ", Time.get_ticks_msec(), " ms")
 	RenderingServer.render_loop_enabled = true

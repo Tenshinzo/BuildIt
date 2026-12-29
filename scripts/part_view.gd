@@ -159,10 +159,10 @@ func _rebuild(step: int, open: bool) -> void:
 	_solid.material_overlay = null
 	var finished := step >= part.steps.size()
 	var act: int = -1 if finished else part.steps[step].act
-	_body.collision_layer = (1 if part.solid and part.shape != &"frame" and part.shape != &"glass" else 0) if finished else ((2 << act) if open else 0)      # beim Einsetzen von Glas ist das Yard.USE_LAYER
+	_body.collision_layer = (1 if part.solid and part.shape not in [&"frame", &"archframe", &"glass"] else 0) if finished else ((2 << act) if open else 0)      # beim Einsetzen von Glas ist das Yard.USE_LAYER
 	_aim_box(step, open)
-	if part.shape == &"glass":
-		_solid.material_override = Mats.glass()
+	if part.shape in [&"glass", &"pane"]:
+		_solid.material_override = Mats.glass() if part.shape == &"glass" else Mats.clear()
 		_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
 		_solid.material_override = Mats.build(part.material, step == 0, part.steps[0].act)
@@ -211,6 +211,8 @@ func _aim_box(step: int, open: bool) -> void:
 			if cut.get("mode") == &"cross":
 				var end: Vector3 = cut.dir * ((part.size * 0.5).dot(cut.dir.abs()) + cut.stub)
 				box = box.expand(end)
+			elif cut.get("mode") == &"curve":        # der Rohling steht über dem Bogen noch über
+				box = box.expand(Vector3(0, part.size.y * 0.5 + Shapes.OVER, 0))
 		(_shape.shape as BoxShape3D).size = box.size.max(Vector3.ONE * 0.02)
 		_shape.position = box.get_center()
 	if open and step < part.steps.size() and part.steps[step].act == Plan.SCREW:
@@ -338,6 +340,12 @@ func cut_spot(eye: Vector3) -> Dictionary:
 		var swap := a
 		a = b
 		b = swap
+	if part.shape == &"railing":          # erst der obere Holm, dann der untere
+		var up := t < 0.5
+		var face := Vector3(0, 0, signf(to.z) if to.z != 0.0 else 1.0)
+		var on := end + face * (0.066 if up else 0.031) + Vector3.UP * (part.size.y * 0.5 - 0.03 if up else 0.16 - part.size.y * 0.5)
+		on.y += (pingpong(t * 6.0, 1.0) * 2.0 - 1.0) * 0.022
+		return {"pos": to_global(on), "normal": global_basis * face, "along": global_basis * Vector3.UP, "through": false}
 	var normal := Vector3()
 	normal[a] = signf(to[a]) if to[a] != 0.0 else 1.0
 	var along := Vector3()
@@ -371,6 +379,10 @@ func _build_cut(step: int) -> void:
 		var ring := part.size + Vector3.ONE * 0.010
 		ring[axis] = 0.006
 		line.mesh = Shapes.box(ring, 0.001)
+		if part.shape == &"railing":
+			var k := MeshKit.new()
+			Shapes.rail_ends(k, part.size, 0.006, 0.010)
+			line.mesh = k.mesh()
 		line.position = dir * (part.size[axis] * 0.5 + 0.002)
 	if step == 0 and cut.mode != &"long":        # in späteren Gängen steht der Überstand schon echt da
 		var stub := _stub(cut, Mats.holo())
@@ -432,11 +444,11 @@ static func _screw_glow() -> StandardMaterial3D:
 var _depth: Tween
 var _raised := 0.0
 
-## Eine Stütze steht erst auf dem Boden und geht mit jedem Schlag tiefer hinein.
+## Eine Stütze steckt erst nur mit der Spitze im Loch und geht mit jedem Schlag tiefer hinein.
 func _sink(step: int) -> void:
 	if part.steps.size() < 2 or part.steps[0].act != Plan.PLACE or part.steps[1].act != Plan.HAMMER:
 		return
-	var goal := Plan.DEEP * (1.0 - site.step_progress(part.id, 1)) if step == 1 else 0.0
+	var goal := Plan.DEEP * 0.8 * (1.0 - site.step_progress(part.id, 1)) if step == 1 else 0.0
 	if is_equal_approx(goal, _raised):
 		return
 	var fresh := goal > _raised

@@ -142,7 +142,7 @@ func _fill_side() -> void:
 		var owned := 0
 		var ready := false
 		for u in Upgrades.LIST:
-			if u.group == g and u.id not in site.plan.hidden:
+			if u.group == g:
 				all += 1
 				owned += int(site.has(pid, u.id))
 				ready = ready or site.can_buy(pid, u.id)
@@ -192,11 +192,6 @@ func _fill() -> void:
 		_show_row(id, _rows[id])
 
 
-## Nach einem Wechsel der Baustelle: Dort kann es andere Upgrades geben.
-func renew() -> void:
-	_built = "-"
-
-
 ## Zeilen eines Bereichs anlegen, nur beim Wechsel des Bereichs
 func _build_rows() -> void:
 	_built = _group
@@ -208,7 +203,7 @@ func _build_rows() -> void:
 		_list.add_child(UiKit.label(Upgrades.GROUPS[_group], 18, UiKit.MUTED))
 	var sub := ""
 	for u in Upgrades.LIST:
-		if u.group != _group or u.id in site.plan.hidden:
+		if u.group != _group:
 			continue
 		if u.sub != sub:
 			sub = u.sub
@@ -253,7 +248,7 @@ func _show_row(id: String, row: Dictionary) -> void:
 	var owned := site.has(pid, id)
 	var missing := ""
 	for n: String in Upgrades.find(id).need:
-		if not site.has(pid, n) and n not in site.plan.hidden:
+		if not site.has(pid, n):
 			missing = Upgrades.find(n).name
 	var state := "open"
 	if owned and id != "eg":

@@ -329,36 +329,58 @@ func _post(to: Node3D, at: Vector3) -> void:
 
 func _build_lifts() -> void:
 	game.yard.open_ends()
+	if site.plan.kind == Plan.STATION:         # einer, der zu allen Ebenen fährt, deshalb vier Rahmen übereinander
+		var x := Station.TO * Transform3D(Basis(Vector3.UP, -PI * 0.5), Station.LIFT)
+		for i in 4:
+			_lift_frame(x.translated_local(Vector3(0, i * 3.2, 0)), i + 1)
+		_lift_deck(x, 1)
+		return
 	for i in 2:
-		var s := i * 2.0 - 1.0
-		var at := Vector3(s * Field.LIFT_X, 0, Field.LIFT_Z)
-		var frame := Node3D.new()
-		_frames.append(frame)
-		frame.position = at
-		add_child(frame)
-		Blend.put(Blend.SITE, "Aufzug_Rahmen", frame)
-		_body(frame, Vector3(0, 1.6, -0.46), Vector3(1.30, 3.2, 0.12), Yard.USE_LAYER | 1, "lift", i)
-		var deck := AnimatableBody3D.new()
-		var c := CollisionShape3D.new()
-		var b := BoxShape3D.new()
-		b.size = Vector3(1.10, 0.08, 0.98)
-		c.shape = b
-		deck.add_child(c)
-		Blend.put(Blend.SITE, "Aufzug_Plattform", deck)
-		deck.collision_layer = 1
-		deck.collision_mask = 0
-		deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
-		deck.sync_to_physics = false     # sonst springt die Platte beim Aufstellen zurück
-		deck.position = at + Vector3(0, Field.DECK - 0.04 if site.field.lifts[i] else 0.08, 0)
-		add_child(deck)
-		_lifts.append(deck)
+		var x := Transform3D(Basis(), Vector3((i * 2.0 - 1.0) * Field.LIFT_X, 0, Field.LIFT_Z))
+		_lift_frame(x, i)
+		_lift_deck(x, i)
+
+
+func _lift_frame(x: Transform3D, value: int) -> void:
+	var frame := Node3D.new()
+	_frames.append(frame)
+	frame.transform = x
+	add_child(frame)
+	Blend.put(Blend.SITE, "Aufzug_Rahmen", frame)
+	_body(frame, Vector3(0, 1.6, -0.46), Vector3(1.30, 3.2, 0.12), Yard.USE_LAYER | 1, "lift", value)
+
+
+func _lift_deck(x: Transform3D, i: int) -> void:
+	var deck := AnimatableBody3D.new()
+	var c := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(1.10, 0.08, 0.98)
+	c.shape = b
+	deck.add_child(c)
+	Blend.put(Blend.SITE, "Aufzug_Plattform", deck)
+	deck.collision_layer = 1
+	deck.collision_mask = 0
+	deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	deck.sync_to_physics = false     # sonst springt die Platte beim Aufstellen zurück
+	deck.transform = x.translated_local(Vector3(0, _lift_goal(i), 0))
+	add_child(deck)
+	_lifts.append(deck)
+
+
+## Höhe, auf der diese Platte stehen soll
+func _lift_goal(i: int) -> float:
+	if site.plan.kind == Plan.STATION:
+		var level := int(site.field.lifts[1])
+		return 0.08 if level == 0 else Station.DECKS[level - 1] - 0.04
+	return Field.DECK - 0.04 if site.field.lifts[i] else 0.08
 
 
 ## Mit dem Gerüst verschwinden auch die Aufzüge. Wer noch daraufsteht, fährt mit nach unten.
 func _sink_lifts() -> void:
+	var tall := site.plan.kind == Plan.STATION
 	for n: Node3D in _frames + _lifts:
 		var t := n.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		t.tween_property(n, "position:y", n.position.y - 3.3 if n in _frames else -0.1, Yard.SINK)
+		t.tween_property(n, "position:y", n.position.y - (13.0 if tall else 3.3) if n in _frames else -0.1, Yard.TALL_SINK if tall else Yard.SINK)
 		t.tween_callback(n.queue_free)
 	_frames.clear()
 	_lifts.clear()
@@ -453,7 +475,7 @@ func _physics_process(delta: float) -> void:
 	if not _car.is_empty():
 		_roll(delta)
 	for i in _lifts.size():
-		var goal := Field.DECK - 0.04 if site.field.lifts[i] else 0.08
+		var goal := _lift_goal(1 if site.plan.kind == Plan.STATION else i)
 		if absf(_lifts[i].position.y - goal) > 0.001:
 			_lifts[i].position.y = move_toward(_lifts[i].position.y, goal, LIFT_SPEED * delta)
 

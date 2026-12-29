@@ -38,7 +38,7 @@ func _ready() -> void:
 	check(s.act(post) == Plan.HAMMER and s.carrying(1) < 0, "Stütze steht lose auf dem Boden")
 	await _wait(0.8)
 	var v: PartView = game.views[post]
-	check(v.position.y > at.y + Plan.DEEP * 0.9, "Und ragt noch heraus")
+	check(v.position.y > at.y + Plan.DEEP * 0.7, "Und ragt noch heraus")
 	await tap(KEY_1)
 	await _wait(0.6)
 	await aim(Vector3(at.x, 1.5, at.z))

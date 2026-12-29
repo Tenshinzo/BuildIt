@@ -373,6 +373,13 @@ func _ride_up(id: int) -> void:
 	if not things.has(id) or things[id].kind != CRATE or not site.shared.has("vh") or not lift_ready():
 		return
 	var at: Vector3 = things[id].at.origin
+	if site.plan.kind == Plan.STATION:
+		var foot := Station.TO * Station.LIFT
+		if at.y < 0.6 and Vector2(at.x - foot.x, at.z - foot.z).length() < 2.6:
+			var level := Station.work_level(site)
+			var n := things.values().filter(func(q: Dictionary) -> bool: return q.kind == CRATE and q.by == 0 and absf(q.at.origin.y - Station.DECKS[level]) < 0.4).size()
+			things[id].at = Transform3D(Basis(), Station.TO * Vector3(0.8 - 0.85 * (n % 12), Station.DECKS[level], -2.55))
+		return
 	for s: float in [-1.0, 1.0]:
 		if at.y < 0.6 and Vector2(at.x - s * LIFT_X, at.z - LIFT_Z).length() < 2.6:
 			things[id].at = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(s * (LIFT_X + 0.31), DECK, -2.3 + 0.85 * _on_deck(s)))
@@ -397,28 +404,41 @@ func set_zip(_pid: int, a: Vector3, b: Vector3) -> bool:
 
 
 ## Auf dem Gerüst oder seiner Treppe
-static func on_scaffold(at: Vector3) -> bool:
+func on_scaffold(at: Vector3) -> bool:
+	if site.plan.kind == Plan.STATION:
+		return Station.on_scaffold(at)
 	return at.y > 0.05 and at.y < DECK + 0.6 and absf(at.x) > 2.95 and absf(at.x) < 4.40 and at.z > -4.5 and at.z < 6.0
 
 
 ## Das Gerüst wird abgebaut: Kisten und Lampen darauf stehen dann am Boden, eine Seilrutsche daran verschwindet.
 func clear_scaffold() -> void:
-	lifts = [false, false]
+	lifts = [lifts[0] if has_car() else false, false]
 	for id: int in things:
 		if things[id].by == 0 and on_scaffold(things[id].at.origin):
-			things[id].at.origin.y = 0.0
+			things[id].at.origin.y = ground(things[id].at.origin)
 	if zip.any(on_scaffold):
 		zip.clear()
 	changed.emit()
 
 
+## Bodenhöhe unter dem Gerüst
+func ground(at: Vector3) -> float:
+	return Station.deck(site, at) if site.plan.kind == Plan.STATION else 0.0
+
+
+## side: 0 links oder die Draisine, 1 rechts. Am Bahnhof hat der Aufzug vier Halte, side ist dort 1 + Halt, an dem man steht:
+## Er kommt erst dorthin und fährt beim nächsten Druck eine Ebene höher, von ganz oben wieder nach unten.
 func call_lift(_pid: int, side: int) -> bool:
-	if side < 0 or side > 1 or not lift_ready() and not (side == 0 and has_car()):
+	var tall := site.plan.kind == Plan.STATION
+	if side < 0 or side > (4 if tall else 1) or not lift_ready() and not (side == 0 and has_car()):
 		return false
 	if site.remote.is_valid():
 		site.remote.call(&"call_lift", [side])
 		return true
-	lifts[side] = not lifts[side]
+	if tall and side > 0:
+		lifts[1] = side - 1 if int(lifts[1]) != side - 1 else side % 4
+	else:
+		lifts[side] = not lifts[side]
 	changed.emit()
 	return true
 
@@ -819,9 +839,9 @@ static func _outward(o: Vector3) -> Vector3:
 
 
 ## Nächster Punkt auf dem Weg ums Haus
-static func _gate(at: Vector3) -> Vector3:
-	var a := RING.position
-	var b := RING.end
+static func _gate(at: Vector3, ring := RING) -> Vector3:
+	var a := ring.position
+	var b := ring.end
 	if at.x < a.x or at.x > b.x or at.z < a.y or at.z > b.y:
 		return Vector3(clampf(at.x, a.x, b.x), 0, clampf(at.z, a.y, b.y))
 	var gaps := [at.x - a.x, b.x - at.x, at.z - a.y, b.y - at.z]
@@ -833,22 +853,22 @@ static func _gate(at: Vector3) -> Vector3:
 
 
 ## Strecke auf dem Ring, im Uhrzeigersinn ab der Ecke links hinten
-static func _lap(at: Vector3) -> float:
-	var w := RING.size.x
-	var h := RING.size.y
-	if absf(at.z - RING.position.y) < 0.01: return at.x - RING.position.x
-	if absf(at.x - RING.end.x) < 0.01: return w + at.z - RING.position.y
-	if absf(at.z - RING.end.y) < 0.01: return w + h + RING.end.x - at.x
-	return w * 2.0 + h + RING.end.y - at.z
+static func _lap(at: Vector3, ring := RING) -> float:
+	var w := ring.size.x
+	var h := ring.size.y
+	if absf(at.z - ring.position.y) < 0.01: return at.x - ring.position.x
+	if absf(at.x - ring.end.x) < 0.01: return w + at.z - ring.position.y
+	if absf(at.z - ring.end.y) < 0.01: return w + h + ring.end.x - at.x
+	return w * 2.0 + h + ring.end.y - at.z
 
 
-static func _around(from: Vector3, to: Vector3) -> PackedVector3Array:
-	var w := RING.size.x
-	var h := RING.size.y
+static func _around(from: Vector3, to: Vector3, ring := RING) -> PackedVector3Array:
+	var w := ring.size.x
+	var h := ring.size.y
 	var whole := (w + h) * 2.0
-	var corners := [[0.0, Vector3(RING.position.x, 0, RING.position.y)], [w, Vector3(RING.end.x, 0, RING.position.y)], [w + h, Vector3(RING.end.x, 0, RING.end.y)], [w * 2.0 + h, Vector3(RING.position.x, 0, RING.end.y)]]
-	var a := _lap(from)
-	var far := fposmod(_lap(to) - a, whole)
+	var corners := [[0.0, Vector3(ring.position.x, 0, ring.position.y)], [w, Vector3(ring.end.x, 0, ring.position.y)], [w + h, Vector3(ring.end.x, 0, ring.end.y)], [w * 2.0 + h, Vector3(ring.position.x, 0, ring.end.y)]]
+	var a := _lap(from, ring)
+	var far := fposmod(_lap(to, ring) - a, whole)
 	var back := far > whole * 0.5
 	var pass_by := []
 	for c: Array in corners:
@@ -939,7 +959,7 @@ func pack() -> Array:
 	if not crane.is_empty():
 		var o: Vector3 = crane.at.origin
 		c = [o.x, o.y, o.z, crane.at.basis.get_euler().y, crane.t, crane.kind]
-	return [t, z, lifts.duplicate(), c]
+	return [t, z, [lifts[0], int(lifts[1]) if site.plan.kind == Plan.STATION else lifts[1]], c]
 
 
 ## Was sich ständig bewegt. Kommt nicht in den Spielstand, Robos melden sich nach dem Laden neu.
@@ -995,7 +1015,7 @@ func unpack(a: Array, moving: Array = []) -> void:
 			if _sane(one) and _sane(two):
 				zip = [one, two]
 		if a[2].size() == 2:
-			lifts = [bool(a[2][0]), bool(a[2][1])]
+			lifts = [bool(a[2][0]), clampi(int(a[2][1]), 0, 3) if site.plan.kind == Plan.STATION else bool(a[2][1])]
 	if moving.size() == 4 and moving[3] is Dictionary and moving[0] is Array and moving[1] is Array and moving[2] is Dictionary:
 		var old := bots
 		bots = {}

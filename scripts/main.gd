@@ -299,7 +299,6 @@ func _switch(kind: StringName) -> bool:
 	world.survey(plan)
 	_raise()
 	chart._sheet.measure()
-	shop.renew()
 	return true
 
 
@@ -648,6 +647,12 @@ func _ground() -> String:
 		return "step_wood"
 	if hit and yard.is_ancestor_of(hit.collider):
 		return "step_stone" if hit.collider.get_meta("supply", -1) == 0 else "step_wood"
+	var here := Vector2(at.x, at.z)
+	var inside := func(q: Vector4) -> bool: return here.x > q.x and here.y > q.y and here.x < q.z and here.y < q.w
+	if plan.pads.any(inside):
+		return "step_stone"
+	if plan.gravel.any(inside):
+		return "step_path"
 	var q2 := world.spot
 	var on_path := absf(at.x) < 1.3 and at.z > world.path.y and at.z < World.DEPOT.z
 	var by_house := Vector2(maxf(absf(at.x - q2.x) - q2.z, 0.0), maxf(absf(at.z - q2.y) - q2.w, 0.0)).length() < 2.0
@@ -707,7 +712,7 @@ func _on_stage_done(stage: int) -> void:
 			add_child(bird)
 			_trained()
 			_graduate()
-		hud.announce("Both platforms are finished!" if plan.kind == Plan.STATION else "The %s is finished!" % plan.title, "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 5.0)
+		hud.announce("The station building is finished!" if plan.kind == Plan.STATION else "The %s is finished!" % plan.title, "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 5.0)
 		if not tutorial:
 			_show_board(7.0)
 	else:
@@ -736,6 +741,12 @@ func _stage_look(stage: int) -> void:
 			add_child(m)
 		return
 	if sandbox:
+		return
+	if plan.kind == Plan.STATION:
+		if stage == 1 and site.scaffold():
+			yard.raise_scaffold(true)
+		elif stage == 2:
+			yard.drop_scaffold()
 		return
 	if plan.kind != Plan.HOUSE:
 		return

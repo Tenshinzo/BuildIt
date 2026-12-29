@@ -143,7 +143,7 @@ func first(act: int, label := "") -> int:
 func hammer(id: int) -> void:
 	var w: Worker = game.worker
 	var t := 0.0
-	while game.site.act(id) == Plan.HAMMER and t < 20.0:
+	while game.site.act(id) == Plan.HAMMER and t < 60.0:
 		if w.beat >= Worker.BEAT:
 			await mouse(true)
 			await mouse(false)

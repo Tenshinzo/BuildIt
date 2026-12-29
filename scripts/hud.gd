@@ -319,9 +319,9 @@ func _process(delta: float) -> void:
 	if site.finished():
 		var small := site.plan.kind == Plan.BIRDHOUSE
 		var station := site.plan.kind == Plan.STATION
-		_stage.text = "Platforms finished" if station else "%s finished" % site.plan.title.capitalize()
+		_stage.text = "Station building finished" if station else "%s finished" % site.plan.title.capitalize()
 		_bar.value = 100
-		_count.text = "Someone is moving in" if small else "The station building comes in a later update" if station else "Walk around and enjoy the light"
+		_count.text = "Someone is moving in" if small else "More tracks and the big hall come in a later update" if station else "Walk around and enjoy the light"
 	else:
 		var n := site.stage_progress(site.stage)
 		_stage.text = "%d/%d  %s" % [site.stage + 1, site.plan.stages.size(), site.plan.stages[site.stage]]
@@ -470,7 +470,7 @@ func _hint() -> String:
 	if worker.use.has("weld"):
 		return "%s     [{use}]  Take the welding set" % site.plan.parts[worker.use.weld].label
 	if worker.use.has("lift"):
-		if site.plan.kind == Plan.STATION:
+		if site.plan.kind == Plan.STATION and worker.use.lift == 0:
 			return "[{use}]  Pump the handcar to the other end"
 		return "[{use}]  Move the lift"
 	if worker.use.has("zip"):

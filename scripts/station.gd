@@ -1,6 +1,6 @@
 class_name Station
 extends RefCounted
-## Der Hauptbahnhof als Bauplan. Bisher gibt es die ersten zwei Abschnitte: Bahnsteig 1, dann Gleis 1 und Bahnsteig 2.
+## Der Hauptbahnhof als Bauplan. Bisher gibt es die ersten drei Abschnitte: Bahnsteig 1, dann Gleis 1 und Bahnsteig 2, dann das Empfangsgebäude.
 ## Maße wie im Levelplan: x läuft an den Gleisen entlang, z quer dazu vom Lager weg, y nach oben.
 ## put() dreht das in die Welt, dort liegt das Lager am Kopf von Bahnsteig 1.
 
@@ -16,8 +16,9 @@ const TRACK := 8.0                   ## Mitte von Gleis 1
 const GAP := Vector2(11.0, 17.0)     ## hier fehlt das Geländer, davor liegen die Stufen
 const RAIL := 2.6                    ## Länge eines Gleisstücks, so lang wie ein Stahlträger aus dem Regal
 const SLEEPERS := 69
-const EFFORT: Array[float] = [0.55, 0.80]        ## Arbeit je Abschnitt, mit WAGES zusammen aus der Zeitrechnung im Levelplan
-const WAGES: Array[float] = [0.20, 0.26]
+const EFFORT: Array[float] = [0.55, 0.80, 1.15]        ## Arbeit je Abschnitt, mit WAGES zusammen aus der Zeitrechnung im Levelplan
+const WAGES: Array[float] = [0.20, 0.26, 0.26]
+const STONE_CUT := 40.0             ## Stein sägen dauert lange, dafür gibt es das Diamantblatt
 
 const CAR_FROM := 10.2               ## Mitte der Draisine an den beiden Enden von Gleis 1
 const CAR_TO := 65.8
@@ -34,15 +35,17 @@ static func fill(p: Plan) -> void:
 	var s := Station.new()
 	s.plan = p
 	p.title = "station"
-	p.stages = ["Platform 1", "Track 1 & platform 2"]
-	p.areas = ["Platform 1", "Railing, roofs & benches", "Track 1", "Platform 2", "Roofs & benches"]
-	p.levels = [{"name": "Station", "from": -1.0, "to": 30.0}]
+	p.stages = ["Platform 1", "Track 1 & platform 2", "Station building"]
+	p.areas = ["Platform 1", "Railing, roofs & benches", "Track 1", "Platform 2", "Roofs & benches", "Floors", "Walls & windows", "Roof"]
+	p.levels = [{"name": "Station", "from": -1.0, "to": EAVE}, {"name": "Roof", "from": EAVE, "to": 30.0}]
 	p.wages = WAGES
-	p.hidden = ["ma", "vh"]            # Aufzüge hängen am Gerüst, das gibt es hier nicht
 	p.center = TO * Vector3(38, 0, 10)
+	p.tracks = [8.0, 12.0, 22.0, 26.0]
+	p.pads = [_area(-17.2, -5.0, 8.0, 37.6), _area(8.0, -1.2, 69.0, 6.2), _area(8.0, 13.8, 69.0, 20.2)]
+	p.gravel = [_area(8.0, 6.2, 69.0, 13.8), _area(8.0, 20.2, 69.0, 28.4), _area(69.0, 3.6, 69.0 + FAR + 30.0, 30.4)]
 	p.middle = Vector2(-14, 1)
 	p.radius = 64.0
-	p.spot = Vector4(-24, -7, 30, 17)
+	p.spot = Vector4(-13, -7, 43, 19)
 	s._platform(0, 0)
 	s._railing()
 	for x: float in [14.0, 44.0]:
@@ -54,15 +57,19 @@ static func fill(p: Plan) -> void:
 	for x: float in [14.0, 42.0]:
 		s._canopy(x, 17.0, 4, 4)
 	s._benches(17.0, [34.0, 38.0, 63.0], 4)
+	s._stage = 2
+	s._ground_floor(5)
+	s._building()
 
 
-func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector3, material: StringName, steps: Array, need: Array = []) -> Plan.Part:
+func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector3, material: StringName, steps: Array, need: Array = [], turn := Basis()) -> Plan.Part:
 	var work := steps.map(func(s: Array) -> Array: return [s[0], s[1] * EFFORT[_stage] if s[0] != Plan.PLACE else s[1]])
-	var p := plan._add(label, _stage, shape, size, TO * at, material, work, need, TO.basis)
+	var p := plan._add(label, _stage, shape, size, TO * at, material, work, need, TO.basis * turn)
 	p.area = area
 	p.high = 0
 	p.late = _stage > 0
-	p.shy = shape != &"stone" and shape != &"paving"
+	p.shy = _stage == 2 or shape != &"stone" and shape != &"paving"
+	p.since = 5 if _stage == 2 else 1
 	return p
 
 
@@ -73,7 +80,14 @@ func _platform(nr: int, area: int) -> void:
 	_tops = []
 	for k in EDGES / 2:
 		for side: float in [0.3, WIDE - 0.3]:
-			edges.append(_put("Edge stone", area, &"stone", Vector3(1.48, HIGH, 0.60), Vector3(FROM + 0.75 + k * 1.5, HIGH * 0.5, z + side), &"stone", [[Plan.HAMMER, 14]]))
+			var x := FROM + 0.75 + k * 1.5
+			# Manche Steine ragen nach außen über und werden bündig gesägt. An den Stufen ist dafür kein Platz.
+			var rough := k % 3 == 1 and not (nr == 0 and side < 1.0 and x > GAP.x - 0.8 and x < GAP.y + 0.8)
+			var e := _put("Edge stone", area, &"stone", Vector3(1.48, HIGH, 0.60), Vector3(x, HIGH * 0.5, z + side), &"stone", [[Plan.HAMMER, 14], [Plan.SAW, STONE_CUT]] if rough else [[Plan.HAMMER, 14]])
+			if rough:
+				plan._cross_cut(e, Vector3.FORWARD if side < 1.0 else Vector3.BACK, 0.15)
+				e.prior = 14.0 * EFFORT[_stage]
+			edges.append(e)
 	for k in 30:
 		var row: Array[Plan.Part] = []
 		for r: int in [0, 2, 1]:       # die mittlere zuletzt, wenn beide Nachbarn liegen
@@ -81,10 +95,12 @@ func _platform(nr: int, area: int) -> void:
 			var need := []
 			if r != 1:
 				need = edges.filter(func(e: Plan.Part) -> bool: return e.id % 2 == (edges[0].id + r / 2) % 2 and absf((TO.affine_inverse() * e.xform.origin).x - x) < 1.6)
-			var cut := k % 3 == 0
-			var p := _put("Paving slab", area, &"paving", Vector3(1.985, TOP, 1.585), Vector3(x, TOP * 0.5, z + 1.4 + r * 1.6), &"stone", [[Plan.HAMMER, 16], [Plan.SAW, 8]] if cut else [[Plan.HAMMER, 16]], need)
+			var cut := k == 0 or k == 29            # am Kopf und am Ende des Bahnsteigs steht die Platte noch über
+			var p := _put("Paving slab", area, &"paving", Vector3(1.985, TOP, 1.585), Vector3(x, TOP * 0.5, z + 1.4 + r * 1.6), &"stone", [[Plan.HAMMER, 16], [Plan.SAW, STONE_CUT]] if cut else [[Plan.HAMMER, 16]], need)
 			if cut:
-				plan._long_cut(p, Vector3(-0.92, TOP * 0.5 + 0.001, 0.26), Vector3(0.92, TOP * 0.5 + 0.001, 0.26), Vector3.BACK)
+				plan._cross_cut(p, Vector3.LEFT if k == 0 else Vector3.RIGHT, 0.15)
+			if k % 3 == 0 or cut:
+				p.prior = (24.0 if k % 3 == 0 else 16.0) * EFFORT[_stage]
 			row.append(p)
 		row[2].need = PackedInt32Array([row[0].id, row[1].id])
 		_tops.append(row)
@@ -111,9 +127,11 @@ func _railing() -> void:
 		var on := plan.parts.filter(func(e: Plan.Part) -> bool:
 			var q := TO.affine_inverse() * e.xform.origin
 			return e.label == "Edge stone" and q.z < 1.0 and absf(q.x - x) < 2.0)
-		var p := _put("Railing", 1, &"railing", Vector3(2.96, 1.0, 0.10), Vector3(x, HIGH + 0.5, 0.14), &"oak", [[Plan.SAW, 14], [Plan.SCREW, 16]], on)
-		plan._long_cut(p, Vector3(-1.38, 0.501, 0.02), Vector3(1.38, 0.501, 0.02), Vector3.BACK)
-		for e: float in [-1.40, 0.0, 1.40]:
+		var p := _put("Railing", 1, &"railing", Vector3(2.72, 1.0, 0.10), Vector3(x, HIGH + 0.5, 0.14), &"oak", [[Plan.SAW, 8], [Plan.SAW, 8], [Plan.SCREW, 16]], on)
+		p.prior = 30.0 * EFFORT[_stage]
+		plan._cross_cut(p, Vector3.LEFT, 0.13)           # die Holme stehen an beiden Enden über
+		plan._cross_cut(p, Vector3.RIGHT, 0.13)
+		for e: float in [-1.28, 0.0, 1.28]:
 			plan._bracket(p, Vector3(e, -0.38, 0.05), Vector3.BACK, Vector3.UP, 0.18, 2, 0.07)
 
 
@@ -176,6 +194,201 @@ func _track(area: int) -> void:
 				plan._bracket(r, Vector3(x, -0.07, e * 0.60), Vector3.UP, Vector3.BACK, 0.12, 2, 0.14)
 
 
+## Rechteck im Levelplan als kleinste und größte Ecke in der Welt
+static func _area(x0: float, z0: float, x1: float, z1: float) -> Vector4:
+	return Vector4(TO.origin.x - x1, TO.origin.z - z1, TO.origin.x - x0, TO.origin.z - z0)
+
+
+const FAR := 240.0                   ## so weit laufen die fertigen Gleise hinter den Bahnsteigen weiter
+
+
+# --- Empfangsgebäude ---
+
+const HOUSE_X := Vector2(-14.0, 0.0)            ## Außenmaße des Empfangsgebäudes
+const HOUSE_Z := Vector2(-2.0, 36.0)
+const THICK := 0.60
+const ROW := 0.90                    ## Höhe einer Steinreihe
+const ROWS := 10
+const EAVE := ROW * ROWS             ## Mauerkrone
+const PITCH := 0.50                  ## Dachneigung
+const RAFTERS := 20
+const DECKS: Array[float] = [3.0, 6.1, 9.2]      ## Ebenen des Gerüsts
+const LIFT := Vector3(1.96, 0, -2.85)            ## Aufzug an der vorderen Ecke, fährt zu allen drei Ebenen
+
+
+## Hallenboden, Schwellen und der Querbahnsteig vor der Tür. deck() verlässt sich auf die Reihenfolge.
+func _ground_floor(area: int) -> void:
+	for k in 12:
+		for i in 4:
+			_put("Floor slab", area, &"paving", Vector3(3.185, 0.12, 3.05), Vector3(-11.8 + i * 3.2, 0.06, 0.133 + k * 3.067), &"stone", [[Plan.HAMMER, 24]])
+	for x: float in [-0.3, -13.7]:
+		_put("Threshold", area, &"stone", Vector3(0.58, 0.14, 5.96), Vector3(x, 0.07, 17), &"stone", [[Plan.HAMMER, 20]])
+	for k in 17:
+		for i in 2:
+			_put("Forecourt slab", area, &"paving", Vector3(3.985, TOP, 1.985), Vector3(2.0 + i * 4.0, TOP * 0.5, 1.0 + k * 2.0), &"stone", [[Plan.HAMMER, 20]])
+
+
+func _building() -> void:
+	var tops := []                   # [Achse, Lage, a, b, Teil] der obersten Reihe
+	for x: float in [HOUSE_X.y - THICK * 0.5, HOUSE_X.x + THICK * 0.5]:
+		var out := Vector3.RIGHT if x > -7.0 else Vector3.LEFT
+		tops.append_array(_masonry(Vector3(x, 0, HOUSE_Z.x), Vector3.BACK, out, 2.0, 19, [2, 5, 13, 16], true))
+	for z: float in [HOUSE_Z.x + THICK * 0.5, HOUSE_Z.y - THICK * 0.5]:
+		var out := Vector3.FORWARD if z < 17.0 else Vector3.BACK
+		tops.append_array(_masonry(Vector3(HOUSE_X.x + THICK, 0, z), Vector3.RIGHT, out, 12.8 / 6.0, 6, [1, 4], false))
+	_roof(tops)
+
+
+## Eine Mauer im Verband, count Steine zu je unit lang. holes: Steine, an deren Stelle ein Fenster kommt.
+func _masonry(from: Vector3, dir: Vector3, out: Vector3, unit: float, count: int, holes: Array, long: bool) -> Array:
+	var below := []
+	for r in ROWS:
+		var here := []
+		var runs := []               # zusammenhängende Stücke zwischen den Öffnungen, in Steinen
+		var a := 0
+		for k in count + 1:
+			if k == count or k in holes and r in [1, 2, 3, 4, 5] or long and k in [8, 9, 10] and r < 6:
+				if k > a:
+					runs.append(Vector2i(a, k))
+				a = k + 1
+		if r == 6:
+			below.append_array(_openings(from, dir, out, unit, holes, long, below))
+		for q: Vector2i in runs:
+			var joints := [float(q.x)]
+			for k in range(q.x + 1, q.y):
+				joints.append(k - 0.5 * (r % 2))
+			if r % 2 == 1:
+				joints.append(q.y - 0.5)
+			joints.append(float(q.y))
+			for i in joints.size() - 1:
+				var ta: float = joints[i] * unit
+				var tb: float = joints[i + 1] * unit
+				# Halbe Steine an Ecken und Öffnungen sind zu lang und werden bündig gesägt.
+				var side := 0.0
+				if r % 2 == 1 and i == 0 and (long or q.x > 0):
+					side = -1.0
+				elif r % 2 == 1 and i == joints.size() - 2 and (long or q.y < count):
+					side = 1.0
+				var proud: float = {0: 0.08, ROWS - 1: 0.14}.get(r, 0.0)       # Sockel und Gesims stehen etwas vor, auch um die Ecken
+				var ends := Vector2(proud if long and i == 0 and q.x == 0 else 0.0, proud if long and i == joints.size() - 2 and q.y == count else 0.0)
+				var size := dir.abs() * (tb - ta + ends.x + ends.y - 0.004) + out.abs() * (THICK + proud) + Vector3(0, ROW - 0.004, 0)
+				var at := from + dir * (ta + tb + ends.y - ends.x) * 0.5 + out * proud * 0.5 + Vector3(0, (r + 0.5) * ROW, 0)
+				var under := below.filter(func(b: Array) -> bool: return b[0] < tb - 0.05 and b[1] > ta + 0.05).map(func(b: Array) -> Plan.Part: return b[2])
+				var p := _put("Wall stone", 6, &"stone", size, at, &"stone", [[Plan.HAMMER, 16], [Plan.SAW, STONE_CUT]] if side else [[Plan.HAMMER, 16]], under)
+				if side:
+					plan._cross_cut(p, dir * side, 0.14)
+				p.high = int(r >= 2)
+				here.append([ta, tb, p])
+		if r in [0, 1, 2, 3, 4, 5]:          # über einer Öffnung zählt noch die Reihe darunter
+			below = below.filter(func(b: Array) -> bool: return not here.any(func(h: Array) -> bool: return h[0] < b[1] - 0.05 and h[1] > b[0] + 0.05)) + here
+		else:
+			below = here
+	return below.map(func(b: Array) -> Array: return [dir, from, b[0], b[1], b[2]])
+
+
+## Fenster und Tor, sobald die Steine daneben sitzen. Sie tragen die Steine darüber.
+func _openings(from: Vector3, dir: Vector3, out: Vector3, unit: float, holes: Array, long: bool, below: Array) -> Array:
+	var made := []
+	var turn := Basis(Vector3.UP.cross(out), Vector3.UP, out)
+	var beside := func(a: float, b: float) -> Array:
+		return below.filter(func(q: Array) -> bool: return absf(q[1] - a) < 0.05 or absf(q[0] - b) < 0.05 or q[0] < b - 0.05 and q[1] > a + 0.05).map(func(q: Array) -> Plan.Part: return q[2])
+	for k: int in holes:
+		var at := from + dir * (k + 0.5) * unit + Vector3(0, ROW * 3.5, 0)
+		var f := _put("Window frame", 6, &"archframe", Vector3(unit - 0.02, ROW * 5.0 - 0.02, 0.26), at, &"oak", [[Plan.SAW, 24], [Plan.SCREW, 24]], beside.call(k * unit, (k + 1) * unit), turn)
+		plan._cross_cut(f, Vector3.UP, 0.14)
+		for s: float in [-1.0, 1.0]:
+			plan._bracket(f, Vector3(s * (unit * 0.5 - 0.08), -1.35, 0.13), Vector3.BACK, Vector3.UP, 0.34, 2, 0.09)
+		f.high = 1
+		var g := _put("Window pane", 6, &"pane", Vector3(unit - 0.30, ROW * 5.0 - 0.30, 0.02), at, &"glass", [[Plan.PLACE, 1], [Plan.SCREW, 12]], [f], turn)
+		for x: float in [-0.5, 0.5]:
+			for y: float in [-1.7, -0.6]:
+				g.screws.append(Plan._screw_at(Vector3(x * (unit - 0.34), y, 0.012), Vector3.BACK))
+		g.high = 0
+		made.append([k * unit, (k + 1) * unit, f])
+	if long:
+		var posts: Array[Plan.Part] = []
+		for z: float in [16.2, 18.1, 19.9, 21.8]:
+			var p := _put("Portal post", 6, &"beam", Vector3(0.34, 4.74, 0.34), from + dir * z + Vector3(0, 0.14 + 2.37, 0), &"oak", [[Plan.SAW, 40], [Plan.SCREW, 24]], [plan.parts[plan.first("Threshold", 2) + int(out.x < 0.0)]], turn)
+			plan._cross_cut(p, Vector3.UP, 0.16)
+			for s: float in [-1.0, 1.0]:
+				plan._bracket(p, Vector3(0, -2.16, s * 0.17), Vector3(0, 0, s), Vector3.UP, 0.30, 2, 0.12)
+			p.high = 1
+			posts.append(p)
+		var b := _put("Portal beam", 6, &"beam", Vector3(5.98, 0.50, 0.50), from + dir * 19.0 + Vector3(0, 5.135, 0), &"oak", [[Plan.SCREW, 60]], posts + beside.call(16.0, 22.0), turn)
+		for x: float in [-2.8, -0.9, 0.9, 2.8]:
+			plan._bracket(b, Vector3(x, 0, 0.25), Vector3.BACK, Vector3.RIGHT, 0.34, 2, 0.12)
+		b.high = 1
+		made.append([16.0, 22.0, b])
+		for i in 3:                  # geschwungene Hölzer über dem Tor
+			var h := _put("Portal arch", 6, &"arch", Vector3(1.90, 0.80, 0.08), from + dir * (17.0 + i * 2.0) + out * (THICK * 0.5 + 0.05) + Vector3(0, 5.85, 0), &"oak", [[Plan.SAW, 40]], [b], turn)
+			plan._curve_cut(h)
+			h.high = 1
+	return made
+
+
+func _roof(tops: Array) -> void:
+	var on := func(z: float, reach: float) -> Array:
+		return tops.filter(func(t: Array) -> bool: return t[0] == Vector3.BACK and HOUSE_Z.x + t[2] < z + reach and HOUSE_Z.x + t[3] > z - reach).map(func(t: Array) -> Plan.Part: return t[4])
+	var beams: Array[Plan.Part] = []
+	for k in 13:
+		var z := -1.1 + k * 3.016
+		var b := _put("Ceiling beam", 7, &"beam", Vector3(13.4, 0.40, 0.34), Vector3(-7, EAVE + 0.20, z), &"oak", [[Plan.SAW, 50], [Plan.SCREW, 36]], on.call(z, 0.2))
+		var s := 1.0 if k % 2 == 0 else -1.0
+		plan._cross_cut(b, Vector3.RIGHT * s, 0.18)
+		for f: float in [-1.0, 1.0]:
+			plan._bracket(b, Vector3(s * 6.35, -0.06, f * 0.17), Vector3(0, 0, f), Vector3.RIGHT, 0.44, 3, 0.14)
+		b.high = 2
+		beams.append(b)
+	for z: float in [HOUSE_Z.x + 0.25, HOUSE_Z.y - 0.25]:
+		for s: float in [-1.0, 1.0]:
+			var g := _put("Gable", 7, &"gable", Vector3(6.85, 4.08, 0.40), Vector3(-7, EAVE, z), &"stone", [[Plan.HAMMER, 60]], tops.filter(func(t: Array) -> bool: return t[0] == Vector3.RIGHT and absf(t[1].z - z) < 1.0).map(func(t: Array) -> Plan.Part: return t[4]), Basis() if s > 0.0 else Basis(Vector3.UP, PI))
+			g.high = 2
+	var long := 7.15 / cos(PITCH)
+	var last := {}
+	for s: float in [1.0, -1.0]:
+		var turn := Basis(Vector3(s * cos(PITCH), -sin(PITCH), 0), Vector3(s * sin(PITCH), cos(PITCH), 0), Vector3(0, 0, s))
+		var foot := Vector3(-7.0 + s * 7.2, EAVE + 0.33, 0)
+		var rafters: Array[Plan.Part] = []
+		for k in RAFTERS:
+			var z := -1.88 + k * 37.76 / (RAFTERS - 1)
+			var r := _put("Rafter", 7, &"beam", Vector3(long, 0.26, 0.18), foot - turn.x * long * 0.5 + Vector3(0, 0, z), &"oak", [[Plan.SAW, 20], [Plan.SCREW, 16]], beams.filter(func(b: Plan.Part) -> bool: return absf((TO.affine_inverse() * b.xform.origin).z - z) < 1.6), turn)
+			plan._cross_cut(r, Vector3.RIGHT, 0.15)
+			for f: float in [-1.0, 1.0]:
+				plan._bracket(r, Vector3(long * 0.5 - 0.62, -0.02, f * 0.09), Vector3(0, 0, f), Vector3.RIGHT, 0.36, 2, 0.12)
+			r.high = 2
+			rafters.append(r)
+		var under := []
+		for q in 4:                  # von der Traufe zum First
+			var here := []
+			for k in RAFTERS - 1:
+				var t := _put("Slate field", 7, &"roofing", Vector3(long / 4.0, 0.06, 1.975), foot - turn.x * long * (q + 0.5) / 4.0 + turn.y * 0.17 + Vector3(0, 0, -1.88 + (k + 0.5) * 37.76 / (RAFTERS - 1)), &"slate", [[Plan.HAMMER, 18]], [rafters[k], rafters[k + 1]] if q == 0 else [under[k]], turn)
+				t.high = 2
+				here.append(t)
+			under = here
+		last[s] = under
+	for k in 13:
+		var z := 17.0 + (k - 6) * 2.92
+		var near := []
+		for s: float in last:
+			near.append_array(last[s].filter(func(t: Plan.Part) -> bool: return absf((TO.affine_inverse() * t.xform.origin).z - z) < 2.4))
+		_put("Ridge cap", 7, &"ridge", Vector3(0.60, 0.20, 2.90), Vector3(-7, EAVE + 0.33 + 7.2 * tan(PITCH) + 0.26, z), &"slate_plain", [[Plan.HAMMER, 12]], near).high = 2
+
+
+## Auf dem Gerüst am Empfangsgebäude, seiner Treppe oder auf dem Bau
+static func on_scaffold(at: Vector3) -> bool:
+	var q := TO.affine_inverse() * at
+	return at.y > 0.7 and q.x > HOUSE_X.x - 1.6 and q.x < HOUSE_X.y + 2.8 and q.z > HOUSE_Z.x - 2.9 and q.z < HOUSE_Z.y + 1.6 and (q.x > HOUSE_X.y + 0.1 or q.x < HOUSE_X.x - 0.1 or q.z < HOUSE_Z.x - 0.1 or q.z > HOUSE_Z.y + 0.1)
+
+
+## Die Ebene des Gerüsts, auf der es weitergeht: 0 bis 2
+static func work_level(site: Site) -> int:
+	var low := INF
+	for p in site.plan.parts:
+		if p.stage == 2 and p.high > 0 and site.is_open(p.id):
+			low = minf(low, p.xform.origin.y)
+	return 0 if low < 4.6 else (1 if low < 7.4 else 2)
+
+
 # --- Für Robos, Draisine und Anzeige ---
 
 ## Höhe des Bodens an dieser Stelle der Welt, nur aus Teilen, die schon liegen
@@ -183,6 +396,13 @@ static func deck(site: Site, at: Vector3) -> float:
 	var q := TO.affine_inverse() * at
 	if q.z > -0.57 and q.z <= 0.0 and q.x > GAP.x and q.x < GAP.y:
 		return 0.28 if site.is_done(EDGES + 90 + int((q.x - GAP.x) / 1.5)) else 0.0
+	if q.x < FROM and site.stage >= 2:
+		var row := int(floorf(q.z / 2.0))
+		if q.x > 0.0 and q.z > 0.0 and row < 17:
+			return TOP if site.is_done(site.plan.first("Forecourt slab", 2) + row * 2 + int(q.x > 4.0)) else 0.0
+		var k := floori((q.z + 1.4) / 3.067)
+		if q.x > -13.4 and q.x < -0.6 and k >= 0 and k < 12:
+			return 0.12 if site.is_done(site.plan.first("Floor slab", 2) + k * 4 + int((q.x + 13.4) / 3.2)) else 0.0
 	if q.x <= FROM or q.x >= FROM + LONG:
 		return 0.0
 	for nr in PLATFORMS.size():
@@ -201,6 +421,8 @@ static func deck(site: Site, at: Vector3) -> float:
 ## Wo ein Robo steht, wenn er an diesem Teil arbeitet
 static func spot(site: Site, p: Plan.Part) -> Vector3:
 	var o := p.xform.origin
+	if p.stage == 2:
+		return _house_spot(site, p)
 	if p.high == 2:              # schwebt unter dem Dach
 		return o + Vector3(0.5, -1.35, 0)
 	if p.high == 1:              # hält sich oben am Pfosten fest
@@ -216,6 +438,49 @@ static func spot(site: Site, p: Plan.Part) -> Vector3:
 	return at
 
 
+## Am Empfangsgebäude: an der Mauer außen, auf dem Dach schwebend, am Boden daneben
+static func _house_spot(site: Site, p: Plan.Part) -> Vector3:
+	var o := TO.affine_inverse() * p.xform.origin
+	if p.high == 2:
+		if p.label == "Ceiling beam":
+			var end: Transform3D = p.plates[0][0]
+			return p.xform * Vector3(end.origin.x, 0.75, 0.45)
+		if p.label == "Rafter":
+			return p.xform * Vector3(p.size.x * 0.5 - 0.7, 0.3, 0.55)
+		if p.label == "Gable":
+			return p.xform * Vector3(1.6, 0.4, -1.0 if p.xform.basis.z.dot(TO.basis * Vector3(0, 0, o.z - 17.0)) < 0.0 else 1.0)
+		return p.xform * Vector3(0.3, 0.35, 0.3)
+	var out := _outward(o)
+	var at := o + out * 0.95
+	if p.high == 1:
+		return TO * (o + out * 0.62 + Vector3(0, -0.45, 0))
+	if p.label in ["Floor slab", "Forecourt slab"]:
+		at = o + Vector3(0, 0, 0.55 - p.size.z * 0.5)
+	at.y = 0.0
+	at = TO * at
+	at.y = deck(site, at)
+	return at
+
+
+static func _outward(o: Vector3) -> Vector3:
+	var gaps := [HOUSE_X.y - o.x, o.x - HOUSE_X.x, o.z - HOUSE_Z.x, HOUSE_Z.y - o.z]
+	return [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK][gaps.find(gaps.min())]
+
+
+const RING := Rect2(-16.8, -5.4, 20.0, 43.6)     ## so weit außen gehen Robos um Gebäude und Gerüst
+
+
+## Vom Bau bis auf den Ring darum. Aus der Halle geht es durch das Tor.
+static func _exit(q: Vector3) -> Array:
+	if q.y < 2.0 and q.x > HOUSE_X.x + 0.4 and q.x < HOUSE_X.y - 0.4 and q.z > HOUSE_Z.x + 0.4 and q.z < HOUSE_Z.y - 0.4:
+		return [Vector3(-1.4, 0, 17), Vector3(RING.end.x, 0, 17)]
+	return [Field._gate(q * Vector3(1, 0, 1), RING)]
+
+
+static func _at_house(q: Vector3) -> bool:
+	return q.x < 0.2 and q.x > RING.position.x and q.z > RING.position.y and q.z < RING.end.y or q.y > 2.5 and q.x < 3.0
+
+
 ## Weg zu Fuß: über die Stufen durch die Lücke im Geländer, sonst geradeaus und über die Kanten
 static func route(site: Site, from: Vector3, to: Vector3) -> PackedVector3Array:
 	var inv := TO.affine_inverse()
@@ -223,7 +488,13 @@ static func route(site: Site, from: Vector3, to: Vector3) -> PackedVector3Array:
 	var b := inv * to
 	var pass_by := [from]
 	var along := func(q: Vector3) -> bool: return q.x > FROM and q.x < FROM + LONG
-	if (a.z < 0.1) != (b.z < 0.1) and (along.call(a) or along.call(b)):
+	if (_at_house(a) or _at_house(b)) and a.distance_to(b) > 1.6:
+		var leave := _exit(a)
+		var enter := _exit(b)
+		enter.reverse()
+		var way := leave + Array(Field._around(leave[-1], enter[0], RING)).slice(1) + enter.slice(1)
+		pass_by.append_array(way.map(func(q: Vector3) -> Vector3: return TO * q))
+	elif (a.z < 0.1) != (b.z < 0.1) and (along.call(a) or along.call(b)):
 		var gate := [TO * Vector3(14, 0, -0.95), TO * Vector3(14, 0, 0.9)]
 		if a.z > b.z:
 			gate.reverse()
@@ -272,4 +543,4 @@ static func car_at(far: bool) -> Vector3:
 
 ## Wo Besucher gern stehen
 static func views() -> Array:
-	return [TO * Vector3(5, 0, 3), TO * Vector3(5.5, 0, 10), TO * Vector3(20, 0, -2.2), TO * Vector3(11.5, 0, -4.5), TO * Vector3(30, 0, -3.0), TO * Vector3(4.6, 0, 17)]
+	return [TO * Vector3(5, 0, 3), TO * Vector3(5.5, 0, 10), TO * Vector3(20, 0, -2.2), TO * Vector3(11.5, 0, -4.5), TO * Vector3(30, 0, -3.0), TO * Vector3(4.6, 0, 17), TO * Vector3(4.0, 0, 28), TO * Vector3(3.4, 0, -4.6)]

@@ -4,7 +4,7 @@ extends RefCounted
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
-const VERSION := 4          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl
+const VERSION := 5          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof
 
 const HAMMER := 0
 const SAW := 1
@@ -52,6 +52,7 @@ class Part:
 	var solid := true                      ## Spieler stößt dagegen
 	var area := 0                          ## Bereich auf der Karte, siehe Plan.areas
 	var high := -1                         ## 1: Robos brauchen Kletterfüße, 2: Schwebemodul, -1: nach der Höhe im Haus
+	var prior := 0.0                       ## Punkte vor Version 5, wenn sich die Arbeitsgänge seitdem geändert haben
 	var since := 1                         ## Version, seit der es das Teil gibt
 	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
 	var shy := false                       ## Hologramm erst zeigen, wenn man an dem Teil arbeiten kann
@@ -64,7 +65,7 @@ class Part:
 
 	## Was hier eingesetzt wird: Site.GLASS, BEAM oder PLATE
 	func piece() -> int:
-		return Site.BEAM if shape == &"girder" else (Site.PLATE if shape == &"sheet" else Site.GLASS)
+		return Site.BEAM if shape in [&"girder", &"rails"] else (Site.PLATE if shape == &"sheet" else Site.GLASS)
 
 	## Die Sägelinie zu diesem Arbeitsgang, leer wenn hier nicht gesägt wird
 	func cut_of(step: int) -> Dictionary:
@@ -85,7 +86,9 @@ var parts: Array[Part] = []
 ## Lohn in diesem Projekt, 1.0 ist das Tempo des Hauses. Für ein etwa zehnmal so großes Bauwerk ist rund 0.15 vorgesehen.
 var pay := 1.0
 var wages: Array[float] = Site.PAY         ## Muttern pro Punkt je Abschnitt
-var hidden: Array[String] = []             ## Upgrades, die auf dieser Baustelle nichts bringen. Die Werkbank zeigt sie nicht.
+var tracks: Array[float] = []             ## Gleise, die hinter der Baustelle schon fertig in die Ferne laufen (z im Levelplan)
+var pads: Array[Vector4] = []              ## fertig betonierte Flächen, kleinste und größte Ecke in x und z
+var gravel: Array[Vector4] = []            ## Kiesflächen, genauso
 var title := "house"                       ## wie das Bauwerk in Texten heißt
 # Das Gelände: Mitte und Radius der ebenen Fläche, dazu der festgetretene Bauplatz (Mitte und halbe Größe)
 var middle := Vector2(0, 10)
@@ -109,6 +112,8 @@ func _init(what := HOUSE) -> void:
 	if kind == STATION:
 		Station.fill(self)
 		return
+	if kind == HOUSE:
+		pads = [Vector4(-4.7, -4.6, 4.7, 6.2), Vector4(4.7, 0.9, 9.6, 5.1)]
 	levels = [{"name": "Ground floor", "from": -1.0, "to": PLATE + 0.25}, {"name": "Roof", "from": PLATE + 0.25, "to": 30.0}]
 	if kind == BIRDHOUSE:
 		stages = ["Stand", "Walls", "Roof"]
@@ -433,6 +438,18 @@ func _interior() -> void:
 
 # --- Stahl ---
 
+## Löcher im Boden, in die Stahlstützen kommen: kleinste und größte Ecke in x und z
+func holes() -> Array[Vector4]:
+	var out: Array[Vector4] = []
+	for p in parts:
+		if p.steps.size() > 1 and p.steps[0].act == PLACE and p.steps[1].act == HAMMER:
+			var o := p.xform.origin
+			var h := (p.xform.basis.y * p.size.y + p.xform.basis.z * p.size.z).abs() * 0.5 + Vector3.ONE * 0.018
+			out.append(Vector4(o.x - h.x, o.z - h.z, o.x + h.x, o.z + h.z))
+	return out
+
+
+
 const WELD_SPEED := 0.20      ## Meter Naht je Punkt
 const SHORT := 0.35           ## bis hierher gilt eine Naht als kurz
 
@@ -448,11 +465,14 @@ func girder(label: String, stage: int, at: Vector3, basis: Basis, normal: Vector
 	return p
 
 
+const DRIVE := 45.0          ## so mühsam ist es, eine Stütze einzuschlagen. Mit dem ersten Hammer etwa eine halbe Minute
 const DEEP := 0.30           ## so tief steckt eine Stütze am Ende im Boden
 
 ## Stahlstütze: wird hingestellt und mit dem Hammer in den Boden geschlagen. at ist die Stelle am Boden.
 func post(label: String, stage: int, at: Vector3) -> Part:
-	return _add(label, stage, &"girder", GIRDER, at + Vector3(0, GIRDER.x * 0.5 - DEEP, 0), &"steel", [[PLACE, 1], [HAMMER, 6]], [], Basis(Vector3.BACK, PI * 0.5))
+	var p := _add(label, stage, &"girder", GIRDER, at + Vector3(0, GIRDER.x * 0.5 - DEEP, 0), &"steel", [[PLACE, 1], [HAMMER, DRIVE]], [], Basis(Vector3.BACK, PI * 0.5))
+	p.prior = 7.0
+	return p
 
 
 const POST := GIRDER.x - DEEP       ## Höhe einer fertigen Stütze

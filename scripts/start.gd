@@ -286,7 +286,7 @@ func _worlds() -> void:
 ## Die Baustellen zur Auswahl: Kennung -> [Name, Dauer, Beschreibung]
 const KINDS := {
 	"house": ["Small house", "About 1 hour", "Stone, oak and slate. Walls, a roof to climb on, stained glass and a small steel carport."],
-	"station": ["Train station", "About 2 hours so far", "A long, old-fashioned station of stone and wood. Platform 1, track 1 with a handcar, and platform 2. The rest follows in later updates."],
+	"station": ["Train station", "About 4 to 5 hours so far", "A long, old-fashioned station of stone and wood. Two platforms, track 1 with a handcar, and the station building. The rest follows in later updates."],
 }
 
 
