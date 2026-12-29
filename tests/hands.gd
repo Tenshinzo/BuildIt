@@ -398,7 +398,7 @@ func moves() -> void:
 	await line.call("gear_back", [{"on": ["v0", "v2", "ik"]}, {"on": ["v2", "v3", "mk"]}, {"on": ["mj"]}, {"on": pack}, {"on": ["rk", "rh"]}], 0.45)
 	await line.call("gear_front", [{"on": ["v0", "v2", "ik"]}, {"on": ["v2", "v3", "mk"]}, {"on": ["mj"]}, {"on": pack}, {"on": ["rk", "rh"]}], PI - 0.4)
 	await line.call("moves", [{"on": pack, "jet": 1.0, "up": 0.6, "velocity": Vector3(0, 2, -4)}, {"on": ["mj", "mh"], "hover": true, "up": 0.5},
-		{"push": true, "velocity": Vector3(0, 0, -2)}, {"hang": true, "up": 0.4, "on": ["mk"]}, {"drink": 0.5}], -PI * 0.5)
+		{"haul": true, "velocity": Vector3(0, 0, -2)}, {"hang": true, "up": 0.4, "on": ["mk"]}, {"drink": 0.5}], -PI * 0.5)
 	await line.call("moves2", [{"hook": Vector3(0.3, 2.6, -1.2)}, {"throwing": 0.7}, {"throwing": 0.4}, {"swap": 0.5}, {"swap": 0.8}], -PI * 0.5 - 0.3)
 	game.worker.visible = true
 	game.player.active = true
@@ -410,9 +410,9 @@ func moves() -> void:
 func own() -> void:
 	var r: Robot = game.player.shade.robot
 	game.player.set_physics_process(false)
-	for q: Array in [["push", true, -0.35], ["hang", true, 0.35], ["drink", 0.5, 0.0], ["hook", Vector3(6.5, 5.0, 15.0), 0.3], ["throwing", 0.35, 0.0], ["fly", 1.0, -1.1]]:
+	for q: Array in [["hang", true, 0.35], ["drink", 0.5, 0.0], ["hook", Vector3(6.5, 5.0, 15.0), 0.3], ["throwing", 0.35, 0.0], ["fly", 1.0, -1.1]]:
 		_go(Vector3(8, 0, 25), Vector3(8, 1.62 + tan(q[2]) * 5.0, 20))
-		game.worker.visible = q[0] not in ["push", "hang"]
+		game.worker.visible = q[0] != "hang"
 		if q[0] == "fly":
 			r.jet = 1.0
 			game.player.global_position.y = 1.0
@@ -631,7 +631,7 @@ func move() -> void:
 	var s: Site = game.site
 	var p: Player = game.player
 	var f: Field = s.field
-	f.things[901] = {"kind": Field.BARROW, "by": 0, "at": Transform3D(Basis(), Vector3(8, 0, 26)), "bag": [20, 20, 20]}
+	f.things[901] = {"kind": Field.CRATE, "by": 0, "at": Transform3D(Basis(), Vector3(8, 0, 26)), "bag": [20, 20, 20]}
 	f.things[902] = {"kind": Field.CRATE, "by": 0, "at": Transform3D(Basis(), Vector3(6, 0, 26)), "bag": [10, 10, 10]}
 	f.drones[901] = {"to": p.pid, "thing": -1, "material": 0, "count": 5, "t": 1.0}
 	f.changed.emit()
@@ -645,20 +645,20 @@ func move() -> void:
 	var gear: Gear = game.gear
 	var last := Transform3D()
 	var worst := 0.0
-	var seen_barrow := 0
+	var count := 0
 	for i in 200:
 		p.yaw += 0.02 * sin(i * 0.05)
 		await get_tree().process_frame
-		var tub: Node3D = p.shade.robot._props.get("Schubkarre")
-		if tub == null or i < 30:
+		var tub: Node3D = p.shade.robot
+		if i < 30:
 			continue
 		var off := tub.global_transform.affine_inverse() * (gear._views[901].node as Node3D).global_transform
-		seen_barrow += 1
-		if seen_barrow > 1:
+		count += 1
+		if count > 1:
 			worst = maxf(worst, off.origin.distance_to(last.origin) + (off.basis.x - last.basis.x).length())
 		last = off
-	print("Ladung gegen Schubkarre: höchstens %.2f mm je Bild, zuletzt %s" % [worst * 1000.0, last.origin])
-	bad += int(worst > 0.0005 or last.origin.length() > 0.001 or seen_barrow < 100)
+	print("Getragene Kiste gegen Figur: höchstens %.2f mm je Bild, zuletzt %s" % [worst * 1000.0, last.origin])
+	bad += int(worst > 0.0005 or last.origin.distance_to(Robot.HAUL) > 0.001 or count < 100)
 	var moving: Array[Node] = [p.shade, gear._views[901].node, gear._views[902].node, gear]
 	for d in gear._drones.values():
 		moving.append(d)

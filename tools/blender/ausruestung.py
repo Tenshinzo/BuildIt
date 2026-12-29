@@ -6,7 +6,7 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import kit; from kit import *
 out=sys.argv[sys.argv.index('--')+1]
 DEF.update({'Stoff_orange':((.86,.36,.06),0,.78,0),'Stoff_dunkel':((.11,.12,.14),0,.82,0),'Leder':((.20,.105,.05),0,.62,0),
- 'Lack_rot':((.80,.10,.06),.0,.26,0),'Flamme':((.45,.75,1.0),0,.5,5.0),'Pappbecher':((.90,.86,.78),0,.65,0),'Kaffee_Huelle':((.36,.21,.11),0,.8,0)})
+ 'Lack_rot':((.80,.10,.06),.0,.26,0),'Flamme':((.45,.75,1.0),0,.5,5.0),'Schweissglas':((.02,.10,.05),.3,.08,0),'Pappbecher':((.90,.86,.78),0,.65,0),'Kaffee_Huelle':((.36,.21,.11),0,.8,0)})
 A,Dn,X=(1,0,0),(0,1,0),(0,0,1)
 t=Tool(); root=bpy.context.scene.collection
 hip,el,an=(0,.86,0),(-.215,1.03,0),(-.095,.04,0)
@@ -77,6 +77,95 @@ part('Kartenrolle',hip)      # Blaupause quer hinten am Guertel
 t.lathe('Papier',[(.006,-.150),(.020,-.150),(.022,-.148),(.022,.148),(.020,.150),(.006,.150)],'Pappbecher',(0,-.050,.150),'a',40,.001)
 t.lathe('Blaudruck',[(.0215,-.060),(.0228,-.060),(.0228,.060),(.0215,.060)],'Gehaeuse_blau',(0,-.050,.150),'a',40,.0003)
 for x in (-1,1): t.lathe('Schlaufe',[(.0220,-.009),(.0265,-.009),(.0265,.009),(.0220,.009)],'Leder',(x*.095,-.050,.150),'a',40,.001); t.box('Schlaufenband',(x*.095,-.030,.128),(.018,.050,.008),'Leder',.002)
+
+part('Funkgeraet',hip)      # Walkie-Talkie vorn links an der Brust
+t.box('Funkgehaeuse',(-.078,.340,-.153),(.050,.098,.030),'Kunststoff_dunkel',.007,4)
+t.box('Funkrahmen',(-.078,.340,-.153),(.054,.060,.024),'Gehaeuse_orange',.006,4)
+t.box('Funkanzeige',(-.078,.367,-.1685),(.034,.022,.003),'Glut_blau',.001)
+for i in range(4): t.box('Lautsprecher',(-.078,.340-.009*i,-.1685),(.030,.0035,.003),'Spiel_Stahl_dunkel',.001)
+t.box('Sprechtaste',(-.1055,.345,-.153),(.005,.030,.014),'Gummi',.002)
+t.lathe('Drehknopf',[(0,.386),(.008,.386),(.008,.400),(.0065,.402),(0,.402)],'Spiel_Stahl_hell',(-.078,0,-.153),'d',24,.001)
+t.lathe('Antenne',[(0,.384),(.0065,.384),(.0065,.398),(.0045,.402),(.0040,.468),(.0055,.471),(.0055,.480),(0,.482)],'Gummi',(-.095,0,-.153),'d',24,.001)
+t.box('Funkklammer',(-.078,.352,-.134),(.026,.050,.014),'Spiel_Stahl_dunkel',.003)
+part('Funklicht',hip)      # leuchtet nur beim Funken
+t.lathe('Funklampe',[(0,.386),(.0058,.386),(.0058,.392),(.0042,.396),(0,.398)],'LED_gruen',(-.062,0,-.153),'d',24,.001)
+
+part('Schubsgewehr',(2.4,1.1,0))      # Ursprung am Griff, schiesst nach -z
+t.box('Gehaeuse',(0,.056,-.095),(.050,.070,.350),'Gehaeuse_blau',.014,5)
+t.box('Zierstreifen',(0,.056,-.110),(.0525,.012,.260),'Gehaeuse_weiss',.003)
+t.box('Schaft',(0,.040,.185),(.040,.080,.220),'Gehaeuse_orange',.014,5)
+t.box('Schaftkappe',(0,.034,.302),(.044,.110,.024),'Gummi',.009,4)
+t.box('Wangenauflage',(0,.088,.180),(.034,.022,.130),'Gummi',.008,4)
+t.sweep('Griff',[(0,.030,-.004),(0,-.010,.004),(0,-.050,.018),(0,-.082,.030)],.021,.0165,'Gummi',side=(1,0,0),sub=1,n=16)
+t.sweep('Abzugbuegel',[(0,.022,-.030),(0,-.012,-.038),(0,-.018,-.062),(0,-.006,-.086),(0,.024,-.092)],.0035,.007,'Spiel_Stahl_dunkel',side=(1,0,0),sub=1,n=10)
+t.sweep('Abzug',[(0,.022,-.052),(0,.006,-.056),(0,-.006,-.050)],.003,.005,'Spiel_Messing',side=(1,0,0),sub=1,n=10)
+t.box('Vorderschaft',(0,.040,-.340),(.044,.048,.170),'Kunststoff_dunkel',.014,5)
+for i in range(4): t.box('Griffrille',(0,.040,-.290-.032*i),(.0465,.030,.008),'Gummi',.002)
+t.lathe('Lauf',[(0,-.250),(.0165,-.250),(.0165,-.700),(0,-.700)],'Spiel_Stahl_dunkel',(0,.068,0),'x',40,.001)
+t.lathe('Laufring',[(.012,-.520),(.0215,-.520),(.0215,-.500),(.012,-.500)],'Spiel_Messing',(0,.068,0),'x',40)
+t.lathe('Trichter',[(.016,-.690),(.024,-.690),(.028,-.705),(.029,-.760),(.041,-.800),(.036,-.800),(.022,-.758),(.016,-.700)],'Gehaeuse_orange',(0,.068,0),'x',48,.002)
+t.lathe('Druckflasche',[(0,-.255),(.010,-.255),(.021,-.245),(.023,-.230),(.023,-.130),(.018,-.118),(0,-.116)],'Lack_rot',(0,.002,0),'x',40,.002)
+t.lathe('Fernrohr',[(0,-.190),(.0270,-.190),(.0270,-.150),(.0175,-.125),(.0175,.030),(.0230,.050),(.0230,.085),(0,.085)],'Kunststoff_dunkel',(0,.140,0),'x',48,.0015)
+t.lathe('Linse',[(0,-.1915),(.0225,-.1915),(.0225,-.1890),(0,-.1890)],'Glut_blau',(0,.140,0),'x',40,.0005)
+t.lathe('Augenring',[(.0190,.080),(.0250,.080),(.0250,.094),(.0190,.094)],'Gummi',(0,.140,0),'x',40,.001)
+t.lathe('Stellrad',[(0,.155),(.011,.155),(.011,.170),(0,.171)],'Spiel_Stahl_hell',(0,0,-.045),'d',28)
+for z in (-.100,.010): t.box('Fernrohrhalter',(0,.108,z),(.018,.040,.022),'Spiel_Stahl_dunkel',.003)
+
+part('Schweissset',(3.4,0,0))      # tragbares Schweissgeraet, steht mit der Unterseite auf 0, vorn ist -z
+t.box('Gehaeuse',(0,.150,0),(.170,.220,.300),'Gehaeuse_orange',.018,5)
+for z in (-1,1): t.box('Endkappe',(0,.150,z*.158),(.184,.236,.030),'Kunststoff_dunkel',.014,5)
+for x in (-1,1):
+    for z in (-1,1): t.box('Fuss',(x*.066,.016,z*.135),(.034,.032,.050),'Gummi',.008,4)
+    for i in range(6): t.box('Luftschlitz',(x*.0855,.105+.017*i,.040),(.003,.007,.130),'Kunststoff_dunkel',.001)
+    t.box('Zierstreifen',(x*.0855,.225,-.010),(.003,.012,.260),'Gehaeuse_weiss',.001)
+t.sweep('Tragebuegel',[(0,.255,-.110),(0,.300,-.100),(0,.325,-.060),(0,.330,0),(0,.325,.060),(0,.300,.100),(0,.255,.110)],.011,.015,'Gummi',side=(1,0,0),sub=1,n=16)
+for z in (-1,1): t.box('Buegelhalter',(0,.262,z*.110),(.050,.014,.040),'Spiel_Stahl_dunkel',.004)
+t.box('Bedienfeld',(0,.180,-.1745),(.140,.130,.006),'Spiel_Stahl_dunkel',.004)
+t.box('Anzeige',(-.026,.212,-.1785),(.066,.034,.004),'Glut_blau',.002)
+t.box('Netzlampe',(.036,.218,-.1785),(.012,.012,.004),'LED_gruen',.002)
+for x,y,r in ((.040,.180,.019),(-.030,.162,.015)):
+    t.lathe('Regler',[(0,-.196),(r*.9,-.196),(r,-.193),(r,-.176),(0,-.176)],'Gummi',(x,y,0),'x',36,.0015)
+    t.box('Reglerstrich',(x,y+r*.5,-.1965),(.0028,r*.8,.002),'Gehaeuse_weiss',.0006)
+for x in (-.044,.044):
+    t.lathe('Buchse',[(0,-.190),(.013,-.190),(.017,-.186),(.017,-.168),(0,-.168)],'Spiel_Messing',(x,.078,0),'x',36,.001)
+    t.lathe('Buchsenloch',[(0,-.1915),(.007,-.1915),(.007,-.189),(0,-.189)],'Gummi',(x,.078,0),'x',28,.0003)
+part('Schweissbrenner',(4.0,1.0,0))      # Drahtspitze im Ursprung, die Naht liegt bei -y, der Griff laeuft nach +z
+t.lathe('Draht',[(0,0),(.0010,0),(.0010,.014),(0,.014)],'Spiel_Stahl_hell',(0,0,0),'d',12,0)
+t.lathe('Kontaktrohr',[(0,.008),(.0026,.008),(.0036,.013),(.0036,.030),(0,.030)],'Spiel_Messing',(0,0,0),'d',24,.0004)
+t.lathe('Gasduese',[(.0072,.010),(.0090,.010),(.0112,.024),(.0112,.054),(.0092,.058),(.0060,.058),(.0060,.026)],'Spiel_Messing',(0,0,0),'d',40,.0008)
+t.lathe('Isolierring',[(0,.056),(.0118,.056),(.0118,.066),(.0095,.069),(0,.069)],'Gummi',(0,0,0),'d',36,.001)
+t.sweep('Brennerhals',[(0,.060,0),(0,.088,.003),(0,.112,.018),(0,.130,.044),(0,.140,.070)],.0072,.0072,'Spiel_Stahl_hell',side=(1,0,0),e=2,sub=1,n=16)
+t.sweep('Brennergriff',[(0,.136,.058),(0,.146,.090),(0,.158,.135),(0,.168,.185),(0,.172,.215)],.0175,.0155,'Gehaeuse_orange',side=(1,0,0),sub=1,n=18)
+t.sweep('Griffpolster',[(0,.150,.100),(0,.158,.135),(0,.165,.170)],.0190,.0168,'Gummi',side=(1,0,0),sub=1,n=18)
+t.box('Brennertaste',(0,.128,.092),(.012,.007,.036),'Lack_rot',.0025)
+t.sweep('Knickschutz',[(0,.171,.208),(0,.173,.232),(0,.173,.256)],.0105,.0105,'Gummi',side=(1,0,0),e=2,sub=1,n=16,flare=lambda k:1-.35*k)
+
+part('Visier',(4.6,1.0,0))      # Ursprung ist das Gelenk am Helm, heruntergeklappt vor dem Gesicht
+def schale(name,a0,a1,rows,m,dick=.006,out=0,bevel=.0025,n=28):
+    """gebogene Platte um das Gesicht: rows sind (y, Halbachse x, Halbachse z), Winkel ab vorn"""
+    vs=[]; fs=[]; w=n+1; h=len(rows)
+    for s_ in (0,1):
+        for y,rx,rz in rows:
+            for i in range(w):
+                a=math.radians(a0+(a1-a0)*i/n); o=out+dick*s_
+                vs.append(t.P((math.sin(a)*(rx+o),y,-math.cos(a)*(rz+o))))
+    q=lambda s_,j,i:s_*w*h+j*w+i
+    for j in range(h-1):
+        for i in range(n):
+            fs.append((q(0,j,i),q(0,j,i+1),q(0,j+1,i+1),q(0,j+1,i))); fs.append((q(1,j,i),q(1,j+1,i),q(1,j+1,i+1),q(1,j,i+1)))
+    for i in range(n):
+        for j in (0,h-1): fs.append((q(0,j,i),q(0,j,i+1),q(1,j,i+1),q(1,j,i)))
+    for j in range(h-1):
+        for i in (0,n): fs.append((q(0,j,i),q(0,j+1,i),q(1,j+1,i),q(1,j,i)))
+    return t.add(name,vs,fs,m,bevel=bevel,seg=3)
+form=[(.014,.184,.240),(-.050,.186,.246),(-.110,.184,.244),(-.165,.174,.230),(-.215,.150,.196)]
+schale('Schirm',-82,82,form,'Kunststoff_dunkel')
+schale('Fensterrahmen',-33,33,[(-.036,.186,.246),(-.128,.184,.243)],'Gehaeuse_orange',.005,.005)
+schale('Schutzglas',-28,28,[(-.047,.186,.246),(-.117,.184,.2435)],'Schweissglas',.003,.0095,.001)
+schale('Zierkante',-60,60,[(-.170,.1735,.229),(-.182,.169,.223)],'Gehaeuse_orange',.003,.004,.001)
+for x in (-1,1):
+    t.box('Visierarm',(x*.187,-.012,-.018),(.008,.030,.062),'Kunststoff_dunkel',.0035)
+    t.lathe('Gelenk',[(0,x*.180),(.019,x*.180),(.019,x*.196),(.015,x*.200),(0,x*.200)],'Spiel_Stahl_hell',(0,0,0),'a',36,.0015)
 
 part('Klettermanschette_links',el)
 t.lathe('Manschette',[(.026,-.205),(.036,-.205),(.038,-.200),(.036,-.150),(.033,-.146),(.026,-.146)],'Stoff_orange',(0,0,0),'d',40,.002)

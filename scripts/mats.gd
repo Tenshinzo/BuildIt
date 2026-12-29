@@ -2,7 +2,7 @@ class_name Mats
 extends RefCounted
 ## Alle Materialien, je einmal angelegt und von allen Teilen gemeinsam benutzt.
 
-const TONES: Array[Color] = [Color(0.16, 0.62, 1.0), Color(1.0, 0.50, 0.10), Color(0.74, 0.30, 1.0), Color(0.10, 0.85, 0.60)]
+const TONES: Array[Color] = [Color(0.16, 0.62, 1.0), Color(1.0, 0.50, 0.10), Color(0.74, 0.30, 1.0), Color(0.10, 0.85, 0.60), Color(1.0, 0.26, 0.40)]
 
 ## Bauteil-Material -> [Textur, Einstellungen]. Farbe und Muster hängen bei oak und stone vom Ort ab, damit jedes
 ## Teil anders aussieht. Was sich bewegt, braucht offcut (Holz) oder rubble (Stein), sonst rutscht die Textur.
@@ -12,6 +12,7 @@ const BUILD := {
 	&"oak": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "vary": 0.10}],
 	&"offcut": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "vary": 0.0, "carried": true}],
 	&"rubble": ["plain", {"scale": 0.7, "normal_strength": 0.7, "base": Color(0.66, 0.68, 0.70), "calm": 0.8, "rough_mul": 1.05, "vary": 0.0, "carried": true}],
+	&"steel": ["plain", {"scale": 0.8, "base": Color(0.30, 0.345, 0.40), "calm": 0.95, "rough_mul": 0.62, "normal_strength": 0.35, "vary": 0.05, "age": 0.04}],
 	&"slate": ["plain", {"scale": 0.9, "base": Color(0.20, 0.215, 0.24), "calm": 0.95, "rough_mul": 0.9, "normal_strength": 0.5, "vary": 0.12, "age": 0.05}],
 	&"slate_plain": ["plain", {"scale": 1.0, "base": Color(0.14, 0.15, 0.17), "calm": 1.0, "rough_mul": 0.7, "normal_strength": 0.2, "age": 0.05}],
 }
@@ -80,6 +81,17 @@ static func metal(rough: float, color: Color) -> StandardMaterial3D:
 
 static func brass() -> StandardMaterial3D: return metal(0.26, Color(0.86, 0.60, 0.27))
 static func dark() -> StandardMaterial3D: return metal(0.36, Color(0.30, 0.31, 0.335))
+static var _bead: ShaderMaterial
+
+static func bead() -> ShaderMaterial:
+	if _bead == null:
+		_bead = ShaderMaterial.new()
+		_bead.shader = load("res://shaders/bead.gdshader")
+	return _bead
+
+
+## Blaugrau lackierter Baustahl, matt mit leichtem Glanz
+static func steel() -> StandardMaterial3D: return metal(0.42, Color(0.36, 0.42, 0.49))
 static func bright() -> StandardMaterial3D: return metal(0.20, Color(0.74, 0.75, 0.77))
 static func iron() -> StandardMaterial3D: return metal(0.48, Color(0.23, 0.22, 0.22))
 

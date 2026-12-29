@@ -11,7 +11,9 @@ var player := Player.new()
 var worker := Worker.new()
 var sounds := Sounds.new()
 var hud := Hud.new()
+var chat := Chat.new()
 var guide := Guide.new()
+var beacons := Beacons.new()
 var shop := Shop.new()
 var menu := Menu.new()
 var panes := Panes.new()
@@ -26,6 +28,11 @@ var flow := Flow.new()
 var gear := Gear.new()
 var gadgets := Gadgets.new()
 var chart := Chart.new()
+var marks := Marks.new()
+var count := Count.new()
+var board := Board.new()
+var prank := Prank.new()
+var weld := Weld.new()
 var wheel := Wheel.new()
 var jet := JetSound.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
@@ -63,7 +70,6 @@ func _ready() -> void:
 		if test and "fresh" not in args:       # Mehrspieler-Prüfungen brauchen kein Tutorial
 			start.trained = true
 	site.join(player.pid)
-	PartView.me = player.pid
 	PartView.filter = -1
 	if tutorial:
 		world.spot = Vector4(plan.center.x, plan.center.z, 0.0, 0.0)
@@ -76,7 +82,7 @@ func _ready() -> void:
 	menu.tutorial = tutorial
 	menu.sandbox = sandbox
 	add_child(world)
-	yard.glass = plan.kind == Plan.HOUSE
+	yard.glass = plan.kind != Plan.BIRDHOUSE
 	add_child(yard)
 	var house := Node3D.new()
 	house.name = "House"
@@ -115,11 +121,16 @@ func _ready() -> void:
 	ui.layer = 5
 	add_child(ui)
 	hud.setup(site, player, worker)
+	beacons.setup(guide, player, self)
+	ui.add_child(beacons)
 	ui.add_child(hud)
+	ui.add_child(chat)
 	guide.setup(site, player, worker)
 	ui.add_child(guide)
 	shop.setup(site, player.pid)
 	ui.add_child(shop)
+	board.setup(site)
+	ui.add_child(board)
 	menu.setup()
 	ui.add_child(menu)
 	net.name = "Net"              # Bei allen gleich, darüber finden sich die Gegenstellen
@@ -139,14 +150,27 @@ func _ready() -> void:
 	add_child(gear)
 	gadgets.game = self
 	add_child(gadgets)
+	prank.game = self
+	add_child(prank)
+	weld.game = self
+	add_child(weld)
 	hud.gadgets = gadgets
+	hud.guide = guide
 	wheel.gadgets = gadgets
 	ui.add_child(wheel)
 	player.add_child(jet)
 	chart.game = self
 	add_child(chart)
 	hud.mic = mic
+	marks.game = self
+	ui.add_child(marks)
+	ui.move_child(marks, 0)
+	count.game = self
+	add_child(count)
 	start.setup(net, online, lan, mic)
+	menu.net = net
+	menu.online = online
+	menu.voice.setup(start, net, mic)
 	ui.add_child(start)
 	_wire_net()
 	reporter.setup()
@@ -182,14 +206,30 @@ func _ready() -> void:
 			start.show_page("main"))
 	menu.friends.connect(func() -> void: menu.visible = false; start.show_page("friends"))
 	menu.leave.connect(_go.bind({}))
+	menu.full.connect(_full)
+	menu.results.connect(func() -> void: menu.visible = false; board.open())
+	board.closed.connect(func() -> void:
+		board.visible = false
+		_capture(true)
+		if sandbox and site.finished():
+			_start_over())
 	menu.report.connect(func() -> void: menu.visible = false; reporter.open())
 	reporter.closed.connect(func() -> void: menu.open(playing))
 	menu.skip.connect(_skip)
+	menu.unstuck.connect(func() -> void:
+		menu.closed.emit()
+		player.unstuck()
+		sounds.play("swap"))
 	menu.unlock.connect(func() -> void:
 		for u in Upgrades.LIST:
 			if not site.has(player.pid, u.id):
 				site._own(player.pid, u.id)
 		menu.closed.emit())
+	menu.rules = func() -> Array: return [site.peaceful, net.state != Net.GUEST]
+	menu.peace.connect(func() -> void: 
+		net.set_peaceful(not site.peaceful)
+		menu.refresh()
+		hud.toast("Peaceful is on: nobody can shove teammates" if site.peaceful else "Peaceful is off: hammer and sniper rifle can shove teammates"))
 	menu.restart.connect(func() -> void: _start_over(); menu.closed.emit())
 	start.skip.connect(_skip)
 	player.crashed.connect(func(_h: float) -> void:
@@ -204,7 +244,7 @@ func _ready() -> void:
 	updater.opened.connect(func() -> void:
 		save()
 		_capture(false))
-	updater.closed.connect(func() -> void: _capture(playing and not menu.visible and not shop.visible))
+	updater.closed.connect(func() -> void: _capture(playing and not menu.visible and not shop.visible and not board.visible))
 	player.stepped.connect(func() -> void: sounds.play(_ground()))
 	player.landed.connect(func() -> void: sounds.play("land"); sounds.play(_ground()))
 	world.apply_time(site.clock)
@@ -355,7 +395,6 @@ func _begin(what: Dictionary) -> void:
 func _enter(at: Vector3) -> void:
 	playing = true
 	shop.pid = player.pid
-	PartView.me = player.pid
 	for v in views:
 		v.refresh()
 	panes.refresh_all()
@@ -380,6 +419,21 @@ func _enter(at: Vector3) -> void:
 		start.last = net.world_id
 	start.save_profile()
 	_capture(true)
+	_settle()
+
+
+## Scheiben, die in älteren Spielständen in der Luft stehen, sinken heil auf den Boden.
+func _settle() -> void:
+	for i in 3:                # erst dann kennt die Physik alle Teile
+		await get_tree().physics_frame
+	if site.remote.is_valid():
+		return
+	for id: int in site.panes:
+		var pane: Dictionary = site.panes[id]
+		if pane.by == 0 and pane.fall <= 0.0:
+			var land := Panes.landing(get_world_3d(), pane.at.origin + Vector3.UP * 0.25)
+			if pane.at.origin.y - land.y > 0.06:
+				site.pane_sink(id, land)
 
 
 func _failed(why: String) -> void:
@@ -414,6 +468,7 @@ func save() -> void:
 func _wire_net() -> void:
 	start.play.connect(_go)
 	start.settings.connect(func() -> void: start.close(); menu.open(false))
+	start.voice.connect(func() -> void: start.close(); menu.open(playing, "Audio"))
 	start.back.connect(func() -> void: start.close(); _capture(true))
 	start.invite.connect(_invite)
 	start.kick.connect(net.kick)
@@ -422,15 +477,30 @@ func _wire_net() -> void:
 		lan.stop_announcing()
 		net.leave())
 	net.notice.connect(hud.toast)
+	net.said.connect(func(pid: int, text: String) -> void:
+		chat.add(net.people[pid].name, text, Robot.COLORS[net.people[pid].color])
+		if pid != player.pid:
+			sounds.play("swap", 1.5))
+	chat.sent.connect(func(text: String) -> void:
+		if not net.write(text):
+			hud.toast("Not so fast. Wait a few seconds before the next message"))
+	chat.closed.connect(func() -> void:
+		player.settling = true
+		if playing and not (menu.visible or shop.visible or board.visible or start.visible or reporter.visible):
+			_capture(true))
 	mic.packet.connect(func(data: PackedByteArray) -> void:
-		if mic.enabled:
-			net.speak(data))
+		if mic.enabled or mic.radio:
+			net.speak(data, mic.radio))
 	net.changed.connect(func() -> void:
 		hud.show_people(net)
+		menu.refresh()
 		site.crew = net.people.keys()
 		_grow_bench()
 		if not net.active() and mic.enabled:
-			mic.set_enabled(false))
+			mic.set_enabled(false)
+		if not net.active():
+			_radio(false)
+			chat.close())
 	net.received.connect(func(who: String, material: int, count: int) -> void:
 		sounds.take(material, 0.8)
 		hud.gift(who, material, count))
@@ -504,7 +574,10 @@ func _settings() -> void:
 		set_meta("quality", true)
 		world.set_quality(menu.quality)
 	Sounds.set_volume(menu.volume)
+	Sounds.set_part(&"Work", menu.work)
+	Sounds.set_part(&"Outside", menu.nature)
 	player.sensitivity = menu.sensitivity
+	player.invert = menu.invert
 	guide.enabled = (menu.tips or tutorial) and not sandbox
 	hud.show_fps = menu.fps
 	Engine.max_fps = menu.limit
@@ -515,8 +588,28 @@ func _capture(on: bool) -> void:
 	worker.release()
 	worker.take_held = false
 	worker.back_held = false
+	_radio(false)
+	prank.aiming = false
 	wheel.cancel()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
+## Funktaste gedrückt oder losgelassen. Wer kein Funkgerät hat, hört und sendet nichts.
+func _radio(on: bool) -> void:
+	on = on and net.active() and site.has(player.pid, "wt")
+	if on == player.on_air:
+		return
+	player.on_air = on
+	if on:
+		if not net.mates.keys().any(func(pid: int) -> bool: return site.has(pid, "wt")):
+			hud.toast("Nobody else here has a walkie-talkie yet")
+		sounds.play("radio_on")
+		mic.set_radio(true)
+		return
+	sounds.play("radio_off")
+	await get_tree().create_timer(0.25).timeout      # das letzte Wort noch mitnehmen
+	if not player.on_air:
+		mic.set_radio(false)
 
 
 ## Untergrund unter den Füßen, für den Klang der Schritte
@@ -539,7 +632,7 @@ func _enclosed() -> float:
 	var at := player.global_position
 	if plan.kind != Plan.HOUSE or absf(at.x) > Plan.HALF_X or absf(at.z) > Plan.HALF_Z or at.y > Plan.PLATE:
 		return 0.0
-	return [0.0, 0.0, 0.45, 1.0, 1.0][site.stage]
+	return [0.0, 0.0, 0.45, 1.0, 1.0, 1.0][site.stage]
 
 
 func _on_part_changed(id: int) -> void:
@@ -574,13 +667,12 @@ func _on_stage_done(stage: int) -> void:
 	save.call_deferred()
 	world.rebuild_light()
 	if sandbox and site.finished():
-		hud.announce("Everything is built", "The parts start over in 10 seconds")
-		await get_tree().create_timer(10.0, false).timeout
-		if site.finished():
-			_start_over()
+		hud.announce("Everything is built", "The parts start over after the scoreboard", 3.0)
+		_show_board(4.0)
 		return
 	if site.finished():
 		var s: Dictionary = worker.stats
+		count.flush()
 		if tutorial:
 			var bird := Bird.new()
 			var perch: Transform3D = plan.parts.filter(func(p: Plan.Part) -> bool: return p.label == "Perch")[0].xform
@@ -588,9 +680,21 @@ func _on_stage_done(stage: int) -> void:
 			add_child(bird)
 			_trained()
 			_graduate()
-		hud.announce("The birdhouse is finished!" if tutorial else "The house is finished!", "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 25.0)
+		hud.announce("The birdhouse is finished!" if tutorial else "The house is finished!", "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 5.0)
+		if not tutorial:
+			_show_board(7.0)
 	else:
 		hud.announce("%s finished" % plan.stages[stage], "Next: %s" % plan.stages[stage + 1])
+
+
+## Die Tafel mit den Werten, sobald man sich kurz umgesehen hat
+func _show_board(after: float) -> void:
+	await get_tree().create_timer(after, false).timeout
+	while playing and not player.active:       # erst, wenn kein anderes Fenster offen ist
+		await get_tree().create_timer(1.0, false).timeout
+	if playing and site.finished():
+		_capture(false)
+		board.open()
 
 
 ## Was ein fertiger Abschnitt an der Umgebung ändert
@@ -606,8 +710,10 @@ func _stage_look(stage: int) -> void:
 		return
 	if sandbox:
 		return
-	if stage == 1:
+	if stage == 1 and site.scaffold():
 		yard.raise_scaffold()
+	elif stage == 2:
+		yard.drop_scaffold()
 	if stage >= 2:
 		world.set_dust(1.0)
 	_occluders(stage)
@@ -710,98 +816,155 @@ func _unhandled_input(event: InputEvent) -> void:
 				wheel.move(event.relative)
 			else:
 				player.look(event.relative)
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
-		if not event.pressed:
-			wheel.finish()
-		elif player.can_act():
-			worker.release()
-			if not wheel.start():
-				hud.toast("Buy a device at the workbench first, such as the material crate")
+	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]:
+		_key(-event.button_index, event.pressed)
 	elif event is InputEventMouseButton:
 		if not player.can_act():
 			if not event.pressed:
 				worker.release()
+				worker.back_held = false
+				prank.aiming = false
 			return
 		match event.button_index:
+			MOUSE_BUTTON_RIGHT:
+				prank.aiming = event.pressed and prank.out
+				worker.back_held = event.pressed and not prank.out and not worker.back_press()
 			MOUSE_BUTTON_LEFT:
-				if event.pressed:
+				if event.pressed and prank.out:
+					prank.fire()
+				elif event.pressed:
 					worker.press()
 				else:
 					worker.release()
 			MOUSE_BUTTON_WHEEL_UP:
-				if event.pressed:
-					worker.select(worker.tool - 1)
+				if event.pressed and not prank.aiming:
+					_pick(worker.tool - 1)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed:
-					worker.select(worker.tool + 1)
+				if event.pressed and not prank.aiming:
+					_pick(worker.tool + 1)
 	elif event is InputEventKey and not event.echo:
 		_key(event.physical_keycode, event.pressed)
 
 
-func _key(key: Key, pressed: bool) -> void:
-	if key == KEY_E:
-		worker.take_held = pressed and player.active
-	if key == KEY_Q:
-		worker.back_held = pressed and player.active
+## Werkzeug wählen. Mit dem Gewehr in der Hand kommt erst das bisherige Werkzeug zurück.
+func _pick(i: int) -> void:
+	if prank.out:
+		prank.put_away()
+		if absi(i - worker.tool) == 1:
+			return
+	worker.select(i)
+
+
+func _full() -> void:
+	var full := get_window().mode == Window.MODE_FULLSCREEN
+	get_window().mode = Window.MODE_MAXIMIZED if full else Window.MODE_FULLSCREEN
+
+
+## code: Platz auf der Tastatur oder Maustaste als negative Zahl, siehe keys.gd
+func _key(code: int, pressed: bool) -> void:
+	var what := Keys.action(code)
+	if chat.typing and not (what == "full" and code >= KEY_F1 and code <= KEY_F35):
+		return
+	if what == "radio":             # geht neben allem anderen her
+		_radio(pressed and player.active)
+	if what == "wheel":
+		if not pressed:
+			wheel.finish()
+		elif player.can_act():
+			worker.release()
+			worker.back_held = false
+			if not wheel.start():
+				hud.toast("Buy a device at the workbench first, such as the material crate")
+		return
 	if not pressed:
 		return
-	if key == KEY_F11:
-		var full := get_window().mode == Window.MODE_FULLSCREEN
-		get_window().mode = Window.MODE_MAXIMIZED if full else Window.MODE_FULLSCREEN
-	elif key == KEY_ESCAPE:
-		if reporter.visible:
-			reporter.close()
-			return
-		if not playing:
-			if menu.visible:
-				menu.closed.emit()
-			elif start.page in ["worlds", "join"]:
-				start.show_page("main")
-		elif start.visible:
-			start.back.emit()
-		elif shop.visible:
-			shop.closed.emit()
-		elif menu.visible:
-			menu.closed.emit()
-		else:
-			menu.open(true)
-			_capture(false)
+	if what == "full":
+		_full()
+	elif code == KEY_ESCAPE:
+		_escape()
 	elif shop.visible:
-		if key == KEY_E:
+		if what == "use":
 			shop.closed.emit()
 	elif player.active:
-		match key:
-			KEY_1, KEY_2, KEY_3:
-				worker.select(key - KEY_1)
-			KEY_E:
+		_act(what)
+		if code == KEY_T and what == "" and sandbox:      # nur in der Testwelt, sonst bestimmt niemand die Tageszeit
+			site.skip = minf(site.skip + Site.SKIP, 1.0)
+
+
+func _escape() -> void:
+	if reporter.visible:
+		reporter.close()
+	elif not playing:
+		if menu.visible:
+			menu.closed.emit()
+		elif start.page in ["worlds", "join"]:
+			start.show_page("main")
+	elif start.visible:
+		start.back.emit()
+	elif shop.visible:
+		shop.closed.emit()
+	elif board.visible:
+		board.closed.emit()
+	elif menu.visible:
+		menu.closed.emit()
+	else:
+		_pause()
+
+
+func _pause() -> void:
+	menu.finished(site.finished() and not tutorial)
+	menu.open(true)
+	_capture(false)
+
+
+func _act(what: String) -> void:
+	match what:
+		"hammer", "saw", "screw":
+			prank.put_away()
+			worker.select(["hammer", "saw", "screw"].find(what))
+		"use":
+			if prank.out:                  # das Gewehr kommt immer zuerst weg
+				prank.put_away()
+			elif worker.can_use():
 				worker.use_pressed()
-			KEY_F:
-				if site.has(player.pid, "il"):
-					player.lamp.visible = not player.lamp.visible
-			KEY_C:
-				if site.has(player.pid, "is"):
-					_scan = 6.0
-					_scanner(true)
-					if site.has(player.pid, "iw"):
-						gear.lead(worker.tool, 12.0)
-			KEY_M:
-				if player.can_act() and site.has(player.pid, "ik"):
-					chart.toggle()
-			KEY_B:
-				gadgets.next()
-			KEY_G:
-				if player.can_act():
-					gadgets.use()
-			KEY_R:
-				var id: int = worker.use.get("thing", -1)
-				if site.shared.has("vx") and site.field.things.has(id) and site.field.set_auto(player.pid, id, not site.field.things[id].auto):
-					sounds.play("bench")
-			KEY_V:
-				if net.active():
-					mic.set_enabled(not mic.enabled)
-			KEY_T:                    # nur in der Testwelt, sonst bestimmt niemand die Tageszeit
-				if sandbox:
-					site.skip = minf(site.skip + Site.SKIP, 1.0)
+			elif player.can_act():
+				gadgets.use()
+		"lamp":
+			if site.has(player.pid, "il"):
+				player.lamp.visible = not player.lamp.visible
+			elif worker.can_use():         # bis Version 0.3.1 war E die Taste dafür
+				hud.toast(Keys.text("Press {use} to use things. {lamp} is for the headlamp from the workbench"))
+		"scan":
+			if site.has(player.pid, "is"):
+				_scan = 6.0
+				_scanner(true)
+				if site.has(player.pid, "iw"):
+					gear.lead(worker.tool, 12.0)
+		"map":
+			if player.can_act() and site.has(player.pid, "ik"):
+				chart.toggle()
+		"next":
+			gadgets.next()
+		"carry":
+			if player.can_act():
+				gadgets.carry()
+		"drone":
+			var id: int = worker.use.get("thing", -1)
+			if site.shared.has("vx") and site.field.things.has(id) and site.field.set_auto(player.pid, id, not site.field.things[id].auto):
+				sounds.play("bench")
+		"mark":
+			if player.can_act():
+				marks.point()
+		"chat":
+			if net.active():
+				_capture(false)
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # die Maus wird beim Tippen nicht gebraucht
+				chat.open()
+			else:
+				hud.toast("Chat works as soon as friends can join. Press Esc and choose Team")
+		"mic":
+			if net.active():
+				mic.set_enabled(not mic.enabled)
 
 
 func _notification(what: int) -> void:
@@ -812,7 +975,6 @@ func _notification(what: int) -> void:
 		elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 			Engine.max_fps = menu.limit
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and player.active and OS.get_cmdline_user_args().is_empty():
-		menu.open(true)
-		_capture(false)
+		_pause()
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save()

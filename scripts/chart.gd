@@ -32,7 +32,7 @@ func toggle() -> void:
 	if f.maps.has(p.pid):
 		f.roll_up(p.pid)
 		return
-	if not p.is_on_floor() or p.pushing or game.site.busy(p.pid):
+	if not p.is_on_floor() or game.site.busy(p.pid):
 		game.sounds.play("deny")
 		return
 	var turn := Basis(Vector3.UP, p.yaw)
@@ -46,6 +46,23 @@ func toggle() -> void:
 			game.hud.toast("The map needs a flat, free spot in front of you")
 			return
 	f.unroll(p.pid, Transform3D(turn, p.global_position))
+
+
+## Zeigt dieser Blick auf eine ausgerollte Karte? {} wenn nicht, sonst {at: Stelle in der Welt oder null}
+func pointed(from: Vector3, dir: Vector3, nearer: float) -> Dictionary:
+	for m: MapRoll in _open.values():
+		var hit: Variant = Plane(m.global_basis.y, m.global_position).intersects_ray(from, dir)
+		if m.progress < 1.0 or hit == null or from.distance_to(hit) > minf(3.5, nearer):
+			continue
+		var at := m.to_local(hit)
+		var on := Vector2(at.x / MapRoll.SIZE.x + 0.5, 1.0 + at.z / MapRoll.SIZE.y)
+		if Rect2(0, 0, 1, 1).has_point(on):
+			return {"at": _sheet.spot(on * MapSheet.SIZE, get_world_3d())}
+	return {}
+
+
+func redraw() -> void:
+	_wait = 0.0
 
 
 func _process(delta: float) -> void:
@@ -83,7 +100,7 @@ func _process(delta: float) -> void:
 			p.reading = p.reading or absf(at.x) < MapRoll.SIZE.x * 0.6 and at.z < 0.2 and at.z > -MapRoll.SIZE.y - 0.2
 	_wait -= delta
 	if _wait <= 0.0 and not _open.is_empty():
-		_wait = 0.5
+		_wait = 0.5 if game.marks.list.is_empty() else 0.05
 		_sheet.queue_redraw()
 		_paper.render_target_update_mode = SubViewport.UPDATE_ONCE
 

@@ -15,7 +15,7 @@ func _init() -> void:
 	var plan := Plan.new()
 	var site := Site.new(plan)
 	site.join(1)
-	var by := [0.0, 0.0, 0.0, 0.0]
+	var by := [0.0, 0.0, 0.0, 0.0, 0.0]
 	for p in plan.parts:
 		for s in p.steps:
 			by[s.act] += s.pts
@@ -25,7 +25,7 @@ func _init() -> void:
 				check(not p.cut_of(p.steps.find(s)).is_empty(), "%s %d hat Sägearbeit ohne Linie" % [p.label, p.id])
 		for n in p.need:
 			check(n < p.id and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
-	print("%d Teile, %.0f Punkte, Hammer/Säge/Schrauben %s" % [plan.parts.size(), plan.total_points(), by])
+	print("%d Teile, %.0f Punkte, Hammer/Säge/Schrauben/Einsetzen/Schweißen %s" % [plan.parts.size(), plan.total_points(), by])
 
 	check(site.work(1, 0, Plan.HAMMER, 1.0) == 0.0, "ohne Material darf nichts gehen")
 	check(site.take(1, 0, 99) == 30, "Tasche fasst 30")
@@ -48,10 +48,12 @@ func _init() -> void:
 	check(JSON.stringify(copy.to_dict()) == JSON.stringify(site.to_dict()), "Spielstand bleibt gleich")
 
 	_glass(plan)
+	_steel(plan)
 	_later(plan)
 	_heavy(plan)
 	_crates(plan)
 	_day()
+	_texts()
 	# Ein grober Durchlauf: schätzt die Spielzeit und beweist, dass das Haus fertig wird
 	for perfect: float in [0.0, 0.6]:
 		_playthrough(plan, perfect)
@@ -75,6 +77,7 @@ func _heavy(plan: Plan) -> void:
 	s.join(1)
 	var d := s.to_dict()
 	d.plan = 2
+	d.done.resize(plan.parts.filter(func(p: Plan.Part) -> bool: return p.since < 4).size())
 	d.done[stone] = plan.parts[stone].was
 	d.done[beam] = q.was * 0.5
 	check(s.from_dict(JSON.parse_string(JSON.stringify(d))), "Spielstand mit altem Bauplan lädt")
@@ -139,6 +142,18 @@ func _crates(plan: Plan) -> void:
 		check(air <= (2 if f._inside(p) or p.stage >= 3 else 1), "%s: %d Sprünge auf dem Weg vom Lager" % [p.label, air])
 
 
+## Die Texte der Werkzeuge nennen das Tempo gegenüber der Stufe davor.
+func _texts() -> void:
+	for act in 3:
+		for t in 4:
+			var u := Upgrades.find(Site.TOOL_UPGRADE[act][t])
+			var more := roundi((Site.RATE[act][t + 1] / Site.RATE[act][t] - 1.0) * 100.0)
+			check(u.text.contains(" %d%% faster" % more), "%s: %d %% schneller" % [u.name, more])
+	for u in Upgrades.LIST:
+		if u.text.contains("points of work") or u.text.contains("€"):
+			check(false, "Unklarer Text: %s" % u.text)
+
+
 ## Licht und Uhr laufen ohne Sprung
 func _day() -> void:
 	var worst := 0.0
@@ -174,7 +189,7 @@ func _later(plan: Plan) -> void:
 	s.money = 9000.0
 	s._own(1, "e5")
 	check(s.buy(1, "eg") and s.buy(1, "eg") and s.players[1].gold == 2 and s.price(1, "eg") > 0.0, "Mehrfach kaufbar")
-	for id in ["vk", "vs", "r1", "rs", "rd", "rk", "rh", "rc"]:
+	for id in ["vk", "r1", "rs", "rd", "rk", "rh", "rc"]:
 		s._own(1, id)
 	s.tick(0.1)
 	check(s.field.place(1, Field.CRATE, Transform3D(Basis(), Vector3(2, 0, 6))), "Kiste steht")
@@ -186,7 +201,18 @@ func _later(plan: Plan) -> void:
 	s.request(1, &"grab", [999])
 	var data: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
 	var copy := Site.new(plan)
-	check(copy.from_dict(data) and copy.field.load_of(crate) == 6 and copy.players[1].gold == 2 and copy.field.count(Field.BARROW) == 1, "Geräte bleiben gespeichert")
+	check(copy.from_dict(data) and copy.field.load_of(crate) == 6 and copy.players[1].gold == 2, "Geräte bleiben gespeichert")
+	# Spielstand bis 0.3.1 mit Schubkarre: Preis zurück, Inhalt in einer Kiste
+	for free: bool in [false, true]:
+		var old: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
+		old.shared.append("vs")
+		if free:
+			old.field[0] = []
+		old.field[0].append([77, 1, 1, 9.0, 0.0, 9.0, 0.5, 30, 40, 20, true])
+		var was: float = old.money
+		check(copy.from_dict(old) and copy.money == was + 200.0 and not copy.shared.has("vs"), "Preis der Schubkarre gutgeschrieben")
+		check(copy.field.count(Field.CRATE) == 1 and copy.field.things.size() == 1 and copy.field.load_of(copy.field.things.keys()[0]) == (90 if free else 96) and copy.field.hauling(1) < 0, "Ihr Inhalt liegt in der Kiste")
+		check(copy.from_dict(JSON.parse_string(JSON.stringify(copy.to_dict()))) and copy.money == was + 200.0, "Aber nur einmal")
 	for key in ["field", "wage"]:
 		data.erase(key)
 	data.players["1"].erase("gold")
@@ -235,7 +261,123 @@ func _glass(plan: Plan) -> void:
 	old.plan = 1
 	old.erase("panes")
 	old.done[glass.id] = 8.0
+	old.done.resize(plan.parts.filter(func(p: Plan.Part) -> bool: return p.since < 4).size())
 	check(copy.from_dict(old) and copy.is_done(glass.id), "alter Spielstand lädt, Glas bleibt fertig")
+
+
+func _steel(plan: Plan) -> void:
+	var s := Site.new(plan)
+	s.join(1)
+	s.join(2)
+	# Ein fertiges Haus aus Version 0.3.1 bekommt den Unterstand als offenen Abschnitt
+	var old: Dictionary = s.to_dict()
+	var before := plan.parts.filter(func(p: Plan.Part) -> bool: return p.since < 4)
+	old.plan = 3
+	old.done = before.map(func(p: Plan.Part) -> float: return p.total())
+	check(s.from_dict(JSON.parse_string(JSON.stringify(old))) and s.stage == 4 and not s.finished(), "fertiges Haus von früher lädt, der Unterstand ist offen")
+	old.done.append(1.0)
+	check(not Site.new(plan).from_dict(old), "falsche Länge lädt nicht")
+	var post := before.size()
+	check(plan.parts[post].label == "Steel post" and s.is_open(post) and s.act(post) == Plan.PLACE, "Stütze ist offen")
+	s.pane_take(1)
+	check(not s.pane_set(1, post), "Glas passt nicht in Stahl")
+	s.pane_drop(1, Transform3D())
+	s.pane_take(1, Site.PLATE)
+	check(not s.pane_set(1, post), "Platte auch nicht")
+	s.pane_drop(1, Transform3D())
+	s.pane_take(1, Site.BEAM)
+	check(not s.can_hold(1, Site.BEAM), "ein Träger auf einmal")
+	s._own(1, "wx")
+	check(s.pane_take(1, Site.BEAM) and s.panes[s.carrying(1)].n == 2, "mit Exoskelett zwei")
+	var beam := post + 2
+	check(plan.parts[beam].label == "Steel beam" and not s.is_open(beam), "Träger erst auf fertigen Stützen")
+	s.players[1].bag[0] = 0
+	check(s.pane_set(1, post) and s.act(post) == Plan.HAMMER and not s.costs(post), "Stütze steht und will den Hammer")
+	s.pane_drop(1, Transform3D())
+	for i in 20:
+		s.work(1, post, Plan.HAMMER, 1.0)
+	check(s.is_done(post) and s.players[1].bag[0] == 0, "eingeschlagen, ohne Stein")
+	s.push(1, post + 1)
+	while not s.is_done(post + 1):
+		s.push(1, post + 1)
+	post = beam
+	s.pane_take(1, Site.BEAM)
+	s.pane_take(1, Site.BEAM)
+	check(s.weld(1, post, 0, 1.0) == 0.0, "vor dem Einsetzen wird nicht geschweißt")
+	check(s.pane_set(1, post) and s.act(post) == Plan.WELD and s.panes[s.carrying(1)].n == 1, "eingesetzt, einer bleibt in der Hand")
+	check(s.weld(1, post, 0, 1.0) == 0.0, "mit vollen Händen auch nicht")
+	s.pane_drop(1, Transform3D())
+	s.weld(1, post, 2, 0.5)
+	s.weld(2, post, 1, 0.5)
+	var t := s.turns(post)
+	check(t[0] == 0.0 and t[1] > 0.0 and is_equal_approx(t[1], t[2]) and t[3] == 0.0, "zwei Spieler an zwei Nähten: %s" % t)
+	var copy := Site.new(plan)
+	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.turns(post) == t, "Nähte im Spielstand")
+	check(not s.spot_weld(1, post, 0), "Punktschweißen erst mit Upgrade")
+	s._own(1, "wp")
+	s._own(1, "wd")
+	check(s.spot_weld(1, post, 0) and s.turns(post)[0] == 1.0 and s.turns(post)[1] == 1.0, "Punktschweißen, die Doppelnaht nimmt die andere Seite mit")
+	check(s.weld(1, post, 0, 1.0) == 0.0 and s.weld(1, post, 9, 1.0) == 0.0 and s.weld(1, post, -1, 1.0) == 0.0, "fertige und falsche Nähte")
+	for i in 60:
+		for k in 4:
+			s.weld(2, post, k, 0.2, 1.0)
+	check(s.is_done(post), "Träger fertig")
+	# Wagen
+	var f := s.field
+	s._own(1, "wl")
+	check(f.place(1, Field.CART, Transform3D(Basis(), Vector3(9, 0, 9))) and f.count(Field.CART) == 1, "Wagen")
+	var cart: int = f.things.keys()[-1]
+	for i in Field.CART_ROOM + 1:
+		s.pane_take(2, Site.PLATE if i % 2 else Site.BEAM)
+		check(f.stow(2, cart) == (i < Field.CART_ROOM), "Aufladen %d" % i)
+	s.pane_drop(2, Transform3D())
+	check(f.things[cart].bag[0] == 3 and f.things[cart].bag[1] == 3 and f.fill(2, cart, 0, 5) == 0 and f.unload(2, cart, 0, 5) == 0, "drei und drei, Steine gehören nicht darauf")
+	check(f.grab(2, cart) and s.busy(2) and not f.stow(2, cart), "schieben")
+	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.field.things[cart].bag == f.things[cart].bag, "Wagen im Spielstand")
+	copy.forget_carried()
+	check(copy.field.things[cart].by == 0, "und niemand schiebt ihn nach dem Laden")
+	check(f.let_go(2, Transform3D(Basis(), Vector3(8, 0, 8))) and f.unstow(2, cart, Site.PLATE) and s.holds(2) == Site.PLATE and f.things[cart].bag[1] == 2, "abladen")
+	s.pane_drop(2, Transform3D())
+	# Kran
+	var at := Transform3D(Basis(), Vector3(5, 0, 8))
+	check(not f.set_crane(1, at), "ohne Kran keine Stelle")
+	s._own(1, "wk")
+	check(not f.set_crane(1, Transform3D(Basis(), Vector3(90, 0, 0))) and f.set_crane(1, at), "Stelle nur in Reichweite")
+	s.panes.clear()
+	f.things.clear()
+	for i in 115:
+		s.tick(0.1)
+	check(f.waiting() == 1 and s.panes.values()[0].kind == Site.BEAM, "erster Träger nach 11 Sekunden: %d" % f.waiting())
+	for i in 200:
+		s.tick(0.1)
+	check(f.waiting() == 2, "der nächste nach 20: %d" % f.waiting())
+	s._own(1, "wc")
+	s._own(1, "wg")
+	for i in 260:
+		s.tick(0.1)
+	check(f.waiting() == 4, "mit Schnellkran alle 12: %d" % f.waiting())
+	check(f.missing(Vector3(7, 0, 8)) >= 0, "nah am Unterstand fehlt noch etwas")
+	check(f.missing(Vector3(-20, 0, 25)) < 0, "weit weg vom Bau fehlt nichts")
+	check(f.set_crane(1, Transform3D(Basis(), Vector3(6, 0, 8.5))) and f.crane.is_empty(), "nahe der alten Stelle: entfernt")
+	s.tick(0.1)
+	check(f.set_crane(1, at) and f.set_crane(1, Transform3D(Basis(), at.origin + Vector3(4, 0, 0))) and f.crane.at.origin.x == 9.0, "weiter weg: verschoben")
+	f.set_crane(1, Transform3D(Basis(), Vector3(9, 0, 8)))
+	f.set_crane(1, at)
+	copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict())))
+	check(copy.field.crane.at.origin == at.origin, "Kran im Spielstand")
+	# Der Robo schweißt allein
+	s._own(2, "wr")
+	for i in 9:
+		for k in [1, 2]:
+			if not s.is_done(post + k):
+				s.push(1, post + k)
+	s.push(1, post + 3)
+	check(s.act(post + 3) == Plan.WELD, "zweiter Träger liegt auf")
+	for i in 1600:
+		s.tick(0.25)
+	check(s.is_done(post + 3), "Schweiß-Robo macht den Träger fertig")
+	for id: String in ["weld", "stow", "unstow", "set_crane", "spot_weld"]:
+		s.request(1, StringName(id), [9999, -4, NAN, INF])
 
 
 ## Kauft wie ein vernünftiger Spieler der Reihe nach. So sieht man, ob das Geld zu knapp oder zu reichlich ist.
@@ -259,6 +401,10 @@ func _playthrough(plan: Plan, quality: float) -> void:
 			if s.is_open(p.id) and s.act(p.id) == Plan.PLACE:
 				t += 25.0        # Scheibe holen und einsetzen
 				s.push(1, p.id)
+			while s.is_open(p.id) and s.act(p.id) == Plan.WELD:
+				s.weld(1, p.id, s.open_screw(p.id), 0.1, quality)
+				t += 0.1
+				working += 0.1
 			if s.is_open(p.id) and s.supplied(1, s.act(p.id)):
 				target = p.id
 				break
@@ -281,6 +427,6 @@ func _playthrough(plan: Plan, quality: float) -> void:
 			working += 0.1
 	check(s.finished(), "Haus wird fertig")
 	check(shopped.size() >= 14 and shopped.size() < Upgrades.LIST.size(), "Geld reicht für vieles, aber nicht für alles: %d Käufe" % shopped.size())
-	print("Timing %.0f %%: %.1f min gesamt, %.1f min Arbeit, %d Wege zum Lager, %.0f Euro übrig" % [quality * 100, t / 60, working / 60, trips, s.money])
+	print("Timing %.0f %%: %.1f min gesamt, %.1f min Arbeit, %d Wege zum Lager, %.0f Muttern übrig" % [quality * 100, t / 60, working / 60, trips, s.money])
 	print("   Abschnitte: ", ", ".join(ends))
 	print("   Käufe mit Minute: ", ", ".join(shopped))

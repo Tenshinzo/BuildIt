@@ -1,6 +1,6 @@
 class_name Gear
 extends Node3D
-## Zeigt, was in Field steht: Kisten, Schubkarre, Lampen, Seilrutsche, Aufzüge, Robos, Drohnen und Besucher.
+## Zeigt, was in Field steht: Kisten, Lampen, Seilrutsche, Aufzüge, Robos, Drohnen und Besucher.
 ## Rechnet keine Spielregeln, nur Bilder, Kollision und Licht.
 
 const BOT_SIZE := 0.55
@@ -13,6 +13,7 @@ var _views := {}                 ## Nummer -> {node, kind, light, fill, at}
 var _bots := {}                  ## Kennung -> {robot, own}
 var _drones := {}                ## Nummer -> Node3D
 var _lifts: Array[AnimatableBody3D] = []
+var _frames: Array[Node3D] = []
 var _zip: Node3D
 var _zip_ends: Array[Vector3] = []
 var _marks := {}                 ## Spieler -> Node3D
@@ -30,7 +31,7 @@ static var _m := {}
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	process_priority = 11        # nach allen Figuren, sonst hängt die Ladung der Schubkarre ein Bild hinterher
+	process_priority = 11        # nach allen Figuren, sonst hängt eine getragene Kiste ein Bild hinterher
 	site = game.site
 	site.field.changed.connect(func() -> void: _dirty = true)
 	site.bought.connect(func(_pid: int, _id: String) -> void: _dirty = true)
@@ -68,15 +69,6 @@ static func _crate() -> Node3D:
 	return n
 
 
-## Dieselbe Schubkarre, die eine schiebende Figur zeigt. Ursprung am Boden unter den Griffen, fährt nach -z.
-static func _barrow() -> Node3D:
-	var n := Node3D.new()
-	Robot._show(n, Robot.gear("Schubkarre")).name = "Tub"
-	Robot._show(n, Robot.gear("Schubkarrenrad")).name = "Wheel"
-	(n.get_node("Wheel") as Node3D).position = Vector3(0, 0.20, -1.14)
-	return n
-
-
 ## Leuchtet nach -z
 static func _lamp() -> Node3D:
 	var n := Node3D.new()
@@ -89,6 +81,31 @@ static func _mast() -> Node3D:
 	var n := Node3D.new()
 	Blend.put(Blend.SITE, "Flutlichtmast", n)
 	Blend.put(Blend.SITE, "Flutlichtmast_Glas", n).name = "Glass"
+	return n
+
+
+const HANDLE := 1.28              ## so weit hinter der Mitte des Stahlwagens ist sein Griff
+
+## Stahlwagen: links liegen die Träger, rechts stehen die Platten. Der Griff ist bei +z, geschoben wird nach -z.
+static func _cart() -> Node3D:
+	var n := Node3D.new()
+	_show(n, _mesh("cart_frame", func(k: MeshKit) -> void:
+		for x: float in [-0.46, 0.46]:
+			k.box(Vector3(x, 0.30, 0), Vector3(0.06, 0.08, 2.0), Basis(), 0.01)
+		for z: float in [-0.97, -0.32, 0.32, 0.97]:
+			k.box(Vector3(0, 0.30, z), Vector3(0.90, 0.07, 0.06), Basis(), 0.01)
+		for z: float in [-0.60, 0.60]:                 # Bügel in der Mitte, daran lehnen die Platten
+			k.tube(PackedVector3Array([Vector3(-0.06, 0.32, z), Vector3(-0.06, 1.25, z)]), 0.022, 10)
+			k.tube(PackedVector3Array([Vector3(-0.48, 0.32, z), Vector3(-0.48, 0.90, z)]), 0.022, 10)
+		k.tube(PackedVector3Array([Vector3(-0.06, 1.25, -0.62), Vector3(-0.06, 1.25, 0.62)]), 0.022, 10)
+		for x: float in [-0.40, 0.40]:
+			k.tube(PackedVector3Array([Vector3(x, 0.32, 0.94), Vector3(x, 0.80, 1.04), Vector3(x, 0.94, HANDLE)]), 0.020, 10)), Mats.safety())
+	_show(n, _mesh("cart_dark", func(k: MeshKit) -> void:
+		k.box(Vector3(0, 0.352, 0), Vector3(0.94, 0.024, 2.0), Basis(), 0.006)
+		k.tube(PackedVector3Array([Vector3(-0.46, 0.94, HANDLE), Vector3(0.46, 0.94, HANDLE)]), 0.024, 12)), Mats.graphite())
+	for i in 4:
+		var w := _show(n, _mesh("cart_wheel", func(k: MeshKit) -> void: k.lathe(Vector3.ZERO, [Vector2(0.0, -0.035), Vector2(0.11, -0.035), Vector2(0.13, -0.022), Vector2(0.13, 0.022), Vector2(0.11, 0.035), Vector2(0.0, 0.035)], 28)), Mats.dark(), Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(-0.40 if i % 2 else 0.40, 0.13, -0.72 if i < 2 else 0.72)))
+		w.add_to_group("wheel")
 	return n
 
 
@@ -165,11 +182,17 @@ func _refresh() -> void:
 		var q: Dictionary = f.things[id]
 		if v.has("body"):
 			v.body.collision_layer = (Yard.USE_LAYER | (1 if q.kind == Field.CRATE else 0)) if q.by == 0 else 0
+		if v.has("load"):
+			_stack(v, q)
 		if v.has("fill"):
 			_fill(v, q.bag, f.room(id))
+	if not f.crane.is_empty() and _crane.is_empty() or site.shared.has("wk") and _crane.is_empty():
+		_build_crane()
 	_refresh_zip()
 	if f.lift_ready() and _lifts.is_empty():
 		_build_lifts()
+	elif not f.lift_ready() and not _lifts.is_empty():
+		_sink_lifts()
 	if site.shared.has("es") and _box == null:
 		_build_box()
 	for pid: int in _marks.keys():
@@ -187,7 +210,7 @@ func _refresh() -> void:
 
 
 func _build(id: int, q: Dictionary) -> Dictionary:
-	var node: Node3D = [_crate, _barrow, _lamp, _mast][q.kind].call()
+	var node: Node3D = {Field.CRATE: _crate, Field.LAMP: _lamp, Field.MAST: _mast, Field.CART: _cart}[q.kind].call()
 	add_child(node)
 	node.global_transform = q.at
 	var v := {"node": node, "kind": q.kind}
@@ -195,9 +218,22 @@ func _build(id: int, q: Dictionary) -> Dictionary:
 		Field.CRATE:
 			v.body = _body(node, Vector3(0, 0.23, 0), Vector3(0.76, 0.46, 0.48), 1, "thing", id)
 			v.fill = _heaps(node, Vector3(0.62, 0.32, 0.36), 0.08)
-		Field.BARROW:
-			v.body = _body(node, Vector3(0, 0.42, -0.62), Vector3(0.72, 0.70, 1.40), Yard.USE_LAYER, "thing", id)
-			v.fill = _heaps(node, Vector3(0.46, 0.26, 0.56), 0.40, -0.74)
+		Field.CART:
+			v.load = []
+			for kind: int in [Site.BEAM, Site.PLATE]:
+				var row := []
+				for i in Field.CART_ROOM:
+					var at := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-0.36 + 0.17 * (i % 2), 0.365 + 0.165 * (i / 2), -0.14))
+					if kind == Site.PLATE:
+						at = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.02 + 0.07 * i, 0.365, 0))
+					row.append(_show(node, Panes.mesh(kind), Panes.material(kind), at))
+				v.load.append(row)
+			v.parts = [_body(node, Vector3(-0.27, 0.60, 0), Vector3(0.44, 0.62, 2.1), 1, "cart", id), _body(node, Vector3(0.21, 0.95, 0), Vector3(0.50, 1.32, 1.4), 1, "cart", id), _body(node, Vector3(0, 0.30, 0), Vector3(1.0, 0.20, 2.0), 1, "cart", id)]
+			for i in 3:
+				v.parts[i].set_meta("kind", [Site.BEAM, Site.PLATE, Site.BEAM][i])
+			v.sound = MoveSound.new()
+			node.add_child(v.sound)
+			v.sound.setup(game.sounds, "cart_loop")
 		Field.LAMP:
 			v.light = _spot(node, Vector3(0, 1.74, -0.10), -0.10, 14.0, 58.0, 18.0)
 		Field.MAST:
@@ -208,12 +244,20 @@ func _build(id: int, q: Dictionary) -> Dictionary:
 	return v
 
 
+func _stack(v: Dictionary, q: Dictionary) -> void:
+	for k in 2:
+		for i in Field.CART_ROOM:
+			v.load[k][i].visible = i < q.bag[k]
+	for b: StaticBody3D in v.parts:
+		b.collision_layer = (Yard.USE_LAYER | 1) if q.by == 0 else 0
+
+
 ## Je Material ein Haufen, der mit der Menge wächst
-func _heaps(to: Node3D, size: Vector3, floor_at: float, z := 0.0) -> Array:
+func _heaps(to: Node3D, size: Vector3, floor_at: float) -> Array:
 	var out := []
 	for m in 3:
 		var n := Node3D.new()
-		n.position = Vector3((m - 1) * size.x / 3.0, floor_at, z)
+		n.position = Vector3((m - 1) * size.x / 3.0, floor_at, 0.0)
 		to.add_child(n)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 11 + m
@@ -283,6 +327,7 @@ func _build_lifts() -> void:
 		var s := i * 2.0 - 1.0
 		var at := Vector3(s * Field.LIFT_X, 0, Field.LIFT_Z)
 		var frame := Node3D.new()
+		_frames.append(frame)
 		frame.position = at
 		add_child(frame)
 		Blend.put(Blend.SITE, "Aufzug_Rahmen", frame)
@@ -301,6 +346,16 @@ func _build_lifts() -> void:
 		deck.position = at + Vector3(0, Field.DECK - 0.04 if site.field.lifts[i] else 0.08, 0)
 		add_child(deck)
 		_lifts.append(deck)
+
+
+## Mit dem Gerüst verschwinden auch die Aufzüge. Wer noch daraufsteht, fährt mit nach unten.
+func _sink_lifts() -> void:
+	for n: Node3D in _frames + _lifts:
+		var t := n.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		t.tween_property(n, "position:y", n.position.y - 3.3 if n in _frames else -0.1, Yard.SINK)
+		t.tween_callback(n.queue_free)
+	_frames.clear()
+	_lifts.clear()
 
 
 func _physics_process(delta: float) -> void:
@@ -385,6 +440,7 @@ func _process(delta: float) -> void:
 	_move_drones(delta)
 	_move_guests(delta)
 	_own()
+	_move_crane(delta)
 	for pid: int in _marks:
 		_marks[pid].rotation.y = _time * 1.2
 	if not _trail.is_empty():
@@ -409,16 +465,16 @@ func _move_things(delta: float) -> void:
 			var holder := _holder(q.by)
 			if holder == Transform3D():
 				continue
-			goal = holder * Transform3D(Basis(), Robot.BARROW if q.kind == Field.BARROW else Robot.HAUL)
+			goal = holder * Transform3D(Basis(), Robot.HAUL if q.kind == Field.CRATE else Vector3(0, 0, -0.42 - HANDLE))
 		var far := n.global_position.distance_to(goal.origin)
-		if q.by == 0 and n.global_transform.is_equal_approx(goal) and (q.kind != Field.BARROW or (n.get_node("Tub") as Node3D).visible):
+		if q.kind == Field.CART:
+			_views[id].sound.move(far / maxf(delta, 0.001) / 2.5 if q.by != 0 and far < 1.0 else 0.0)
+			for w in n.get_children():
+				if w.is_in_group("wheel"):
+					w.rotate_object_local(Vector3.UP, (goal.origin - n.global_position).dot(goal.basis.z) / 0.13)
+		if q.by == 0 and n.global_transform.is_equal_approx(goal):
 			continue
-		if q.kind == Field.BARROW:
-			# Beim Schieben zeichnet die Figur die Karre, hier bleibt nur die Ladung
-			for name: String in ["Tub", "Wheel"]:
-				(n.get_node(name) as Node3D).visible = q.by == 0
-			n.global_transform = goal
-		elif q.kind == Field.CRATE and q.by == 0 and far > 0.02 and far < 6.0:       # der Kistenaufzug fährt erst hoch, dann hinein
+		if q.kind == Field.CRATE and q.by == 0 and far > 0.02 and far < 6.0:       # der Kistenaufzug fährt erst hoch, dann hinein
 			var at := n.global_position
 			if at.y < goal.origin.y - 0.02:
 				at.y = move_toward(at.y, goal.origin.y, delta * 1.2)
@@ -427,6 +483,13 @@ func _move_things(delta: float) -> void:
 			n.global_transform = Transform3D(n.global_basis.slerp(goal.basis, 1.0 - exp(-delta * 4.0)), at)
 		else:
 			n.global_transform = goal
+
+
+## Wo ein Ding gerade zu sehen ist, aufrecht und am Boden
+func where(id: int) -> Transform3D:
+	var x: Transform3D = _views[id].node.global_transform if _views.has(id) else site.field.things[id].at
+	var land := Panes.landing(get_world_3d(), x.origin + Vector3.UP * 0.9)
+	return Transform3D(Basis(Vector3.UP, x.basis.get_euler().y), land)
 
 
 ## Wo ein Spieler steht, mit Blickrichtung
@@ -439,8 +502,184 @@ func _holder(pid: int) -> Transform3D:
 
 func _own() -> void:
 	var p: Player = game.player
-	p.pushing = site.field.pushing(p.pid) >= 0
 	p.hauling = site.field.hauling(p.pid) >= 0
+	p.pushing = site.field.pushing(p.pid) >= 0
+	if p.pushing and _grips.is_empty():
+		for side in 2:
+			var arm := Arm.new()
+			var mirror := Node3D.new()
+			add_child(mirror)
+			mirror.add_child(arm)
+			arm.set_shadow(false)
+			_grips.append(arm)
+	for side in _grips.size():         # die eigenen Hände am Griff
+		var arm := _grips[side]
+		arm.visible = p.pushing
+		if not p.pushing:
+			continue
+		var s := 1.0 - side * 2.0
+		var flip := Vector3(s, 1, 1)
+		var body := Transform3D(Basis(Vector3.UP, p.yaw), p.cam.global_position)
+		(arm.get_parent() as Node3D).global_transform = body * Transform3D(Basis().scaled(flip), Vector3.ZERO)
+		var at: Vector3 = body.affine_inverse() * (_views[site.field.pushing(p.pid)].node.global_transform * Vector3(s * 0.34, 0.94, HANDLE))
+		arm.gloves(site.has(p.pid, "t0"))
+		arm.pose(Vector3(0.24, -0.36, 0.06), at * flip, Vector3.RIGHT, Vector3(0.8, -1.0, 0.1))
+
+
+var _grips: Array[Arm] = []
+
+
+# --- Kran ---
+
+const TOWER := 17.0
+const TRAVEL := 13.8               ## Höhe der Last beim Schwenken
+var _crane := {}                   ## {jib, trolley, rope, hook, load, mark, sound, angle, far, drop}
+
+
+func _build_crane() -> void:
+	var root := Node3D.new()
+	root.position = Field.CRANE
+	add_child(root)
+	var mast := MeshKit.new()
+	for x: float in [-0.45, 0.45]:
+		for z: float in [-0.45, 0.45]:
+			mast.box(Vector3(x, TOWER * 0.5, z), Vector3(0.10, TOWER, 0.10), Basis(), 0.01)
+	var n := 14
+	for i in n:
+		var y := TOWER * i / n
+		var up := TOWER / n
+		for k in 4:
+			var turn := Basis(Vector3.UP, k * PI * 0.5)
+			mast.tube(PackedVector3Array([turn * Vector3(-0.45, y, 0.45), turn * Vector3(0.45, y + up, 0.45)]), 0.022, 6)
+			mast.tube(PackedVector3Array([turn * Vector3(-0.45, y + up, 0.45), turn * Vector3(0.45, y + up, 0.45)]), 0.022, 6)
+	_show(root, mast.mesh(), Mats.safety())
+	var base := MeshKit.new()
+	base.box(Vector3(0, 0.20, 0), Vector3(2.4, 0.40, 2.4), Basis(), 0.03)
+	_show(root, base.mesh(), Mats.graphite())
+	_body(root, Vector3(0, 0.20, 0), Vector3(2.4, 0.40, 2.4), 1)
+	_body(root, Vector3(0, TOWER * 0.5, 0), Vector3(1.0, TOWER, 1.0), 1)
+	var jib := Node3D.new()                 # zeigt nach -z
+	jib.position.y = TOWER
+	root.add_child(jib)
+	var arm := MeshKit.new()
+	var long := Field.CRANE_FAR + 1.0
+	for x: float in [-0.40, 0.40]:
+		arm.box(Vector3(x, 0.10, -long * 0.5), Vector3(0.09, 0.09, long), Basis(), 0.01)
+		arm.box(Vector3(x, 0.10, 4.0), Vector3(0.09, 0.09, 8.0), Basis(), 0.01)
+	arm.box(Vector3(0, 0.95, -long * 0.5), Vector3(0.09, 0.09, long), Basis(), 0.01)
+	for i in 26:
+		var a := -long * i / 26.0
+		var b := -long * (i + 0.5) / 26.0
+		var c := -long * (i + 1) / 26.0
+		for x: float in [-0.40, 0.40]:
+			arm.tube(PackedVector3Array([Vector3(x, 0.10, a), Vector3(0, 0.95, b), Vector3(x, 0.10, c)]), 0.020, 6)
+	arm.tube(PackedVector3Array([Vector3(0, 0.1, 0), Vector3(0, 3.4, 0)]), 0.10, 8)
+	for z: float in [-long * 0.62, 7.6]:
+		arm.tube(PackedVector3Array([Vector3(0, 3.4, 0), Vector3(0, 0.95 if z < 0.0 else 0.12, z)]), 0.025, 6)
+	_show(jib, arm.mesh(), Mats.safety())
+	var dark := MeshKit.new()
+	dark.box(Vector3(0, -0.35, 6.9), Vector3(1.1, 1.1, 1.5), Basis(), 0.03)
+	dark.box(Vector3(0, 0.0, 0), Vector3(1.2, 0.16, 1.2), Basis(), 0.02)
+	_show(jib, dark.mesh(), Mats.graphite())
+	var cabin := MeshKit.new()
+	cabin.box(Vector3(0.95, -0.35, -0.6), Vector3(0.95, 1.25, 1.2), Basis(), 0.04)
+	_show(jib, cabin.mesh(), Mats.shell())
+	var trolley := _show(jib, _mesh("crane_trolley", func(k: MeshKit) -> void: k.box(Vector3.ZERO, Vector3(0.95, 0.16, 0.7), Basis(), 0.02)), Mats.graphite())
+	var rope := _show(self, _mesh("crane_rope", func(k: MeshKit) -> void: k.tube(PackedVector3Array([Vector3.ZERO, Vector3(0, -1, 0)]), 0.022, 6)), Mats.graphite())
+	var hook := Node3D.new()
+	add_child(hook)
+	_show(hook, _mesh("crane_hook", func(k: MeshKit) -> void:
+		k.box(Vector3(0, 0.62, 0), Vector3(0.22, 0.28, 0.16), Basis(), 0.03)
+		k.box(Vector3(0, 0.30, 0), Vector3(0.9, 0.06, 0.10), Basis(), 0.01)
+		k.tube(PackedVector3Array([Vector3(0, 0.5, 0), Vector3(0, 0.30, 0)]), 0.025, 8)
+		for x: float in [-0.42, 0.42]:
+			k.tube(PackedVector3Array([Vector3(x, 0.30, 0), Vector3(x, 0.0, 0)]), 0.016, 6)), Mats.dark())
+	var load := _show(hook, Panes.mesh(Site.BEAM), Panes.material(Site.BEAM))
+	load.visible = false
+	var mark := Node3D.new()
+	add_child(mark)
+	_show(mark, _mesh("crane_mark", func(k: MeshKit) -> void:
+		for x: float in [-1.0, 1.0]:
+			k.box(Vector3(x * 1.45, 0.012, 0), Vector3(0.07, 0.014, 1.5), Basis(), 0.002)
+			k.box(Vector3(0, 0.012, x * 0.72), Vector3(2.97, 0.014, 0.07), Basis(), 0.002)
+			k.box(Vector3(0, 0.012, 0), Vector3(0.07, 0.014, 0.6), Basis(Vector3.UP, x * PI * 0.25), 0.002)), Mats.glowing(UiKit.BRASS, 1.6)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sound := MoveSound.new()
+	hook.add_child(sound)
+	sound.setup(game.sounds, "crane_loop")
+	_crane = {"jib": jib, "trolley": trolley, "rope": rope, "hook": hook, "load": load, "mark": mark, "sound": sound, "angle": 0.6, "far": 8.0, "high": TRAVEL, "kind": -1}
+
+
+## Wo der Haken gerade hingehört, in der Welt: beim Regal am Lager warten, heben, schwenken, ablassen und wieder zurück
+func _hook_goal(c: Dictionary) -> Vector3:
+	var f := site.field
+	var pick := World.DEPOT + Yard.STEEL + Vector3(0, 1.9, 0)
+	var goal := f.drop_spot().origin + Vector3(0, [Plan.PANE.y, Plan.GIRDER.y, 0.05][maxi(c.kind, 0)], 0)
+	var work := f.crane_work()
+	var idle := f.crane_every() - work
+	var a := pick
+	var b := goal
+	var k: float = (c.t - idle) / work
+	if c.t < idle:
+		a = goal
+		b = pick
+		k = c.t / idle
+	k = clampf(k, 0.0, 1.0)
+	var turn := smoothstep(0.18, 0.68, k)
+	var high := maxf(a.lerp(b, turn).y, lerpf(a.y, TRAVEL, smoothstep(0.0, 0.22, k)) if k < 0.5 else lerpf(TRAVEL, b.y, smoothstep(0.62, 0.98, k)))
+	var from := Vector2(a.x - Field.CRANE.x, a.z - Field.CRANE.z)
+	var to := Vector2(b.x - Field.CRANE.x, b.z - Field.CRANE.z)
+	var way := Vector2.from_angle(lerp_angle(from.angle(), to.angle(), turn)) * maxf(2.0, lerpf(from.length(), to.length(), turn))
+	return Vector3(Field.CRANE.x + way.x, high, Field.CRANE.z + way.y)
+
+
+func _move_crane(delta: float) -> void:
+	if _crane.is_empty():
+		return
+	var c := site.field.crane
+	_crane.mark.visible = not c.is_empty()
+	var goal := Vector3(Field.CRANE.x + 2.0, TRAVEL, Field.CRANE.z - 9.0)
+	if not c.is_empty():
+		_crane.mark.global_transform = c.at
+		goal = _hook_goal(c)
+	var flat := Vector2(goal.x - Field.CRANE.x, goal.z - Field.CRANE.z)
+	var soft := 1.0 - exp(-delta * 7.0)
+	var before := Vector3(_crane.angle * 9.0, _crane.high, _crane.far)
+	_crane.angle = lerp_angle(_crane.angle, atan2(-flat.x, -flat.y), soft)
+	_crane.far = lerpf(_crane.far, flat.length(), soft)
+	_crane.high = lerpf(_crane.high, goal.y, soft)
+	_crane.sound.move(before.distance_to(Vector3(_crane.angle * 9.0, _crane.high, _crane.far)) / maxf(delta, 0.001) / 5.0)
+	_crane.jib.rotation.y = _crane.angle
+	_crane.trolley.position = Vector3(0, 0.02, -_crane.far)
+	var top: Vector3 = _crane.trolley.global_position
+	_crane.hook.global_position = Vector3(top.x, _crane.high, top.z)
+	_crane.rope.global_transform = Transform3D(Basis.from_scale(Vector3(1, top.y - _crane.high - 0.7, 1)), top)
+	var kind: int = c.get("kind", -1)
+	if kind != _crane.kind:
+		if _crane.kind >= 0 and kind < 0 and not c.is_empty():
+			_set_down(top)
+		_crane.kind = kind
+		if kind >= 0:
+			_crane.load.mesh = Panes.mesh(kind)
+			_crane.load.material_override = Panes.material(kind)
+	_crane.load.visible = kind >= 0
+	if kind >= 0:
+		var turn: Basis = Basis((c.at as Transform3D).basis)
+		_crane.hook.global_basis = turn
+		_crane.load.transform = Transform3D(Basis(), Vector3(0, -Panes.dims(kind).y, 0)) if kind != Site.PLATE else Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, -0.02, 0.65))
+
+
+## Last abgesetzt
+func _set_down(at: Vector3) -> void:
+	var s := AudioStreamPlayer3D.new()
+	s.stream = load("res://sounds/crane_set_%d.wav" % (randi() % 2))
+	s.bus = &"Work"
+	s.unit_size = 6.0
+	s.max_distance = 50.0
+	s.volume_db = -8.0
+	add_child(s)
+	s.global_position = Vector3(at.x, _crane.high, at.z)
+	s.play()
+	s.finished.connect(s.queue_free)
 
 # --- Robos ---
 
@@ -478,7 +717,8 @@ func _move_bot(b: Dictionary, v: Dictionary, delta: float) -> void:
 			on[u] = u in ["rk", "rh"] and site.has(b.own, u)
 		on.v0 = true
 		var tiers := [0, 0, 0]
-		tiers[b.act] = site.tier(b.own, b.act)
+		if b.act < 3:
+			tiers[b.act] = site.tier(b.own, b.act)
 		r.equip(on, tiers)
 		for i in 3:                    # jeder Robo hat nur sein eigenes Werkzeug
 			if i != b.act and r._belt[i]:
@@ -494,19 +734,26 @@ func _move_bot(b: Dictionary, v: Dictionary, delta: float) -> void:
 	var working: bool = b.state == Field.WORK and b.part >= 0 and b.part < game.views.size()
 	r.spot = []
 	r.action = -1
+	r.welding = b.act == Plan.WELD
+	r.arc = false
 	var look := dir
 	if working:
 		var view: PartView = game.views[b.part]
 		var eye := r.global_position + Vector3(0, 0.9, 0)
 		var act := site.act(b.part)
-		if act == b.act:
+		if act == Plan.WELD and b.act == act:
+			var s := view.weld_spot(maxi(site.open_screw(b.part), 0))
+			r.spot = [s.origin, s.basis.z, s.basis.y] as Array[Vector3]
+			r.arc = true
+			look = s.origin - r.global_position
+		elif act == b.act:
 			r.action = act
 			if act == Plan.SAW:
 				var c := view.cut_spot(eye)
 				r.spot = [c.pos, c.normal, c.along]
 				r.through = c.through
 			elif act == Plan.SCREW:
-				var s := view.screw_spot()
+				var s := view.screw_spot(site.field.bot_screw(b))
 				r.spot = [s.origin, s.basis.y, s.basis.x]
 			else:
 				var part := view.part
@@ -529,8 +776,8 @@ func _move_bot(b: Dictionary, v: Dictionary, delta: float) -> void:
 		v.yaw = lerp_angle(v.yaw, atan2(-look.x, -look.z), 1.0 - exp(-delta * 9.0))
 	r.rotation.y = v.yaw
 	r.swing += delta
-	r.tool = b.act
-	r.tier = site.tier(b.own, b.act)
+	r.tool = b.act if b.act < 3 else 0
+	r.tier = site.tier(b.own, b.act) if b.act < 3 else 0
 	r.pitch = clampf(atan2(look.y - 0.9, Vector2(look.x, look.z).length()), -1.1, 0.8) if working else 0.0
 	r.velocity = Basis(Vector3.UP, -v.yaw) * Vector3(moved.x, 0, moved.z) / BOT_SIZE + Vector3(0, moved.y, 0)
 	var part: Plan.Part = site.plan.parts[b.part] if working else null

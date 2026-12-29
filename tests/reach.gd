@@ -40,7 +40,7 @@ func _ready() -> void:
 		var missed := _missed(id, act)
 		if missed:
 			bad += 1
-			print("nicht anzuvisieren: %d %s %s: %s" % [id, s.plan.parts[id].label, (Worker.NAMES + ["Glass"])[act], missed])
+			print("nicht anzuvisieren: %d %s %s: %s" % [id, s.plan.parts[id].label, (Worker.NAMES + ["Glass", "Weld"])[act], missed])
 		var from := _find(id, act, spots)
 		checked += 1
 		if from == Vector3.INF:
@@ -48,7 +48,7 @@ func _ready() -> void:
 			var near := INF
 			for q in spots:
 				near = minf(near, (q + Vector3(0, Player.EYE, 0)).distance_to(game.views[id].screw_spot().origin if act == Plan.SCREW else (game.views[id].cut_spot(q).pos if act == Plan.SAW else game.views[id].global_position)))
-			print("unerreichbar: %d %s %s bei %s, nächster Platz %.2f m" % [id, s.plan.parts[id].label, (Worker.NAMES + ["Glass"])[act], s.plan.parts[id].xform.origin, near])
+			print("unerreichbar: %d %s %s bei %s, nächster Platz %.2f m" % [id, s.plan.parts[id].label, (Worker.NAMES + ["Glass", "Weld"])[act], s.plan.parts[id].xform.origin, near])
 		while s.act(id) == act:
 			s.push(1, id)
 	print("%d Arbeitsgänge geprüft, %d Standplätze zuletzt" % [checked, spots.size()])
@@ -67,7 +67,7 @@ func _spots() -> Array[Vector3]:
 	q.shape = shape
 	q.collision_mask = 1
 	var cells := {}
-	for ix in range(-20, 21):
+	for ix in range(-20, 36):        # rechts steht der Unterstand
 		for iz in range(-20, 25):
 			var a: Vector3 = game.plan.center + Vector3(ix * CELL, 7.0, iz * CELL)
 			var here: Array[Vector3] = []
@@ -160,6 +160,21 @@ func _missed(id: int, act: int) -> String:
 func _find(id: int, act: int, spots: Array[Vector3]) -> Vector3:
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
 	var v: PartView = game.views[id]
+	if act == Plan.WELD:            # jede Naht braucht einen Platz, der nah genug und auf der richtigen Seite ist
+		var found := Vector3.INF
+		for i in v.part.seams.size():
+			found = Vector3.INF
+			for s in spots:
+				var eye := s + Vector3(0, Player.EYE, 0)
+				var a := v.to_global(v.part.seams[i].a)
+				var b := v.to_global(v.part.seams[i].b)
+				if maxf(eye.distance_to(a), eye.distance_to(b)) < Worker.HOLD and v.aim_seam(eye, (a - eye).normalized(), i).seam == i:
+					found = s
+					break
+			if found == Vector3.INF:
+				print("Naht %d" % i)
+				return found
+		return found
 	for s in spots:
 		var eye := s + Vector3(0, Player.EYE, 0)
 		if eye.distance_to(v.global_position) > Worker.REACH + 2.5:

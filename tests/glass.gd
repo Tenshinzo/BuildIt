@@ -11,13 +11,14 @@ func _ready() -> void:
 	var s: Site = game.site
 	var p: Player = game.player
 	var w: Worker = game.worker
-	check(not game.views[-1].visible, "Der Tisch ist am Anfang noch nicht zu sehen")
+	var table: PartView = game.views.filter(func(v: PartView) -> bool: return v.part.label.to_lower().begins_with("table"))[0]
+	check(not table.visible, "Der Tisch ist am Anfang noch nicht zu sehen")
 	while s.stage < 3:
 		for q in s.plan.parts:
 			if q.stage < 3:
 				_finish(q.id)
 		await get_tree().process_frame
-	check(game.views[-1].visible, "Jetzt ist der Tisch zu sehen")
+	check(table.visible, "Jetzt ist der Tisch zu sehen")
 	for q in s.plan.parts:
 		if q.label == "Window frame":
 			_finish(q.id)
@@ -28,29 +29,29 @@ func _ready() -> void:
 	await aim(rack)
 	await _shot("glass_rack")
 	check(w.use.has("rack"), "Gestell ist anvisiert")
-	await tap(KEY_E)
+	await click()
 	check(s.carrying(1) >= 0, "Scheibe in den Händen")
 	await aim(World.DEPOT + Vector3(0, 0, 0.5))
 	await _shot("glass_carry")
-	await tap(KEY_E)
+	await right()
 	check(s.carrying(1) < 0 and s.panes.size() == 1, "Abgestellt")
 	var id: int = s.panes.keys()[0]
 	await _wait(0.3)
 	await aim(s.panes[id].at.origin + Vector3(0, 0.9, 0))
 	await _shot("glass_down")
 	check(w.use.get("pane", -1) == id, "Abgestellte Scheibe ist anvisiert")
-	await tap(KEY_E)
+	await click()
 	check(s.carrying(1) == id, "Wieder aufgehoben")
 	check(await walk(Vector3(0, 0, 5.5), 0.35, 20.0) and await walk(Vector3(0.0, 0, -1.0)), "Durch die Tür getragen")
 	check(s.carrying(1) == id, "Die Türschwelle hält das Glas aus")
 	await aim(game.views[slot].global_position)
 	await _shot("glass_slot")
 	check(w.use.get("slot", -1) == slot, "Fenster ist anvisiert")
-	await tap(KEY_E)
+	await tap(KEY_F)
 	check(s.act(slot) == Plan.SCREW and s.panes.is_empty(), "Eingesetzt")
 	await _shot("glass_in")
 	s.pane_take(1)
-	await _put(Vector3(3.6, 1.95, 0.0))
+	await _put(Vector3(7.0, 0.05, 0.0))
 	var broken := [0]
 	s.pane_broken.connect(func(_i: int, _at: Transform3D) -> void: broken[0] += 1)
 	var loud := [0]

@@ -9,7 +9,7 @@ var player: Player
 var worker: Worker
 var show_fps := false
 
-var _money := UiKit.title("€0", 46)
+var _money := Purse.new(46)
 var _stage := UiKit.label("", 21)
 var _bar := ProgressBar.new()
 var _count := UiKit.label("", 16, UiKit.MUTED)
@@ -31,7 +31,8 @@ var _feed := VBoxContainer.new()
 var _gift := {}                 ## laufende Übergabe: gleiche Lieferungen zählen zusammen
 var net: Net
 var gadgets: Gadgets
-var _gadget := UiKit.label("", 18)
+var _gadget := GadgetBar.new()
+var guide: Guide               ## rückt nach oben, solange die Geräteanzeige darunter Platz braucht
 var _boosts := UiKit.label("", 17, UiKit.GOOD)
 var _earned := UiKit.label("", 18, UiKit.GOOD)
 var _count_wait := 0.0
@@ -88,12 +89,10 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	add_child(_mic)
 
 	_build_belt()
-	for l: Label in [_gadget, _boosts, _earned]:
+	for l: Label in [_boosts, _earned]:
 		l.add_theme_constant_override("outline_size", 6)
 		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
-	_gadget.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_low.add_child(_gadget)
-	_low.move_child(_gadget, 0)
+	add_child(_gadget)
 	_boosts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_low.add_child(_boosts)
 	_low.move_child(_boosts, 0)
@@ -165,7 +164,7 @@ func _build_belt() -> void:
 		cell.add_child(name_label)
 		row.add_child(pc)
 		_tools.append(pc)
-		_slots.append([name_label, n, icon])
+		_slots.append([name_label, n, icon, key])
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 12)
 	low.add_child(line)
@@ -266,7 +265,7 @@ func announce(title: String, sub: String, seconds := 5.0) -> void:
 
 ## Geld, das nicht direkt aus der Arbeit kommt, kurz unter der Kasse
 func earn(what: String, amount: float) -> void:
-	_earned.text = "%s  +€%s" % [what, ("%.2f" if amount < 10.0 else "%.0f") % amount]
+	_earned.text = "%s  +%s" % [what, UiKit.nuts(amount)]
 	_earned.visible = true
 	_earned.modulate.a = 1.0
 	var t := create_tween()
@@ -284,7 +283,7 @@ func _boosting() -> String:
 	if p.coffee > 0.0:
 		out.append("Coffee  %d:%02d" % [int(p.coffee) / 60, int(p.coffee) % 60])
 	if p.boost > 1.03:
-		out.append("Speed +%d %%" % roundi((p.boost - 1.0) * 100.0))
+		out.append("Speed +%d%%" % roundi((p.boost - 1.0) * 100.0))
 	if player.site.has(player.pid, "mj") and (player.fuel < 0.99 or player.flown):
 		out.append("Jetpack  %d %%" % roundi(player.fuel * 100.0))
 	return "     ".join(out)
@@ -292,29 +291,31 @@ func _boosting() -> String:
 
 ## Restliste: offene Teile des Abschnitts je Tätigkeit
 func _remaining() -> String:
-	var n := [0, 0, 0, 0]
+	var n := [0, 0, 0, 0, 0]
 	for p in site.plan.parts:
 		if p.stage == site.stage and not site.is_done(p.id):
 			for i in range(site.step(p.id), p.steps.size()):
 				n[p.steps[i].act] += 1
 	var out := PackedStringArray()
-	for i in 4:
+	for i in 5:
 		if n[i]:
-			out.append("%s %d" % [["Hammer", "Saw", "Screw", "Glass"][i], n[i]])
+			out.append("%s %d" % [["Hammer", "Saw", "Screw", "Fit", "Weld"][i], n[i]])
 	return "Left:  " + "   ".join(out)
 
 
 func _process(delta: float) -> void:
 	if site == null:
 		return
-	_gadget.text = gadgets.hint() if gadgets and player.active else ""
-	_gadget.visible = _gadget.text != ""
+	var hint: String = Keys.text(gadgets.hint()) if gadgets and player.active else ""
+	_gadget.show_gadget(gadgets.icon() if hint else "", hint)
+	if guide:
+		guide.lift(_gadget.height())
 	_boosts.text = _boosting()
 	_boosts.visible = _boosts.text != ""
 	_shown_money = lerpf(_shown_money, site.money, 1.0 - exp(-delta * 10.0))
 	if absf(_shown_money - site.money) < 0.5:
 		_shown_money = site.money
-	_money.text = UiKit.euro(_shown_money)
+	_money.amount = _shown_money
 	if site.finished():
 		var small := site.plan.kind == Plan.BIRDHOUSE
 		_stage.text = "Birdhouse finished" if small else "House finished"
@@ -347,11 +348,14 @@ func _process(delta: float) -> void:
 		_slots[i][2].show_tool(i, site.tier(pid, i))
 		var bag: int = site.players[pid].bag[i]
 		_slots[i][0].text = tool_name(i)
+		_slots[i][3].text = Keys.label(["hammer", "saw", "screw"][i])
 		_slots[i][1].text = str(bag)
 		_slots[i][1].add_theme_color_override("font_color", UiKit.PAPER if site.supplied(pid, i) else UiKit.BAD)
 	_cap.text = "Bag  %d / %d" % [site.carried(pid), site.capacity(pid)]
 	_bag.queue_redraw()
-	_prompt.text = _hint()
+	_prompt.text = Keys.text(_hint())
+	if worker.can_whack():
+		_prompt.text += "     [Click]  Shove"
 	_pop = move_toward(_pop, 0.0, delta * 3.0)
 	_voices()
 	_measure(delta)
@@ -363,12 +367,17 @@ func _voices() -> void:
 	_mic.visible = net != null and mic != null and net.active()
 	if not _mic.visible:
 		return
-	_mic.text = "[V]  Microphone off" if not mic.enabled else ("[V]  Microphone on   •))" if mic.sending else "[V]  Microphone on")
-	_mic.add_theme_color_override("font_color", UiKit.MUTED if not mic.enabled else (UiKit.GOOD if mic.sending else UiKit.PAPER))
+	_mic.text = "[{mic}]  Microphone off" if not mic.enabled else ("[{mic}]  Microphone on   •))" if mic.sending else "[{mic}]  Microphone on")
+	if site.has(player.pid, "wt"):
+		_mic.text += "\n[{radio}]  On the radio" + ("   •))" if mic.sending else "") if player.on_air else "\n[{radio}]  Hold to use the radio"
+	_mic.text += "\n[{chat}]  Chat     [{mark}]  Marker"
+	_mic.text = Keys.text(_mic.text)
+	_mic.add_theme_color_override("font_color", UiKit.GOOD if player.on_air else UiKit.MUTED if not mic.enabled else (UiKit.GOOD if mic.sending else UiKit.PAPER))
 	for pid: int in _names:
 		if net.people.has(pid):
-			var on: bool = mic.sending if pid == player.pid else net.mates.has(pid) and net.mates[pid].voice.talking > 0.0
-			_names[pid].text = net.people[pid].name + _stock(pid) + ("   •))" if on else ("   (muted)" if net.muted.has(pid) else ""))
+			var radio: bool = player.on_air and mic.sending if pid == player.pid else net.mates.has(pid) and net.mates[pid].radio.talking > 0.0
+			var on: bool = radio or (mic.sending if pid == player.pid else net.mates.has(pid) and net.mates[pid].voice.talking > 0.0)
+			_names[pid].text = net.people[pid].name + _stock(pid) + ("   radio •))" if radio else "   •))" if on else ("   (muted)" if net.muted.has(pid) else ""))
 
 
 ## Materialfunk: was ein Mitspieler dabeihat und was ihm ausgeht
@@ -384,8 +393,8 @@ func _stock(pid: int) -> String:
 
 
 func tool_name(i: int) -> String:
-	if i == Plan.PLACE:
-		return "glass pane"
+	if i >= Plan.PLACE:
+		return "a piece from the rack" if i == Plan.PLACE else "the welding set"
 	var t := site.tier(player.pid, i)
 	return Upgrades.find(Site.TOOL_UPGRADE[i][t - 1]).name if t > 0 else ACTION[i]
 
@@ -396,7 +405,7 @@ func _missing() -> String:
 	for p in site.plan.parts:
 		if p.stage == site.stage and not site.is_done(p.id):
 			var a := site.act(p.id)
-			lines.append("%s: %s" % [p.label, tool_name(a).to_lower() if site.is_open(p.id) else "waits for the others"])
+			lines.append("%s: %s" % [p.label, (PIECE[p.piece()] if a == Plan.PLACE else tool_name(a).to_lower()) if site.is_open(p.id) else "waits for the others"])
 	return "Still missing\n" + "\n".join(lines)
 
 
@@ -415,43 +424,74 @@ func _measure(delta: float) -> void:
 		_times.clear()
 
 
+const PIECE: Array[String] = ["glass pane", "steel beam", "steel plate"]
+
+
 func _hint() -> String:
 	if not player.active:
 		return ""
 	if player.stun > 0.0:
 		return "Ouch! That was a long way down"
+	if player.rifle:
+		return ""
+	if worker.weld >= 0:
+		if worker.too_far and worker.weld_at.get("seam", -1) >= 0:
+			return "Step closer     [{use}]  Put the welding set back"
+		return "[Hold left mouse]  Follow the red line     [{use}]  Put the welding set back" if not player.arc else ""
 	if site.carrying(player.pid) >= 0:
+		var kind := site.holds(player.pid)
+		if worker.use.has("cart"):
+			var more := "[Left mouse]  Take a second one     " if site.can_hold(player.pid, kind) and site.field.on_cart(worker.use.cart, kind) == kind else ""
+			return more + ("The cart is full" if site.field.load_of(worker.use.cart) >= Field.CART_ROOM else ("[Right mouse]  Put it on the cart" if kind != Site.GLASS else "The cart is for steel only"))
 		if worker.use.has("slot"):
-			return "[E]  Fit the pane"
-		return "[E]  Put it back" if worker.use.has("rack") else "[E]  Set the pane down"
+			var part: Plan.Part = site.plan.parts[worker.use.slot]
+			return "[Left mouse]  Fit the %s" % PIECE[kind] if site.fits(player.pid, part.id) else "%s     needs a %s" % [part.label, PIECE[part.piece()]]
+		if worker.use.get("rack", -1) == kind:
+			return ("[Left mouse]  Take a second one     " if site.can_hold(player.pid, kind) else "") + "[Right mouse]  Put %s back" % ("one" if site.panes[site.carrying(player.pid)].n > 1 else "it")
+		if worker.use.has("pane") and site.panes.has(worker.use.pane) and site.can_hold(player.pid, site.panes[worker.use.pane].kind):
+			return "[Left mouse]  Take a second one     [Right mouse]  Set the %s down" % PIECE[kind]
+		if site.paired(player.pid):
+			return "[Right mouse]  Let go of your end"
+		return "[Right mouse]  Set the %s down%s" % [PIECE[kind], "     Slow alone. A teammate can take the other end" if site.slowed(player.pid) and net and net.mates else ""]
 	if worker.use.has("thing") and site.field.things.has(worker.use.thing):
 		return _thing_hint(worker.use.thing)
-	if player.pushing:
-		if worker.use.has("supply"):
-			var full := site.space(player.pid) <= 0
-			return "The wheelbarrow is full" if full else "[E]  Hold to load %s     (%d of %d)" % [Yard.NAMES[worker.use.supply].to_lower(), Field.BARROW_SIZE - site.space(player.pid), Field.BARROW_SIZE]
-		return "Take the wheelbarrow to a supply pile or to a crate"
 	if player.hauling:
-		return ""
+		var id := site.field.hauling(player.pid)
+		if id < 0 or not worker.use.has("supply"):      # eben abgestellt weiß die Figur es ein Bild später
+			return ""
+		var m: String = Yard.NAMES[worker.use.supply].to_lower()
+		var load := "This crate is full" if site.space(player.pid) <= 0 else "[Hold left mouse]  Fill with %s" % m
+		return "%s   (%d of %d)\n%s     [Hold right mouse]  Put %s back" % [_inside(id), site.field.load_of(id), site.field.room(id), load, m]
+	if worker.use.has("cart") and site.field.things.has(worker.use.cart):
+		var bag: Array = site.field.things[worker.use.cart].bag
+		var kind := site.field.on_cart(worker.use.cart, worker.use.kind)
+		return "Steel cart   %d beams, %d plates\n%s[{carry}]  Push it" % [bag[0], bag[1], "[Left mouse]  Take a %s     " % PIECE[kind] if kind >= 0 else ""]
+	if worker.use.has("weld"):
+		return "%s     [{use}]  Take the welding set" % site.plan.parts[worker.use.weld].label
 	if worker.use.has("lift"):
-		return "[E]  Move the lift"
+		return "[{use}]  Move the lift"
 	if worker.use.has("zip"):
-		return "[E]  Ride the zip line"
+		return "[{use}]  Ride the zip line"
 	if worker.use.has("rack"):
-		return "[E]  Take a glass pane" if site.panes.size() < Site.MAX_PANES else "%d loose panes are enough. Use those first" % Site.MAX_PANES
-	if worker.use.has("pane"):
-		return "[E]  Pick up the pane"
+		var steel: bool = worker.use.rack != Site.GLASS
+		var most := Site.MAX_STEEL if steel else Site.MAX_PANES
+		return "[Left mouse]  Take a %s" % PIECE[worker.use.rack] if site.loose(steel) < most else "%d loose %s are enough. Use those first" % [most, "steel parts" if steel else "panes"]
+	if worker.use.has("pane") and site.panes.has(worker.use.pane):
+		return "[Left mouse]  Pick up the %s" % PIECE[site.panes[worker.use.pane].kind]
 	if worker.use.has("slot"):
-		return "%s     needs a pane from the glass rack" % site.plan.parts[worker.use.slot].label
+		var part: Plan.Part = site.plan.parts[worker.use.slot]
+		return "%s     needs a %s from the %s rack" % [part.label, PIECE[part.piece()], "glass" if part.piece() == Site.GLASS else "steel"]
 	if worker.use.has("bench"):
-		return "[E]  Open workbench"
+		return "[{use}]  Open workbench"
 	if worker.use.has("coffee"):
-		return "[E]  Have a coffee"
+		return "[{use}]  Have a coffee"
 	if worker.use.has("supply"):
 		var m: String = Yard.NAMES[worker.use.supply].to_lower()
 		if site.carried(player.pid) >= site.capacity(player.pid):
-			return "Bag is full     [Q]  Put %s back" % m
-		return "[E]  Hold to take %s     [Q]  Put back" % m
+			return "Bag is full     [Hold right mouse]  Put %s back" % m
+		return "[Hold left mouse]  Take %s     [Hold right mouse]  Put back" % m
+	if worker.use.has("end") and net and net.people.has(worker.use.end) and site.holds(worker.use.end) >= 0:
+		return "[{use}]  Help %s carry the %s" % [net.people[worker.use.end].name, PIECE[site.holds(worker.use.end)]]
 	if worker.use.has("mate") and net and net.people.has(worker.use.mate):
 		var to: int = worker.use.mate
 		var m: String = Yard.NAMES[worker.tool].to_lower()
@@ -460,9 +500,9 @@ func _hint() -> String:
 			return "%s has a full bag" % who
 		if site.players[player.pid].bag[worker.tool] <= 0:
 			return "%s     you have no %s to give" % [who, m]
-		return "[E]  Hold to give %s to %s   (has %d)" % [m, who, site.players[to].bag[worker.tool]]
+		return "[Hold right mouse]  Give %s to %s   (has %d)" % [m, who, site.players[to].bag[worker.tool]]
 	if worker.target >= 0:
-		if not site.supplied(player.pid, worker.tool):
+		if not site.supplied(player.pid, worker.tool, worker.target):
 			return "Out of %s. Get more at the supply yard" % Yard.NAMES[worker.tool].to_lower()
 		if worker.too_far:
 			return "Step closer"
@@ -474,24 +514,24 @@ func _hint() -> String:
 	if worker.other >= 0:
 		var a := site.act(worker.other)
 		if a >= 0:
-			return "%s     needs the %s  [%d]" % [site.plan.parts[worker.other].label, tool_name(a).to_lower(), a + 1]
+			return "%s     needs the %s  [%s]" % [site.plan.parts[worker.other].label, tool_name(a).to_lower(), Keys.label(["hammer", "saw", "screw"][a])]
 	return ""
 
 
-func _thing_hint(id: int) -> String:
+func _inside(id: int) -> String:
 	var bag: Array = site.field.things[id].bag
-	var barrow: bool = site.field.things[id].kind == Field.BARROW
-	var inside := "%s   %d stone, %d wood, %d screws" % ["Wheelbarrow" if barrow else "Crate", bag[0], bag[1], bag[2]]
+	return "Crate   %d stone, %d wood, %d screws" % [bag[0], bag[1], bag[2]]
+
+
+func _thing_hint(id: int) -> String:
+	var inside := _inside(id)
 	var m: String = Yard.NAMES[worker.tool].to_lower()
-	if player.pushing:
-		return inside + "\n[Q]  Hold to unload     [E]  Hold to load"
-	if player.hauling:
-		return inside
-	inside += "\n[E]  Take %s     [Q]  Put %s in" % [m, m]
-	if not barrow:
-		inside += "     [G]  Carry"
-		if site.shared.has("vx"):
-			inside += "\n[R]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")
+	if player.hauling:           # von Kiste zu Kiste
+		return inside + "\n[Hold left mouse]  Load     [Hold right mouse]  Unload"
+	inside += "\n" + ("" if worker.target >= 0 else "[Hold left mouse]  Take %s     " % m) + "[Hold right mouse]  Put %s in" % m
+	inside += "     [{carry}]  Carry"
+	if site.shared.has("vx"):
+		inside += "\n[{drone}]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")
 	return inside
 
 
@@ -522,6 +562,9 @@ func _draw() -> void:
 	if _pop > 0.0:
 		var col := UiKit.BRASS if _pop_good else Color(1, 1, 1)
 		draw_arc(c, 22.0 + (1.0 - _pop) * (26.0 if _pop_good else 8.0), 0, TAU, 48, Color(col, _pop * (0.95 if _pop_good else 0.35)), 3.5 if _pop_good else 1.5, true)
+	if worker.weld >= 0:             # Ring wie beim Sägen: golden heißt ruhige Hand
+		draw_arc(c, 16.0, 0, TAU, 40, Color(Mats.TONES[Plan.WELD].lerp(UiKit.BRASS, worker.accuracy), 0.45 + 0.5 * worker.accuracy), 2.0 + 2.0 * worker.accuracy, true)
+		return
 	if worker.target < 0:
 		return
 	var tone := Mats.TONES[worker.tool]

@@ -1,11 +1,14 @@
 class_name Gadgets
 extends Node
-## Alles, was man mit einer Taste auslöst: Das Auswahlrad auf der Mausradtaste oder B wählt eines der gekauften Geräte, G benutzt es.
+## Alles, was man mit einer Taste auslöst: Das Auswahlrad auf der Mausradtaste oder B wählt eines der gekauften Geräte, F benutzt es.
+## Schaut man etwas an, das man benutzen kann, gilt F dafür. G trägt Kisten.
+## Mit „Unequip“ ist kein Gerät gewählt, dann kann F auch keines aus Versehen auslösen.
 
 ## Kennung des Upgrades -> Hinweis
 const LIST := {
 	"vk": "Set down the crate",
-	"vs": "Grab the wheelbarrow",
+	"wl": "Set down the steel cart",
+	"wk": "Mark a spot for the crane",
 	"vd": "Call the drone",
 	"ms": "Fire the grappling hook",
 	"mz": "Set the zip line",
@@ -15,7 +18,10 @@ const LIST := {
 	"im": "Set down the floodlight mast",
 	"iv": "Preview this section",
 	"if": "Colour filter",
+	"sn": "Get out the sniper rifle",
 }
+const WIDE := "      "           ## trennt im Hinweis das Gerät vom Rad
+const NONE := "none"             ## Feld „Unequip“
 const RECALL := 600.0
 const RECALL_BACK := 120.0       ## so lange kann man zurückspringen
 const HOOK := 20.0
@@ -46,7 +52,25 @@ func owned() -> Array[String]:
 	return out
 
 
+## Felder des Rads: oben immer „Unequip“, danach die Geräte. Leer, solange man keines besitzt.
+func choices() -> Array[String]:
+	var out := owned()
+	if out:
+		out.push_front(NONE)
+	return out
+
+
+## Das gewählte Gerät, NONE nach „Unequip“, leer ohne Geräte
+func _chosen() -> String:
+	var all := choices()
+	if current not in all:
+		current = "" if all.is_empty() else all[1]
+	return current
+
+
 func choose(id: String) -> void:
+	if id != "sn":
+		game.prank.put_away()
 	if id != current:
 		current = id
 		_first = Vector3.INF
@@ -54,32 +78,48 @@ func choose(id: String) -> void:
 
 
 func next() -> void:
-	var all := owned()
-	if all.is_empty():
-		return
-	if all.size() > 1:
-		choose(all[(all.find(current) + 1) % all.size()])
+	var all := choices()
+	if all:
+		choose(all[(all.find(_chosen()) + 1) % all.size()])
+
+
+## Welches Symbol zum Hinweis gehört
+func icon() -> String:
+	var pid: int = game.player.pid
+	if game.site.field.hauling(pid) >= 0:
+		return "vk"
+	if game.site.field.pushing(pid) >= 0:
+		return "wl"
+	return "sn" if game.prank.out else _chosen()
 
 
 ## Text für die Anzeige, leer ohne Geräte
 func hint() -> String:
-	var all := owned()
-	if all.is_empty():
+	if _chosen() == "":
 		return ""
-	if current not in all:
-		current = all[0]
 	var site: Site = game.site
 	var p: Player = game.player
-	var text: String = LIST[current]
 	if site.field.hauling(p.pid) >= 0:
-		return "[G]  Set the crate down"
+		return "[{carry}]  Set the crate down"
+	if site.field.pushing(p.pid) >= 0:
+		return "[{carry}]  Let go of the cart"
+	if game.prank.out:
+		return game.prank.hint()
+	if current == NONE:
+		return "No gadget selected      [Hold {wheel}]  Choose"
+	var text: String = LIST[current]
 	match current:
 		"vk":
 			if site.field.count(Field.CRATE) >= site.field.most(Field.CRATE):
 				text = "Move an empty crate here"
-		"vs":
-			if p.pushing:
-				text = "Let go of the wheelbarrow"
+		"wl":
+			if site.field.count(Field.CART):
+				text = "Move the empty cart here"
+		"wk":
+			if not site.field.crane.is_empty():
+				var h := _aim(40.0)
+				if h and site.field.near_crane(h.position):
+					text = "Remove the crane spot"
 		"vd":
 			var wait: float = site.players[p.pid].drone
 			text = "Drone is back in %d s" % ceili(wait) if wait > 0.0 else "Drone: bring %s" % Yard.NAMES[game.worker.tool].to_lower()
@@ -95,7 +135,7 @@ func hint() -> String:
 				text = "Recall to the workbench"
 		"if":
 			text = "Colour filter: %s" % ("on" if filter else "off")
-	return "[G]  %s%s" % [text, "      [Hold middle mouse]  Choose" if all.size() > 1 else ""]
+	return "%s%s%s" % ["" if game.worker.can_use() else "[{use}]  ", text, "      [Hold {wheel}]  Choose"]
 
 
 func _process(delta: float) -> void:
@@ -143,53 +183,75 @@ func _floor() -> Transform3D:
 func use() -> void:
 	var f: Field = game.site.field
 	var pid: int = game.player.pid
-	if f.hauling(pid) >= 0:                   # die getragene Kiste abstellen, egal welches Gerät gewählt ist
+	if game.prank.out:
+		game.prank.put_away()
+		return
+	if f.hands(pid) >= 0:                   # die getragene Kiste abstellen, egal welches Gerät gewählt ist
 		var at := _floor()
+		var cart := f.pushing(pid)
+		if cart >= 0:                         # der Wagen bleibt stehen, wo er ist
+			at = game.gear.where(cart)
 		var ok := at.origin.is_finite() and f.let_go(pid, at)
-		game.sounds.play("take_wood" if ok else "deny")
+		game.sounds.play(("set_steel" if cart >= 0 else "take_wood") if ok else "deny")
 		return
-	var aimed: int = game.worker.use.get("thing", -1)
-	if f.things.has(aimed) and f.things[aimed].kind == Field.CRATE:
-		game.sounds.play("take_wood" if f.grab(pid, aimed) else "deny")
+	if _chosen() in ["", NONE]:
 		return
-	var all := owned()
-	if all.is_empty():
-		return
-	if current not in all:
-		current = all[0]
 	if not _do(current):
 		game.sounds.play("deny")
+
+
+## G: Kiste nehmen und wieder abstellen
+func carry() -> void:
+	var f: Field = game.site.field
+	var pid: int = game.player.pid
+	if game.prank.out:
+		return
+	if f.hands(pid) >= 0:
+		use()
+		return
+	var aimed: int = game.worker.use.get("thing", -1)
+	if game.worker.use.has("cart"):
+		game.worker.stop_weld()
+		game.sounds.play("take_steel" if f.grab(pid, game.worker.use.cart) else "deny")
+	elif f.things.has(aimed) and f.things[aimed].kind == Field.CRATE:
+		game.sounds.play("take_wood" if f.grab(pid, aimed) else "deny")
 
 
 func _do(id: String) -> bool:
 	var site: Site = game.site
 	var p: Player = game.player
 	var f := site.field
-	if site.busy(p.pid) and id not in ["vs", "if", "iv", "ro", "vd"]:
+	if site.busy(p.pid) and id not in ["if", "iv", "ro", "vd"]:
 		return false
 	match id:
-		"vk", "ia", "im":
+		"vk", "ia", "im", "wl":
 			var at := _floor()
 			if not at.origin.is_finite():
 				return false
-			var ok := f.place(p.pid, {"vk": Field.CRATE, "ia": Field.LAMP, "im": Field.MAST}[id], at)
+			var ok := f.place(p.pid, {"vk": Field.CRATE, "ia": Field.LAMP, "im": Field.MAST, "wl": Field.CART}[id], at)
 			if ok:
-				game.sounds.play("take_wood")
+				game.sounds.play("set_steel" if id == "wl" else "take_wood")
+			elif id == "wl":
+				game.hud.toast(Keys.text("The cart is loaded or in use. Look at it and press {carry} to push it"))
 			elif id == "vk":
-				game.hud.toast("All crates are in use. Look at one and press G to carry it")
+				game.hud.toast(Keys.text("All crates are in use. Look at one and press {carry} to carry it"))
 			return ok
-		"vs":
-			if f.pushing(p.pid) >= 0:
-				var at := p.global_transform
-				return f.let_go(p.pid, Transform3D(Basis(Vector3.UP, p.yaw), at.origin) * Transform3D(Basis(), Robot.BARROW))
-			var near := -1
-			for t: int in f.things:
-				if f.things[t].kind == Field.BARROW and f.things[t].by == 0 and f.things[t].at.origin.distance_to(p.global_position) < 2.6:
-					near = t
-			if near < 0:
-				game.hud.toast("The wheelbarrow is %s" % ("in use" if f.things.values().any(func(t: Dictionary) -> bool: return t.by != 0) else "too far away. It started next to the supplies"))
+		"wk":
+			var h := _aim(40.0)
+			if not h or h.normal.y < 0.8:
+				game.hud.toast("The crane needs firm, level ground")
 				return false
-			return p.is_on_floor() and f.grab(p.pid, near)
+			var gone := f.near_crane(h.position)
+			var ok := f.set_crane(p.pid, Transform3D(Basis(Vector3.UP, p.yaw), h.position))
+			if ok:
+				game.sounds.play("marker")
+				if gone:
+					game.hud.toast("Crane spot removed")
+				elif f.missing(h.position) < 0:
+					game.hud.toast("Crane spot set. Nothing within %d m needs more steel right now" % int(Field.CRANE_NEED))
+			else:
+				game.hud.toast("The crane can not reach that far")
+			return ok
 		"vd":
 			var to: int = game.worker.use.get("mate", p.pid)
 			return f.call_drone(p.pid, to, game.worker.tool)
@@ -244,6 +306,8 @@ func _do(id: String) -> bool:
 		"if":
 			filter = not filter
 			return true
+		"sn":
+			return game.prank.take_out()
 	return false
 
 

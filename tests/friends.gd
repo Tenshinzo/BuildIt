@@ -67,16 +67,18 @@ func _ready() -> void:
 	await shot("give")
 	print("Hinweis: ", game.hud._prompt.text)
 	var had: int = game.site.players[1001].bag[0]
-	game.worker.take_held = true
+	game.worker.back_held = true
 	for i in 60:
 		await get_tree().process_frame
-	game.worker.take_held = false
+	game.worker.back_held = false
 	print("Mia hat jetzt %d Steine mehr" % (game.site.players[1001].bag[0] - had))
 	p.active = false
 	s.show_page("friends")
 	await shot("friends")
-	s.show_page("voice")
+	s.close()
+	game.menu.open(true, "Audio")
 	await shot("voice")
+	game.menu.visible = false
 	s.close()
 	p.active = true
 	p.global_position = Vector3(3.0, 5.0, 27)

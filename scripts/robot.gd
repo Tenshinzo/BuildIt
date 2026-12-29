@@ -24,7 +24,6 @@ const LEAP_READY := 0.14         ## Anteil eines Sprungs, in dem die Figur noch 
 const KNEEL := 0.52              ## um so viel sinken die Augen beim Knien
 const HANG_ROPE := 1.985         ## Höhe des Seils über den Füßen beim Hängen
 const HAUL := Vector3(0, 0.74, -0.52)    ## Ursprung einer getragenen Materialkiste im Raum der Figur
-const BARROW := Vector3(0, 0, -0.40)     ## Ursprung der Schubkarre im Raum der Figur
 
 var velocity := Vector3.ZERO     ## im Raum der Figur
 var grounded := true
@@ -36,7 +35,9 @@ var tier := 0
 var action := -1                 ## -1 nichts, sonst das arbeitende Werkzeug
 var talking := false
 var swing := 9.0                 ## Zeit seit dem letzten Hammerschlag
-var carry := false               ## hält eine Glasscheibe, setzt panes.gd
+var carry := false               ## hält Glas oder Stahl, setzt panes.gd
+var load_kind := Site.GLASS      ## was davon
+var load_hands := Panes.hands(Site.GLASS)      ## wo die Hände es halten
 var pane := Transform3D()        ## wo sie gerade ist, im Raum der Figur
 var hold := Transform3D(Basis(), Vector3(0, 0.22, -0.42))       ## wo sie beim Tragen hingehört
 var grip_at := Vector3.INF       ## fester Platz der rechten Hand (im Raum der Figur), für den eigenen Schatten
@@ -46,13 +47,17 @@ var through := false             ## Längsschnitt, das Sägeblatt steckt im Bret
 var swap := 0.0                  ## Werkzeugwechsel, läuft von 1 auf 0
 var jet := 0.0                   ## Schub des Jetpacks, 0 bis 1
 var hover := false               ## schwebt auf der Stelle
-var push := false                ## schiebt die Schubkarre, die Figur zeigt sie dann selbst
 var haul := false                ## trägt eine Materialkiste vor dem Bauch, zeichnet gear.gd bei HAUL
 var hang := false                ## hängt an der Seilrutsche, das Seil läuft HANG_ROPE über den Füßen
 var drink := 0.0                 ## Verlauf von 0 bis 1, dazwischen ist der Becher am Mund
 var unroll := -1.0               ## Verlauf der Blaupause (MapRoll.progress), solange sie daran kniet, sonst -1
 var map_out := false             ## die Karte liegt am Boden, am Gürtel fehlt sie dann
 var hook := Vector3.INF          ## Seilhaken in der Welt, INF ist keiner
+var rifle := false               ## hält das Schubsgewehr im Anschlag
+var welding := false             ## Schweiß-Set in der linken Hand, Brenner in der rechten, Visier am Helm
+var arc := false                 ## der Lichtbogen brennt an spot, das Visier ist unten
+var hose_end := Vector3.INF      ## eigene Figur: dort (Welt) endet der Schlauch, sonst am Brenner
+var on_air := false              ## spricht ins Funkgerät: Lämpchen an, linke Hand am Gerät
 var throwing := 0.0              ## Weitwurf, läuft von 1 auf 0
 var warp := 0.0                  ## Verlauf des Rückrufs, 0 bis 1
 var boots := false:              ## Helfer-Robo: Düsen in den Füßen, eigene Haltung in der Luft und beim Landen
@@ -96,7 +101,6 @@ var _in_hand := 0                ## Werkzeug in der Hand, beim Wechsel erst noch
 var _last_tool := 0
 var _old_tool := 0
 var _fly := 0.0
-var _push := 0.0
 var _hang := 0.0
 var _kneel := 0.0
 var _pinched := false
@@ -108,9 +112,19 @@ var _land := 0.0
 var _landing := 0.0
 var _map: Node3D                 ## Blaupause am Gürtel, solange sie nicht ausgerollt ist
 var _flames: Array[Node3D] = []
+var _radio_lamp: Node3D
+var _radio: Array[Node3D] = []   ## Funkgerät und Lämpchen, sonst an der Brust, beim Sprechen in der linken Hand
+var _talk := 0.0                 ## 0 Gerät an der Brust, 1 am Mund
+var _nod := 0.0                  ## beide Hände voll: nur der Kopf neigt sich zum Gerät
+var _torch := Transform3D()      ## Schweißbrenner im Raum der Figur
+var _hose: Weld.Hose
+var _flash: Weld.Flash
+var _lid := 0.0                  ## Visier: 0 hochgeklappt, 1 vor dem Gesicht
+var _gun := Transform3D()        ## Schubsgewehr im Raum der Figur
+var _visor: Node3D
 var _box: Node3D                 ## Schwebekiste, folgt mit etwas Abstand
 var _box_at := Transform3D()
-var _props := {}                 ## Name -> Node3D: Becher, Haken, Seil, Schubkarre, Seilrolle
+var _props := {}                 ## Name -> Node3D: Becher, Haken, Seil, Seilrolle
 var _arm_shown := false
 
 
@@ -204,7 +218,7 @@ static func _flame() -> ShaderMaterial:
 const BOX := Transform3D(Basis(), Vector3(0.10, 0.80, 1.05))      ## Platz der Schwebekiste
 
 ## Was man an der Figur sieht
-const VISIBLE: Array[String] = ["v0", "v1", "v2", "v3", "v4", "m0", "m1", "mk", "mj", "mt", "mh", "mu", "mn", "t0", "tg", "il", "is", "ik", "rk", "rh"]
+const VISIBLE: Array[String] = ["v0", "v1", "v2", "v3", "v4", "m0", "m1", "mk", "mj", "mt", "mh", "mu", "mn", "t0", "tg", "il", "is", "ik", "rk", "rh", "wt"]
 
 
 ## Upgrades und Werkzeugstufen eines Spielers anziehen
@@ -256,6 +270,14 @@ func equip(on: Dictionary, tiers: Array) -> void:
 	if on.ik:
 		add.call("pelvis", "Kartenrolle")
 		_map = _gear[-1]
+	_radio_lamp = null
+	_radio.clear()
+	if on.wt:
+		add.call("chest", "Funkgeraet")
+		add.call("chest", "Funklicht")
+		_radio_lamp = _gear[-1]
+		_radio = [_gear[-2], _gear[-1]]
+		_radio_lamp.visible = false
 	if on.rh:
 		add.call("pelvis", "Schwebemodul")
 	if on.rk:
@@ -388,11 +410,13 @@ func animate(delta: float) -> void:
 	_air = ease_in.call(_air, 0.0 if grounded or stunned else 1.0, 10.0)
 	_sit = ease_in.call(_sit, 1.0 if stunned else 0.0, 14.0 if stunned else 5.0)
 	_fly = ease_in.call(_fly, 1.0 if (jet > 0.05 or hover) and not grounded and not stunned else 0.0, 7.0)
-	_push = ease_in.call(_push, 1.0 if push and not stunned else 0.0, 12.0)
 	_hang = ease_in.call(_hang, 1.0 if hang and not stunned else 0.0, 14.0)
 	_kneel = ease_in.call(_kneel, 1.0 if unroll >= 0.0 and not stunned else 0.0, 7.0)
 	_climb = ease_in.call(_climb, 1.0 if climbing and not stunned else 0.0, 16.0)
-	_work = ease_in.call(_work, 1.0 if action >= 0 and not (stunned or push or hang or haul or unroll >= 0.0) else 0.0, 12.0)
+	_work = ease_in.call(_work, 1.0 if action >= 0 and not (stunned or hang or haul or unroll >= 0.0) else 0.0, 12.0)
+	var hands := welding or carry or rifle or hang or haul or unroll >= 0.0 or hook != Vector3.INF or throwing > 0.0 or drink > 0.0 or stunned or climbing
+	_talk = move_toward(_talk, 1.0 if on_air and not hands else 0.0, delta / 0.38)
+	_nod = ease_in.call(_nod, 1.0 if on_air and hands else 0.0, 10.0)
 	_soar = ease_in.call(_soar, 1.0 if boots and not grounded and not stunned else 0.0, 14.0)
 	_rise = ease_in.call(_rise, clampf(velocity.y * 0.5 + 0.5, 0.0, 1.0), 9.0)
 	_crouch = ease_in.call(_crouch, 1.0 if boots and grounded and thrust > 0.0 else 0.0, 18.0)
@@ -440,7 +464,7 @@ func animate(delta: float) -> void:
 	hip.y -= 0.24 * _crouch + 0.44 * _land * (1.0 - _soar)
 	hip = hip.lerp(Vector3(0, 0.34, 0.02), _kneel).lerp(Vector3(0, 0.12, 0.05), _sit)
 	var swirl := Vector2(cos(_time * 3.2), sin(_time * 3.2)) * _sit
-	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.30 * _crouch - 0.80 * _land * (1.0 - _soar) - lerpf(0.02, 0.16, _rise) * _soar - 0.10 * _air * (1.0 - _hang) * (1.0 - _soar) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - 0.16 * _push - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
+	var lean := -(0.05 + 0.16 * run) * _walk * -ahead.z - 0.30 * _crouch - 0.80 * _land * (1.0 - _soar) - lerpf(0.02, 0.16, _rise) * _soar - 0.10 * _air * (1.0 - _hang) * (1.0 - _soar) - (0.10 + 0.03 * clampf(-velocity.z, 0.0, 9.0)) * _fly - (0.35 if _shadow_layer else 0.85) * _kneel + (0.16 + swirl.y * 0.10) * _sit + minf(0.0, pitch + 0.3) * 0.45 * _work - _far() * _work - _squash * 0.15
 	var turn := sin(_phase) * 0.10 * _walk
 	var body := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, lean) * Basis(Vector3.BACK, swirl.x * 0.10 - ahead.x * 0.06 * _walk)
 	_p.pelvis.transform = Transform3D(Basis(Vector3.UP, -turn), hip)
@@ -448,6 +472,7 @@ func animate(delta: float) -> void:
 	var look := clampf(pitch, -1.1, 0.9) * 0.8 * (1.0 - _sit)
 	look = lerpf(look, -0.75, _kneel)
 	var head := Basis(Vector3.RIGHT, look + swirl.y * 0.28 - 0.1 * _sit) * Basis(Vector3.BACK, swirl.x * 0.30 + sin(_time * 0.7) * 0.03)
+	head = Basis(Vector3.UP, 0.30 * _nod) * head * Basis(Vector3.RIGHT, -0.22 * _nod) * Basis(Vector3.BACK, 0.26 * _nod - 0.08 * _talk)
 	var neck := hip + body * Vector3(0, 0.525, 0)
 	_p.head.transform = Transform3D(head, neck)
 	_eyes.visible = not stunned
@@ -489,6 +514,8 @@ func _far() -> float:
 func _extras(delta: float) -> void:
 	if _map:
 		_map.visible = unroll < 0.0 and not map_out
+	if _radio_lamp:
+		_radio_lamp.visible = on_air
 	var fire := maxf(jet, 0.32 if hover else 0.0)
 	for i in _flames.size():
 		_flames[i].visible = fire > 0.02
@@ -518,7 +545,7 @@ func _prop(name: String, on: bool) -> Node3D:
 	return _props[name]
 
 
-## Eigene Figur: den rechten Arm zeichnet sonst worker.gd, beim Schieben und Hängen aber die Figur
+## Eigene Figur: den rechten Arm zeichnet sonst worker.gd, beim Tragen und Hängen aber die Figur
 func _show_arm(on: bool) -> void:
 	if _shadow_layer == 0 or on == _arm_shown:
 		return
@@ -535,10 +562,10 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		_old_tool = _last_tool
 		_last_tool = tool
 	_in_hand = _old_tool if swap > 0.5 else tool
-	var both := push or hang or haul or unroll >= 0.0         # beide Hände belegt, alle Werkzeuge am Gürtel
+	var both := hang or haul or unroll >= 0.0         # beide Hände belegt, alle Werkzeuge am Gürtel
 	for i in 3:
 		if _belt[i]:
-			_belt[i].visible = i != _in_hand or carry or both
+			_belt[i].visible = i != _in_hand or carry or both or rifle or welding
 	# Linke Hand: schwingt mit, hilft bei der Arbeit, geht beim Sturz an den Helm
 	var from := hip + body * Vector3(-SHOULDER.x, SHOULDER.y, 0)
 	var free := Vector3(-0.05, -0.47 + 0.10 * _walk, -0.05 - sin(_phase) * 0.24 * _walk)
@@ -546,22 +573,34 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	free = free.lerp(Vector3(-0.07, -0.44, 0.22), _crouch).lerp(Vector3(0.10, -0.50, -0.16), _land)
 	free = free.lerp(Vector3(-0.34, 0.10 + 0.08 * sin(_time * 14.0), -0.12).lerp(Vector3(-0.36, -0.10, 0.06).lerp(Vector3(-0.15, -0.46, 0.14), _rise), _soar), _air).lerp(Vector3(0.09, 0.22, -0.06), _sit).lerp(Vector3(0.02, 0.18, -0.42), _climb)
 	hold = Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3(0, hip.y - HIP + 0.24, -0.42 + minf(0.0, body.z.y) * 0.3))
+	if load_kind != Site.GLASS:
+		hold = Panes.before(load_kind, Vector3(0, hip.y - HIP + 1.02, -0.36))
 	var goal := from + free
 	if carry:
-		goal = pane * (Panes.GRIP * Vector3(-1, 1, 1))
+		goal = pane * (load_hands[1] as Vector3)
+	var gun := _prop("Schubsgewehr", rifle)
+	if rifle:
+		_gun = Transform3D(Basis(Vector3.RIGHT, pitch), hip + body * SHOULDER + Vector3(-0.085, 0.045, 0) + aim * 0.30)
+		gun.transform = _gun
+		if _shadow_layer:        # das eigene zeichnet prank.gd, hier zählt nur der Schatten
+			(gun as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		goal = _gun * Prank.FORE
+	if welding:                  # das Set hängt am Arm
+		goal = from + Vector3(-0.085, -0.475, -0.05 - sin(_phase) * 0.05 * _walk)
 	goal = _left_job(goal, from, body)
 	goal.y = maxf(goal.y, 0.05)
 	_hand[0] = goal if not _started else (_hand[0] as Vector3).lerp(goal, ease_hand)
 	var pole := Vector3(-0.55, -0.6, 0.6)
-	var lower := maxf(LOWER, from.distance_to(_hand[0]) - UPPER * 0.98) if hang or haul or unroll >= 0.0 else LOWER      # beim Hängen und Ausrollen streckt sich der Arm
+	var lower := maxf(LOWER, from.distance_to(_hand[0]) - UPPER * 0.98) if hang or haul or unroll >= 0.0 or _talk > 0.0 else LOWER      # beim Hängen und Ausrollen streckt sich der Arm
 	var q := _reach(from, _hand[0], UPPER, lower, pole)
 	var front := aim.lerp(Vector3.FORWARD, 0.5)
 	_p.upper0.transform = _bone(from, q[0], front)
 	_p.lower0.transform = _bone(q[0], q[1], front) * Transform3D(Basis().scaled(Vector3(1, lower / LOWER, 1)), Vector3.ZERO)
-	if _shadow_layer and _carried != carry:      # eigene Figur: beim Tragen zeichnet panes.gd auch den linken Arm
-		_carried = carry
+	var drawn := carry or rifle
+	if _shadow_layer and _carried != drawn:      # eigene Figur: beim Tragen zeichnet panes.gd auch den linken Arm
+		_carried = drawn
 		for m: GeometryInstance3D in _p.upper0.find_children("*", "MeshInstance3D", true, false) + _p.lower0.find_children("*", "MeshInstance3D", true, false):
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if carry else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if drawn else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	_left_props(q[1])
 	_show_arm(both)
@@ -576,6 +615,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		_arm.pose(from, _hand[1], Vector3.RIGHT if hang or unroll >= 0.0 else Vector3.FORWARD, pole)
 		_started = true
 		return
+	_weld(delta, from, aim)
 	if grip_at != Vector3.INF:
 		_arm.pose(from, grip_at, Vector3.UP, pole)
 		_started = true
@@ -601,10 +641,20 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 			_tool.queue_free()
 		_tool = ToolModels.make(_in_hand, t)
 		add_child(_tool)
-	_tool.visible = not carry
+	_tool.visible = not carry and not rifle and not welding
+	if welding:
+		_hand[1] = _torch * Weld.GRIP
+		_arm.pose(from, _hand[1], _torch.basis * Weld.AXIS, pole)
+		_started = true
+		return
+	if rifle:
+		_hand[1] = _gun * Vector3(0, -0.03, 0.012)
+		_arm.pose(from, _hand[1], _gun.basis.y, pole)
+		_started = true
+		return
 	if carry:
-		_hand[1] = pane * Panes.GRIP
-		_arm.pose(from, _hand[1], pane.basis.y, pole)
+		_hand[1] = pane * (load_hands[0] as Vector3)
+		_arm.pose(from, _hand[1], pane.basis * (load_hands[2] as Vector3), pole)
 		_started = true
 		return
 	_tool.transform = x
@@ -613,15 +663,61 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	_started = true
 
 
-## Wo die Hände beim Schieben und Hängen zufassen, side ist -1 für links
+## Schweiß-Set in der linken Hand, Brenner, Schlauch, Visier und Lichtbogen
+func _weld(delta: float, from: Vector3, aim: Vector3) -> void:
+	var kit := _prop("Schweissset", welding)
+	var torch := _prop("Schweissbrenner", welding)
+	if not welding:
+		if _hose:
+			_hose.visible = false
+		if _flash:
+			_flash.burn(false, Vector3.ZERO, Vector3.UP, delta)
+		_lid = 0.0
+		if _visor:
+			_visor.visible = false
+		return
+	if _visor == null:
+		_visor = _show(_p.head, gear("Visier"))
+		_visor.position = Vector3(0, 0.200, 0)
+		_dress(_visor)
+		_hose = Weld.Hose.new()
+		add_child(_hose)
+		_dress(_hose)
+		if _shadow_layer == 0:   # in der eigenen Sicht zeichnet weld.gd Licht und Funken
+			_flash = Weld.Flash.new()
+			add_child(_flash)
+	_visor.visible = true
+	_lid = move_toward(_lid, 1.0 if arc else 0.0, delta * 5.0)
+	_visor.rotation.x = lerpf(1.35, 0.0, smoothstep(0.0, 1.0, _lid))
+	var down: Vector3 = _hand[0]
+	kit.transform = Transform3D(Basis(Vector3.UP, 0.04), down - Vector3(0, Weld.HANDLE.y, 0))
+	var rest := Weld.resting(from + Vector3(0.03, -0.20, -0.42) + aim * 0.06, pitch * 0.5)
+	if arc and spot.size() == 3:
+		var to := global_transform.affine_inverse()
+		rest = Weld.torch(to * spot[0], (to.basis * spot[1]).normalized(), (to.basis * spot[2]).normalized(), eye, Vector3.RIGHT, _time, TOOL_SIZE)
+	_torch = rest if not _hose.visible else _torch.interpolate_with(rest, 1.0 - exp(-delta * 18.0))
+	torch.transform = _torch
+	_hose.visible = true
+	var tail := _torch * Weld.TAIL if hose_end == Vector3.INF else to_local(hose_end)
+	_hose.lay(kit.transform * Weld.SOCKET, Vector3(0, 0, -1), tail, _torch.basis.z.normalized() if hose_end == Vector3.INF else Vector3(0, -0.5, 1).normalized())
+	if _shadow_layer:            # den eigenen Brenner zeichnet weld.gd
+		(torch as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	elif _flash:
+		_flash.burn(arc and spot.size() == 3, spot[0] if spot.size() == 3 else Vector3.ZERO, spot[1] if spot.size() == 3 else Vector3.UP, delta)
+
+
+## Mündung des Schubsgewehrs in der Welt
+func muzzle() -> Vector3:
+	return global_transform * _gun * Prank.MUZZLE
+
+
+## Wo die Hände beim Tragen und Hängen zufassen, side ist -1 für links
 func _busy(side: float) -> Vector3:
 	if unroll >= 0.0:
 		return MapRoll.grip(unroll, side) - Vector3(0, 0, position.z if _shadow_layer else 0.0)      # die eigene Figur steht etwas hinter den Augen
-	if haul:
-		return HAUL + Vector3(side * 0.40, 0.20, 0.10)
 	if hang:
 		return Vector3(side * 0.13, HANG_ROPE - 0.185, _ahead())
-	return BARROW + Vector3(side * 0.260, 0.795 + 0.012 * sin(_phase * 2.0) * _walk, 0.03)
+	return HAUL + Vector3(side * 0.40, 0.20, 0.10)
 
 
 ## In der eigenen Sicht hängt man etwas hinter der Seilrolle, sonst sieht man die Hände nicht
@@ -631,7 +727,7 @@ func _ahead() -> float:
 
 ## Was die linke Hand außer der Reihe tut
 func _left_job(goal: Vector3, from: Vector3, body: Basis) -> Vector3:
-	if push or hang or haul or unroll >= 0.0:
+	if hang or haul or unroll >= 0.0:
 		return _busy(-1.0)
 	if hook != Vector3.INF:
 		return from + (to_local(hook) - from).normalized() * 0.50
@@ -645,12 +741,41 @@ func _left_job(goal: Vector3, from: Vector3, body: Basis) -> Vector3:
 		if _shadow_layer:       # in der eigenen Sicht weiter vorn, sonst sieht man den Becher nicht
 			mouth += Vector3(0.02, -0.02, -0.17)
 		return goal.lerp(mouth, up)
+	if _talk > 0.0:              # erst zum Gerät an der Brust greifen, dann damit zum Mund
+		var back := Vector3(0, -0.03, 0.02)
+		return goal.lerp(_p.chest.transform * RADIO + back, smoothstep(0.0, 0.4, _talk)).lerp(_mouthpiece().origin + back, smoothstep(0.4, 1.0, _talk))
 	return goal
+
+
+const RADIO := Vector3(-0.078, 0.340, -0.153)      ## Mitte des Funkgeräts an der Brust
+
+## Wo das Funkgerät beim Sprechen ist: schräg vor dem Mund, der Lautsprecher zeigt zum Gesicht.
+## In der eigenen Sicht bleibt es unten links im Bild, damit es weder Fadenkreuz noch Arbeit verdeckt.
+func _mouthpiece() -> Transform3D:
+	if _shadow_layer:
+		var view := Basis(Vector3.RIGHT, pitch)
+		return Transform3D(view * Basis(Vector3.UP, PI - 0.55) * Basis(Vector3.BACK, 0.20), eye - Vector3(0, 0, position.z) + view * Vector3(-0.20, -0.165, -0.40))
+	var h: Transform3D = _p.head.transform
+	return h * Transform3D(Basis(Vector3.BACK, 0.45) * Basis(Vector3.UP, PI - 0.35) * Basis(Vector3.RIGHT, 0.25), Vector3(-0.065, 0.0, -0.215))
+
+
+func _hold_radio(palm: Vector3) -> void:
+	var k := smoothstep(0.4, 1.0, _talk)
+	if _talk < 0.4:
+		for n in _radio:
+			n.transform = Transform3D()
+		return
+	var to := _mouthpiece()
+	var turn: Basis = Basis(_p.chest.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), k))
+	var at: Vector3 = (_p.chest.transform * RADIO).lerp(palm, smoothstep(0.0, 0.3, k)).lerp(to.origin, smoothstep(0.7, 1.0, k) * 0.6)
+	for n in _radio:
+		n.transform = _p.chest.transform.affine_inverse() * Transform3D(turn, at - turn * RADIO)
 
 
 func _left_props(hand: Vector3) -> void:
 	var out: Vector3 = -_p.lower0.basis.y      # vom Ellbogen zur Hand
 	var palm := hand + out * 0.03
+	_hold_radio(palm)
 	var cup := _prop("Kaffeebecher", drink > 0.0 and drink < 1.0)
 	if cup and cup.visible:
 		var tip := smoothstep(0.25, 0.40, drink) - smoothstep(0.65, 0.80, drink)
@@ -665,12 +790,6 @@ func _left_props(hand: Vector3) -> void:
 		claw.transform = _bone(palm, to, front)
 		claw.position = to
 		rope.transform = _bone(palm, to, front) * Transform3D(Basis().scaled(Vector3(0.0045, maxf(line.length(), 0.01), 0.0045)), Vector3.ZERO)
-	var barrow := _prop("Schubkarre", push)
-	var wheel := _prop("Schubkarrenrad", push)
-	if push:
-		barrow.position = BARROW
-		wheel.position = BARROW + Vector3(0, 0.20, -1.14)
-		wheel.rotation.x = wrapf(wheel.rotation.x + velocity.z * get_process_delta_time() / 0.198, -PI, PI)
 	var trolley := _prop("Seilrolle", hang)
 	if hang:
 		trolley.position = Vector3(0, HANG_ROPE, _ahead())

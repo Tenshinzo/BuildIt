@@ -20,13 +20,17 @@ var lamp := SpotLight3D.new()
 var shade := BodyShadow.new()
 var active := true            ## false, solange ein Fenster offen ist
 var sensitivity := 1.0
+var invert := false
+var jumps := 0
+var tied := Vector3.INF        ## der Mitspieler am anderen Ende des Stahlteils, setzt panes.gd
+var tie := 0.0                 ## so weit steht man dabei auseinander
 var yaw := 0.0
 var pitch := 0.0
 var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
-var pushing := false             ## schiebt die Schubkarre, setzt gear.gd
+var pushing := false             ## schiebt den Stahlwagen, setzt auch gear.gd
 var hauling := false             ## trägt eine Materialkiste, setzt gear.gd
-var loaded := false              ## trägt gerade sichtbar Glas, setzt panes.gd
+var loaded := false              ## trägt gerade sichtbar Glas oder Stahl, setzt panes.gd
 var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
 var hand := Vector3.INF        ## wo die rechte Hand das Werkzeug hält, für den Schatten
 signal stepped
@@ -54,6 +58,16 @@ var sip := 0.0                 ## trinkt gerade Kaffee, Sekunden bis zum Ende
 var warp := 0.0                ## Rückruf, läuft von 0 auf 1, versetzt wird in der Mitte
 var _warp_goal := Vector3.ZERO
 var _veil: ColorRect
+var welding := false           ## hat das Schweiß-Set in den Händen
+var hose_end := Vector3.INF    ## Ende des Brenners in der eigenen Sicht, setzt weld.gd
+var arc := false               ## und der Lichtbogen brennt
+var seam_done := 0.0          ## und wie weit sie schon ist, 0 bis 1
+var seam: Array[Vector3] = []  ## Schweißnaht in der Welt: Stelle, Normale und Richtung
+var rifle := false             ## hat das Schubsgewehr in der Hand, setzt prank.gd
+var zoom := 0.0                ## Blick durchs Zielfernrohr, 0 bis 1, setzt prank.gd
+var settling := false          ## nach dem Chat: Tasten vom Tippen zählen erst wieder, wenn alle losgelassen sind
+var on_air := false            ## spricht gerade ins Funkgerät, setzt main.gd
+var _soft := 0.0               ## geschubst: so lange tut kein Sturz weh und das Glas bleibt heil. Läuft nur am Boden ab.
 var toss := 0.0                ## wirft gerade Material
 var auto_jet := false          ## für die Testläufe
 var _again := false            ## Leertaste seit dem Absprung losgelassen
@@ -65,6 +79,9 @@ var _cling := 0.0
 var _cling_dir := Vector3.ZERO
 var _rope := []                ## [Start, Ziel, Weg in Metern] an der Seilrutsche
 var _ledge := []               ## [Start, Ziel, Dauer, Richtung] beim Hochziehen
+
+var _jam := 0.0                ## bis zur nächsten Prüfung, ob man im Bau steckt
+var _asked := -100.0           ## wann der Knopf "Unstuck" zuletzt gedrückt wurde
 
 var _bob := 0.0
 var _eye_lag := 0.0
@@ -106,13 +123,27 @@ func _ready() -> void:
 
 
 func look(relative: Vector2) -> void:
+	relative *= lerpf(1.0, Prank.ZOOM / 74.0, zoom)
 	yaw -= relative.x * 0.0022 * sensitivity
-	pitch = clampf(pitch - relative.y * 0.0022 * sensitivity, -1.52, 1.52)
+	pitch = clampf(pitch - relative.y * 0.0022 * sensitivity * (-1.0 if invert else 1.0), -1.52, 1.52)
 
 
 ## Darf gerade etwas tun: kein Fenster offen und nicht benommen
 func can_act() -> bool:
-	return active and stun <= 0.0 and unroll < 0.0 and warp <= 0.0
+	return active and not settling and stun <= 0.0 and unroll < 0.0 and warp <= 0.0
+
+
+## Harmloser Schubs von einem Mitspieler. Wer gerade nichts tun kann oder irgendwo hängt, bleibt stehen.
+func shove(dir: Vector3, hard: bool) -> bool:
+	if not can_act() or not _ledge.is_empty() or riding():
+		return false
+	var flat := Vector3(dir.x, 0, dir.z)
+	flat = flat.normalized() if flat.length() > 0.05 else Basis(Vector3.UP, yaw).z
+	velocity = flat * (9.0 if hard else 5.5) + Vector3.UP * (3.2 if hard else 2.2)
+	_soft = 1.0
+	_cling = 0.0
+	shake(0.03)
+	return true
 
 
 func shake(amount: float) -> void:
@@ -121,31 +152,41 @@ func shake(amount: float) -> void:
 
 func speed() -> float:
 	var v := WALK * (1.1 if site.has(pid, "m0") else 1.0)
-	if site.has(pid, "m1") and Input.is_physical_key_pressed(KEY_SHIFT):
+	if site.has(pid, "m1") and Keys.down("sprint"):
 		v *= 1.5
-	if pushing:
-		v = minf(v, WALK) * 0.65
-	elif hauling:
+	if hauling or pushing:
 		v = minf(v, WALK) * 0.75
+	elif site.paired(pid):         # im Gleichschritt mit dem anderen
+		v = WALK
+	elif site.slowed(pid):         # Stahl ohne Magnetgriffe
+		v = minf(v, WALK) * 0.70
 	return v
 
 
 func _physics_process(delta: float) -> void:
+	if settling:
+		settling = ["forward", "left", "back", "right", "jump", "sprint", "down"].any(Keys.down)
 	stun = maxf(stun - delta, 0.0)
 	sip = maxf(sip - delta, 0.0)
 	toss = maxf(toss - delta, 0.0)
 	if warp > 0.0:
 		_warping(delta)
 		return
+	_jam -= delta
+	if _jam <= 0.0:
+		_jam = 0.15
+		_free()
 	var dir := auto_move if stun <= 0.0 else Vector2.ZERO
 	if can_act():
-		dir += Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+		dir += Vector2(float(Keys.down("right")) - float(Keys.down("left")), float(Keys.down("back")) - float(Keys.down("forward")))
 	dir = dir.limit_length(1.0)
 	var want := Basis(Vector3.UP, yaw) * Vector3(dir.x, 0, dir.y) * speed()
+	if tied != Vector3.INF:
+		want = _keep_pace(want)
 	var flat := Vector3(velocity.x, 0, velocity.z).lerp(want, 1.0 - exp(-delta * (14.0 if is_on_floor() else 4.0)))
 	velocity.x = flat.x
 	velocity.z = flat.z
-	var jump := can_act() and Input.is_physical_key_pressed(KEY_SPACE) or auto_jump and stun <= 0.0
+	var jump := can_act() and Keys.down("jump") or auto_jump and stun <= 0.0
 	if not _ledge.is_empty():
 		_pull_up(delta)
 		return
@@ -155,17 +196,16 @@ func _physics_process(delta: float) -> void:
 	if hook != Vector3.INF:
 		_reel(delta)
 		return
-	if pushing:
-		jump = false
 	_fly(delta, jump or auto_jet and not is_on_floor(), want)
 	if is_on_floor():
 		if jump:
 			velocity.y = JUMP
+			jumps += 1
 	else:
 		if jet > 0.0:
 			velocity.y = move_toward(velocity.y, 4.3, 24.0 * delta)
 		elif hovering:
-			velocity.y = move_toward(velocity.y, -3.0 if Input.is_physical_key_pressed(KEY_CTRL) else 0.0, 22.0 * delta)
+			velocity.y = move_toward(velocity.y, -3.0 if Keys.down("down") else 0.0, 22.0 * delta)
 		else:
 			velocity.y -= GRAVITY * delta
 		if jump and want.length() > 0.5 and _grab(want.normalized()):
@@ -184,6 +224,9 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if air and is_on_floor() and fall > 2.5:
 		landed.emit()
+	if is_on_floor() and _soft > 0.0:
+		_soft -= delta
+		_top = global_position.y
 	if air and is_on_floor() and _top > global_position.y + 0.1:
 		dropped.emit(_top - global_position.y)
 	if air and is_on_floor() and _top - global_position.y > FALL:
@@ -204,6 +247,23 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < -5.0:
 		global_position = World.DEPOT
 		_top = global_position.y
+
+
+## Zu zweit tragen: Wer wegläuft, wird gebremst, und beide rücken sanft auf den richtigen Abstand.
+## Beide Seiten rechnen mit dem, was sie vom anderen sehen. Die Kraft ist so schwach, dass sich auch mit Verzögerung nichts aufschaukelt.
+func _keep_pace(want: Vector3) -> Vector3:
+	var to := Vector3(tied.x - global_position.x, 0, tied.z - global_position.z)
+	var far := to.length()
+	if far < 0.1:
+		return want
+	var n := to / far
+	var over := far - tie
+	var along := want.dot(n)
+	if along * over < 0.0:       # läuft in die falsche Richtung
+		want -= n * along * clampf(absf(over) / 1.4, 0.0, 1.0)
+	if absf(over) > 0.12:
+		want += n * clampf(over - signf(over) * 0.12, -0.9, 1.2) * 1.2
+	return want
 
 
 ## Im Sprung nach einer Kante greifen: Mauer, Balken, Dach oder Geländer
@@ -259,14 +319,14 @@ func _fly(delta: float, space: bool, want: Vector3) -> void:
 		elif flown and site.has(pid, "mh"):
 			hovering = true
 			fuel -= delta / tank * 0.08
-		var shift := Input.is_physical_key_pressed(KEY_SHIFT)
+		var shift := Keys.down("sprint")
 		if shift and not _shift and site.has(pid, "mn") and _dash <= 0.0 and want.length() > 0.5:
 			_dash = 0.45
 			_dash_dir = want.normalized()
 			flown = true
 			fuel -= 0.25
 			jetted.emit(true)
-	_shift = Input.is_physical_key_pressed(KEY_SHIFT)
+	_shift = Keys.down("sprint")
 	fuel = clampf(fuel, 0.0, 1.0)
 	if _dash > 0.0:
 		velocity.x = _dash_dir.x * 14.0
@@ -339,6 +399,28 @@ func jump_to(at: Vector3) -> void:
 	_rope = []
 	hook = Vector3.INF
 	reset_physics_interpolation()
+
+
+## Ist um einen herum ein Bauteil fertig geworden, geht es an die nächste freie Stelle.
+func _free() -> void:
+	if not _ledge.is_empty() or riding():
+		return
+	var space := get_world_3d().direct_space_state
+	if not Unstuck.inside(space, global_position):
+		return
+	var to := Unstuck.nearest(space, global_position)
+	if to.is_finite():
+		_eye_lag += clampf(to.y - global_position.y, -0.8, 0.8)
+		jump_to(to)
+
+
+## Knopf im Pausenmenü: auf stabilen Boden in der Nähe. Gibt es keinen oder half es gerade eben nicht, ans Lager.
+func unstuck() -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var to := Unstuck.solid(get_world_3d().direct_space_state, global_position) if now - _asked > 20.0 else Vector3.INF
+	_asked = now
+	stun = 0.0
+	warp_to(to if to.is_finite() else World.DEPOT + Vector3(-0.9, 0.05, 0.0))
 
 
 ## Rückruf: wie jump_to, aber mit Lichtsäule und kurzer Blende
@@ -434,7 +516,7 @@ func _process(delta: float) -> void:
 	_bob += delta * v * 1.75
 	var amp := clampf(v / 4.0, 0.0, 1.2)
 	var body := get_global_transform_interpolated().origin
-	cam.fov = lerpf(cam.fov, 46.0 if reading else 74.0 + 30.0 * Warp.pinch(warp), 1.0 - exp(-delta * (16.0 if warp > 0.0 else 6.0)))
+	cam.fov = lerpf(cam.fov, 46.0 if reading else lerpf(74.0, Prank.ZOOM, zoom) + 30.0 * Warp.pinch(warp), 1.0 - exp(-delta * (16.0 if warp > 0.0 or rifle else 6.0)))
 	_show_veil()
 	_kneel = lerpf(_kneel, 1.0 if unroll >= 0.0 and stun <= 0.0 else 0.0, 1.0 - exp(-delta * 7.0))
 	cam.global_position = body + Vector3(0, EYE - Robot.KNEEL * _kneel - 0.98 * lying - _eye_lag + sin(_bob * 2.0) * 0.018 * amp, 0) + Basis(Vector3.UP, yaw) * Vector3(cos(_bob) * 0.012 * amp, 0, 0)

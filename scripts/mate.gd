@@ -3,7 +3,7 @@ extends Node3D
 ## Ein Mitspieler. Es kommen 20 Zustände je Sekunde an. Gezeigt wird er eine Zehntelsekunde später,
 ## dann liegt fast immer schon der nächste Zustand vor und die Bewegung ist glatt.
 
-const BYTES := 49
+const BYTES := 50
 const DELAY := 0.11
 const FORGET := 4.0             ## Sekunden ohne Nachricht, bis die Figur verschwindet
 
@@ -16,6 +16,7 @@ var site: Site
 var raw := PackedByteArray()    ## letzter Zustand, reicht der Host an die anderen weiter
 var robot: Robot
 var voice := VoiceOut.new()
+var radio := VoiceOut.new()     ## dieselbe Stimme aus dem Funkgerät, überall gleich laut
 
 var _log: Array[Dictionary] = []
 var _offset := INF              ## Unterschied der Uhren, das schnellste Paket zählt
@@ -33,6 +34,7 @@ var _drink := 0.0
 var _throw := 0.0
 var _more := 0
 var _warp := 0.0
+var _hearing := false
 
 
 static func _now() -> float:
@@ -66,6 +68,9 @@ func _ready() -> void:
 	voice.bus = Sounds.VOICES
 	voice.position.y = 1.6
 	add_child(voice)
+	radio.bus = Sounds.RADIO
+	radio.panning_strength = 0.0
+	add_child(radio)
 	# Nur zum Anvisieren. Mitspieler laufen durcheinander hindurch, damit keiner den anderen einsperrt.
 	var c := CollisionShape3D.new()
 	var s := CapsuleShape3D.new()
@@ -101,16 +106,17 @@ static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
 	b[27] = int(p.is_on_floor()) | int(p.stun > 0.0) << 1 | int(p.lamp.visible) << 2 | int(p.climbing > 0.0) << 3 | int(w.tool == Plan.SAW and w.cut.get("through", false)) << 4
 	b[28] = w.tool | w.tier() << 2 | (w.action() + 1) << 5
 	b[29] = w.strikes & 255
-	var s := w.spot()            # Arbeitsstelle, damit das Werkzeug auch bei anderen genau dort aufliegt
+	var s := p.seam if p.welding else w.spot()            # Arbeitsstelle, damit das Werkzeug auch bei anderen genau dort aufliegt
 	if s.size() == 3:
 		for i in 3:
 			b.encode_half(30 + i * 2, s[0][i] - p.global_position[i])
 			b.encode_s8(36 + i, roundi(s[1][i] * 127.0))
 			b.encode_s8(39 + i, roundi(s[2][i] * 127.0))
-	b[42] = int(p.jet > 0.0) | int(p.hovering) << 1 | int(p.pushing) << 2 | int(p.hanging()) << 3 | int(p.sip > 0.0) << 4 | int(p.toss > 0.0) << 5 | int(p.hook != Vector3.INF) << 6 | int(p.warp > 0.0) << 7
+	b[42] = int(p.jet > 0.0) | int(p.hovering) << 1 | int(p.hanging()) << 3 | int(p.sip > 0.0) << 4 | int(p.toss > 0.0) << 5 | int(p.hook != Vector3.INF) << 6 | int(p.warp > 0.0) << 7
 	if p.hook != Vector3.INF:
 		for i in 3:
 			b.encode_half(43 + i * 2, p.hook[i] - p.global_position[i])
+	b[49] = int(p.rifle) | int(p.on_air) << 1 | int(p.welding) << 2 | int(p.welding and p.arc) << 3
 	return b
 
 
@@ -141,7 +147,7 @@ func receive(b: PackedByteArray) -> void:
 	if absf(_heard - t - _offset) > 3.0 or not _log.is_empty() and t < _log[-1].t:
 		_offset = _heard - t
 		_log.clear()
-	_log.append({"t": t, "at": at, "v": v, "yaw": yaw, "pitch": pitch, "flags": b[27], "tool": b[28], "strikes": b[29], "spot": spot, "more": b[42], "hook": hook})
+	_log.append({"t": t, "at": at, "v": v, "yaw": yaw, "pitch": pitch, "flags": b[27], "tool": b[28], "strikes": b[29], "spot": spot, "more": b[42], "extra": b[49], "hook": hook})
 	if _log.size() > 20:
 		_log.pop_front()
 
@@ -196,7 +202,12 @@ func _process(delta: float) -> void:
 			if robot.tier > 1:
 				_play("power_hit" if robot.tier == 2 else "jack_hit")
 		_strikes = s.strikes
-	robot.talking = voice.talking > 0.0
+	robot.talking = voice.talking > 0.0 or radio.talking > 0.0
+	robot.rifle = bool(s.extra & 1)
+	robot.on_air = bool(s.extra & 2)
+	robot.welding = bool(s.extra & 4)
+	robot.arc = robot.welding and bool(s.extra & 8)
+	_listen()
 	robot.animate(delta)
 	var ear := get_viewport().get_camera_3d()
 	voice.set_loudness(Net.loudness(voice.global_position.distance_to(ear.global_position)) if ear else 0.0)
@@ -206,7 +217,7 @@ func _process(delta: float) -> void:
 		if _walked > 1.9:
 			_walked = 0.0
 			_play("step_wood" if at.y > 0.2 else "step_grass")
-	_run(Sounds.loop_of(robot.action, robot.tier) if robot.action >= 0 else "")
+	_run(Sounds.WELDERS[site.tier(pid, Plan.WELD) if site and site.players.has(pid) else 0] + "_loop" if robot.arc else Sounds.loop_of(robot.action, robot.tier) if robot.action >= 0 else "")
 	if robot.action == Plan.SAW and robot.tier < 2:
 		var half := floori(_stroke / PI)
 		_stroke += delta * 9.5
@@ -241,13 +252,20 @@ func _moves(s: Dictionary, delta: float) -> void:
 	robot.swap = _swap
 	robot.jet = 1.0 if s.more & 1 else 0.0
 	robot.hover = bool(s.more & 2)
-	robot.push = bool(s.more & 4)
-	robot.haul = site != null and site.field.hauling(pid) >= 0
+	robot.haul = site != null and site.field.hands(pid) >= 0
 	_jet.fly(robot.jet > 0.0 or robot.hover, maxf(robot.jet, 0.25 if Vector2(robot.velocity.x, robot.velocity.z).length() > 1.0 else 0.0))
 	robot.hang = bool(s.more & 8)
 	robot.drink = _drink
 	robot.throwing = _throw
 	robot.hook = s.hook
+
+
+## Leises Knacken, wenn der Funk auf- und zugeht
+func _listen() -> void:
+	var on := radio.talking > 0.0
+	if on != _hearing and sounds:
+		sounds.play("radio_on" if on else "radio_off")
+	_hearing = on
 
 
 ## Laufendes Werkzeug an- und abstellen

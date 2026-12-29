@@ -20,9 +20,9 @@ signal boosted(pid: int)                       ## Tempo eines Spielers hat sich 
 signal paid(kind: String, amount: float)       ## Geld, das nicht direkt aus der Arbeit kommt
 
 const FORMAT := 1
-const RATE := [[1.0, 1.7, 2.8, 4.5, 7.0], [0.65, 1.0, 1.5, 2.2, 3.4], [0.65, 1.0, 1.5, 2.2, 3.4]]     ## Punkte pro Sekunde je Tätigkeit und Stufe
+const RATE := [[1.0, 1.7, 2.8, 4.5, 7.0], [0.65, 1.0, 1.5, 2.2, 3.4], [0.65, 1.0, 1.5, 2.2, 3.4], [], [1.0, 1.5, 2.3]]     ## Punkte pro Sekunde je Tätigkeit und Stufe
 const TOOL_UPGRADE := [["h2", "h3", "h4", "h5"], ["s2", "s3", "s4", "s5"], ["d2", "d3", "d4", "d5"]]
-const PAY: Array[float] = [0.7, 1.6, 3.5, 7.0] ## Euro pro Punkt, spätere Abschnitte zahlen besser
+const PAY: Array[float] = [0.7, 1.6, 3.5, 7.0, 9.0] ## Muttern pro Punkt, spätere Abschnitte zahlen besser
 const HEAD_START := 0.35                       ## so weit ist die nächste Schraube nach perfektem Timing schon drin
 const UNIT_SECONDS := 5.0                      ## So lange reicht ein Stück Material
 const BONUS := 0.5                             ## Bestes Timing: 50 % mehr Tempo
@@ -32,17 +32,26 @@ const BUILDER := 10.0                          ## so lange hält der Schwung nac
 const BIG := 9.0                               ## ab so vielen Punkten gilt ein Bauteil als groß
 const NEXT_TO := 1.5                           ## so nah liegen Nachbarteile
 const SERIES := 3.0                            ## Sekunden bis zum Klick auf das nächste Teil beim Serienlauf
+const FRAGILE := 1.2                           ## fällt Glas tiefer, zerbricht es
 const MAX_PANES := 20                          ## so viele lose Scheiben gibt es höchstens gleichzeitig
+const MAX_STEEL := 30                          ## und so viele lose Stahlteile
+const GLASS := 0                               ## was in den Gestellen steht und einzeln getragen wird
+const BEAM := 1
+const PLATE := 2
 
 var plan: Plan
 var done := PackedFloat32Array()               ## geleistete Punkte je Bauteil
+var turned := {}                               ## Bauteil -> wie weit jede seiner Schrauben sitzt, solange dort geschraubt wird
 var money := 0.0
 var skip := 0.0                               ## so viel Tageszeit vergeht gerade zusätzlich im Zeitraffer
 var clock := 0.42                              ## Tageszeit, 0 bis 1
 var players := {}                              ## pid -> {up: {id: true}, bag: [3], left: [3]}
 var stage := 0
-## Lose Glasscheiben: Nummer -> {by: Spieler oder 0, at: Mitte der Unterkante, wenn sie abgestellt ist}
+var peaceful := false                         ## niemand kann andere schubsen, stellt der Host im Menü ein
+## Lose Glasscheiben und Stahlteile: Nummer -> {kind: GLASS, BEAM oder PLATE, n: Stück in den Händen oder auf dem Stapel, by: Spieler oder 0, at: Mitte der Unterkante, wenn sie abgestellt ist,
+## fall: Höhe, aus der sie gerade auf "at" fällt, t: seit wann, safe: kommt auf jeden Fall heil an}
 var panes := {}
+var tally := Tally.new()                       ## Werte für die Tafel am Ende
 var _next_pane := 1
 var shared := {}                               ## Upgrades, die auf der Baustelle stehen und für alle gelten
 var field := Field.new(self)                   ## Kisten, Lampen, Robos und alles andere, was herumsteht
@@ -114,15 +123,17 @@ func _bits(pid: int, n: int) -> int:
 	return n if has(pid, "dm") else (mini(2, n) if has(pid, "dz") else 1)
 
 
-## Werkzeugstufe 0 bis 4
+## Werkzeugstufe 0 bis 4, beim Schweißen 0 bis 2
 func tier(pid: int, act: int) -> int:
+	if act == Plan.WELD:
+		return 2 if has(pid, "w5") else int(has(pid, "w4"))
 	for i in range(4, 0, -1):
 		if has(pid, TOOL_UPGRADE[act][i - 1]):
 			return i
 	return 0
 
 
-## Euro pro Punkt an diesem Bauteil
+## Muttern pro Punkt an diesem Bauteil
 func pay(pid: int, id: int) -> float:
 	return PAY[plan.parts[id].stage] * plan.pay * (1.0 + Upgrades.sum(self, pid, {"e1": 0.10, "e2": 0.15, "e3": 0.25, "e4": 0.25, "e5": 0.30}) + 0.05 * players[pid].gold)
 
@@ -130,7 +141,7 @@ func pay(pid: int, id: int) -> float:
 ## Zuschläge, die von der Arbeit selbst abhängen
 func _extra(pid: int, act: int, quality: float) -> float:
 	var p: Dictionary = players[pid]
-	return (1.0 + 0.25 * quality if has(pid, "ep") else 1.0) * (1.2 if has(pid, "ew") and time < p.variety else 1.0) * (1.0 + p.using[act])
+	return (1.0 + 0.25 * quality if has(pid, "ep") else 1.0) * (1.2 if has(pid, "ew") and time < p.variety else 1.0) * (1.0 + p.using[act] if act < 3 else 1.0)
 
 
 ## Was eine Minute Arbeit gerade einbringt
@@ -160,20 +171,20 @@ func carried(pid: int) -> int:
 	return b[0] + b[1] + b[2]
 
 
-## Woraus man gerade nimmt und wohin man lädt: die geschobene Karre oder die Tasche
+## Woraus man gerade nimmt und wohin man lädt: die getragene Kiste oder die Tasche
 func stock(pid: int) -> Array:
-	var id := field.pushing(pid)
+	var id := field.hauling(pid)
 	return field.things[id].bag if id >= 0 else players[pid].bag
 
 
 func space(pid: int) -> int:
-	var id := field.pushing(pid)
+	var id := field.hauling(pid)
 	return field.room(id) - field.load_of(id) if id >= 0 else capacity(pid) - carried(pid)
 
 
 func add(pid: int, material: int, count: int) -> void:
 	stock(pid)[material] += count
-	if field.pushing(pid) >= 0:
+	if field.hauling(pid) >= 0:
 		field.changed.emit()
 	else:
 		var p: Dictionary = players[pid]
@@ -181,9 +192,9 @@ func add(pid: int, material: int, count: int) -> void:
 	player_changed.emit(pid)
 
 
-## Beide Hände voll: Glas, Schubkarre oder Kiste
+## Beide Hände voll: Glas, Stahl, Kiste oder Stahlwagen
 func busy(pid: int) -> bool:
-	return carrying(pid) >= 0 or field.pushing(pid) >= 0 or field.hauling(pid) >= 0
+	return carrying(pid) >= 0 or field.hands(pid) >= 0
 
 
 ## Hat hier gerade jemand selbst Hand angelegt?
@@ -195,9 +206,14 @@ func touched(id: int) -> bool:
 	return false
 
 
-## Reicht das Material für den nächsten Handgriff?
-func supplied(pid: int, act: int) -> bool:
-	return players[pid].left[act] > 0.0 or players[pid].bag[act] > 0
+## Kostet der offene Arbeitsgang Material? Steht das Teil schon, ist das Nachsägen frei, und das Einschlagen einer Stütze auch.
+func costs(id: int) -> bool:
+	return act(id) < Plan.PLACE and (act(id) == Plan.SCREW or step(id) == 0)
+
+
+## Reicht das Material für den nächsten Handgriff, bei einem bestimmten Bauteil oder überhaupt?
+func supplied(pid: int, act: int, id := -1) -> bool:
+	return players[pid].left[act] > 0.0 or players[pid].bag[act] > 0 or id >= 0 and not costs(id)
 
 
 func is_done(id: int) -> bool:
@@ -256,18 +272,21 @@ func finished() -> bool:
 
 # --- Änderungen ---
 
-## Arbeit an einem Bauteil. seconds: Arbeitszeit, quality: Timing 0 bis 1.
+## Arbeit an einem Bauteil. seconds: Arbeitszeit, quality: Timing 0 bis 1, screw: welche Schraube, -1 nimmt die erste offene.
 ## Gibt die geleisteten Punkte zurück, 0 wenn es nicht geht.
-func work(pid: int, id: int, tool: int, seconds: float, quality := 0.0) -> float:
+func work(pid: int, id: int, tool: int, seconds: float, quality := 0.0, screw := -1) -> float:
 	if id < 0 or id >= done.size() or tool < 0 or tool > 2 or busy(pid) or not is_open(id) or act(id) != tool or not is_finite(seconds) or not is_finite(quality):
 		return 0.0
+	if tool == Plan.SCREW and screw >= 0 and block_done(id, pid, screw):      # die sitzt schon
+		return 0.0
+	var free := not costs(id)
 	if remote.is_valid():
-		if supplied(pid, tool):
-			remote.call(&"work", [id, tool, seconds, quality])
+		if supplied(pid, tool, id):
+			remote.call(&"work", [id, tool, seconds, quality, maxi(0, open_screw(id) if tool == Plan.SCREW and screw < 0 else screw)])
 		return 0.0
 	var me: Dictionary = players[pid]
 	seconds = clampf(seconds, 0.0, 2.0)
-	if me.left[tool] <= 0.0:
+	if me.left[tool] <= 0.0 and not free:
 		if me.bag[tool] <= 0:
 			return 0.0
 		me.bag[tool] -= 1
@@ -275,7 +294,8 @@ func work(pid: int, id: int, tool: int, seconds: float, quality := 0.0) -> float
 		me.using[tool] = me.extra[tool] if me.gift[tool] > 0 else 0.0
 		me.gift[tool] = maxi(0, me.gift[tool] - 1)
 		player_changed.emit(pid)
-	me.left[tool] -= seconds
+	if not free:
+		me.left[tool] -= seconds
 	quality = clampf(quality, 0.0, 1.0)
 	_notice(pid, id, tool, seconds)
 	var bonus := BONUS
@@ -301,7 +321,87 @@ func work(pid: int, id: int, tool: int, seconds: float, quality := 0.0) -> float
 		along = _neighbours(id)
 	for other in along:
 		_apply(pid, other, points if tool == Plan.SAW else points * 0.2, quality)
-	return _apply(pid, id, points, quality)
+	return _apply(pid, id, points, quality, false, screw)
+
+
+## Schweißen an einer Naht, dafür braucht es kein Material. quality: wie ruhig der Brenner geführt wird
+func weld(pid: int, id: int, seam: int, seconds: float, quality := 0.0) -> float:
+	if not weldable(pid, id, seam) or not is_finite(seconds) or not is_finite(quality):
+		return 0.0
+	if remote.is_valid():
+		remote.call(&"weld", [id, seam, seconds, quality])
+		return 0.0
+	seconds = clampf(seconds, 0.0, 2.0)
+	quality = clampf(quality, 0.0, 1.0)
+	_notice(pid, id, Plan.WELD, seconds)
+	busy_for += seconds
+	var fade := exp(-seconds / 300.0)
+	busy_for *= fade
+	earned *= fade
+	return _join(pid, id, seam, seconds * rate(pid, Plan.WELD) * (1.0 + BONUS * quality), quality)
+
+
+func weldable(pid: int, id: int, seam: int) -> bool:
+	return id >= 0 and id < done.size() and is_open(id) and act(id) == Plan.WELD and seam >= 0 and seam < plan.parts[id].seams.size() and turns(id)[seam] < 1.0 and not busy(pid)
+
+
+## Punktschweißen: Eine kurze Naht ist mit einem Klick fertig.
+func can_spot(pid: int, id: int, seam: int) -> bool:
+	return weldable(pid, id, seam) and has(pid, "wp") and seam_length(id, seam) <= Plan.SHORT
+
+
+func spot_weld(pid: int, id: int, seam: int) -> bool:
+	if not can_spot(pid, id, seam):
+		return false
+	if remote.is_valid():
+		remote.call(&"spot_weld", [id, seam])
+		return true
+	_notice(pid, id, Plan.WELD, 0.2)
+	_join(pid, id, seam, plan.parts[id].steps[step(id)].pts, 1.0)
+	return true
+
+
+func seam_length(id: int, seam: int) -> float:
+	return plan.parts[id].seams[seam].a.distance_to(plan.parts[id].seams[seam].b)
+
+
+## Mit der Doppelnaht wird die Naht genau gegenüber mitgeschweißt.
+func _join(pid: int, id: int, seam: int, points: float, quality: float, bot := false) -> float:
+	var all := plan.parts[id].seams
+	var got := _apply(pid, id, points, quality, bot, seam)
+	var twin := seam ^ 1
+	if has(pid, "wd") and twin < all.size() and all[twin].n.dot(all[seam].n) < -0.9 and is_open(id) and turns(id)[twin] < 1.0:
+		got += _apply(pid, id, points, quality, bot, twin)
+	return got
+
+
+## Punkte auf eine Naht geben
+func _fuse(id: int, points: float, seam: int) -> float:
+	var t := turns(id)
+	var s := _screw_step(id)
+	var per: float = plan.parts[id].steps[s].pts / t.size()
+	if seam < 0 or seam >= t.size():
+		seam = maxi(open_screw(id), 0)
+	var room := (1.0 - t[seam]) * per
+	var put := minf(points, room)
+	if room - put < 0.02:
+		put = room
+		t[seam] = 1.0
+	else:
+		t[seam] += put / per
+	_note_turns(id, s, t, per)
+	return put
+
+
+func _note_turns(id: int, s: int, t: PackedFloat32Array, per: float) -> void:
+	turned[id] = t
+	var sum := 0.0
+	for f in t:
+		sum += f
+	var before := 0.0
+	for k in s:
+		before += plan.parts[id].steps[k].pts
+	done[id] = before + sum * per
 
 
 ## Merken, wer wo arbeitet, und daraus das Tempo der nächsten Sekunden bestimmen
@@ -376,7 +476,7 @@ func _neighbours(id: int) -> Array[int]:
 
 
 ## Arbeit eines Robos für seinen Besitzer
-func bot_work(pid: int, id: int, tool: int, seconds: float) -> float:
+func bot_work(pid: int, id: int, tool: int, seconds: float, screw := -1) -> float:
 	if remote.is_valid() or not is_open(id) or act(id) != tool:
 		return 0.0
 	var share := 0.25 if has(pid, "rc") else (0.18 if has(pid, "rb") else (0.14 if has(pid, "ra") else 0.10))
@@ -390,14 +490,18 @@ func bot_work(pid: int, id: int, tool: int, seconds: float) -> float:
 				share *= 1.15
 				break
 	_hands[id]["bot"] = time
-	return _apply(pid, id, seconds * calm_rate(pid, tool) * share * (_blade(pid, id) if tool == Plan.SAW else 1.0), 0.0, true)
+	if tool == Plan.WELD:
+		return _join(pid, id, maxi(open_screw(id), 0), seconds * calm_rate(pid, tool) * share, 0.0, true)
+	return _apply(pid, id, seconds * calm_rate(pid, tool) * share * (_blade(pid, id) if tool == Plan.SAW else 1.0), 0.0, true, screw)
 
 
 ## Testwelt: alle Teile wieder offen, Geld und Upgrades bleiben
 func start_over() -> void:
 	done.fill(0.0)
+	turned.clear()
 	stage = 0
 	_hands.clear()
+	tally.clear()
 	for i in done.size():
 		part_changed.emit(i)
 
@@ -447,6 +551,7 @@ func tick(delta: float) -> void:
 				p.flow = 0.0
 				p.whirl = 0.0
 			_boost(pid)
+	_fall(delta)
 	field.tick(delta)
 	if remote.is_valid() or not shared.has("es") or finished():
 		return
@@ -464,24 +569,30 @@ func _gain(kind: String, amount: float) -> void:
 	paid.emit(kind, amount)
 
 
-## Perfekt losgelassene Schraube: der Rest dieser Schraube sitzt sofort, die nächste startet mit Schwung.
-func snap_screw(pid: int, id: int) -> float:
+## Perfekt losgelassene Schraube: der Rest dieser Schraube sitzt sofort, die nächstgelegene startet mit Schwung.
+func snap_screw(pid: int, id: int, screw := -1) -> float:
 	if id < 0 or id >= done.size() or not is_open(id) or act(id) != Plan.SCREW:
 		return 0.0
-	if remote.is_valid():
-		remote.call(&"snap_screw", [id])
+	if screw < 0:
+		screw = open_screw(id)
+	if screw >= plan.parts[id].screws.size() or block_done(id, pid, screw):
 		return 0.0
-	var f := screw_fraction(id, pid)
+	if remote.is_valid():
+		remote.call(&"snap_screw", [id, screw])
+		return 0.0
 	players[pid].snap = time
 	players[pid].snap_part = id
-	var got := _apply(pid, id, screw_points(id, pid) * (1.0 - f + _head(pid, id)), 1.0)
+	var got := _apply(pid, id, screw_points(id, pid, screw) * (1.0 - screw_fraction(id, pid, screw)) + 0.001, 1.0, false, screw)
+	if act(id) == Plan.SCREW and is_open(id):
+		screw = near_screw(id, screw_at(id, screw))
+		got += _apply(pid, id, screw_points(id, pid, screw) * _head(pid, id, screw), 1.0, false, screw)
 	return got
 
 
 ## So weit sitzt die nächste Schraube nach perfektem Timing schon drin.
 ## Bei schnellen Schraubern kleiner, sonst bliebe bis zum nächsten Loslassen keine Zeit.
-func _head(pid: int, id: int) -> float:
-	return clampf(0.85 - 0.45 * rate(pid, Plan.SCREW) * _bits(pid, maxi(1, plan.parts[id].screws.size())) / screw_points(id, pid), 0.0, HEAD_START)
+func _head(pid: int, id: int, screw: int) -> float:
+	return clampf(0.85 - 0.45 * rate(pid, Plan.SCREW) * _bits(pid, maxi(1, plan.parts[id].screws.size())) / screw_points(id, pid, screw), 0.0, HEAD_START)
 
 
 ## Serienlauf: Gleich nach einer perfekt beendeten Reihe beginnt ein Teil in der Nähe mit Vorsprung.
@@ -498,60 +609,171 @@ func can_run_on(pid: int, id: int) -> bool:
 	return false
 
 
-func run_on(pid: int, id: int) -> bool:
+func run_on(pid: int, id: int, screw := -1) -> bool:
 	if id < 0 or id >= done.size() or not remote.is_valid() and not can_run_on(pid, id) or not supplied(pid, Plan.SCREW):
 		return false
 	if remote.is_valid():
-		remote.call(&"run_on", [id])
+		remote.call(&"run_on", [id, maxi(screw, 0)])
 		return true
 	players[pid].snap_part = -1
-	_apply(pid, id, screw_points(id, pid) * _head(pid, id))
+	screw = clampi(screw, 0, plan.parts[id].screws.size() - 1)
+	_apply(pid, id, screw_points(id, pid, screw) * _head(pid, id, screw), 0.0, false, screw)
 	return true
 
 
-## Punkte für eine Schraube, oder für alle, die dieser Spieler zugleich eindreht
-func screw_points(id: int, pid := 0) -> float:
-	if is_done(id):
-		return 0.0
-	return plan.parts[id].steps[step(id)].pts / maxi(1, plan.parts[id].screws.size()) * (bundle(pid, id) if pid else 1)
+# Jede Schraube hat ihren eigenen Fortschritt, man darf überall anfangen. Wer mehrere zugleich dreht, bekommt
+# immer denselben Block: Schrauben, die im Bauplan nebeneinander stehen. Bei Stahl zählen turns() und turned die Nähte.
+
+## Wie weit jede Schraube sitzt, 0 bis 1. Ist nichts vermerkt, etwa bei älteren Spielständen, sind sie der Reihe nach drin.
+func turns(id: int) -> PackedFloat32Array:
+	var n := _marks(id)
+	var now := step_progress(id, _screw_step(id)) * n
+	if turned.has(id):
+		var sum := 0.0
+		for f: float in turned[id]:
+			sum += f
+		if absf(sum - now) < 0.02:
+			return turned[id]
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		out[i] = clampf(now - i, 0.0, 1.0)
+		if out[i] > 0.9995:
+			out[i] = 1.0
+	return out
 
 
-## Wie weit die aktuelle Schraube eingedreht ist
-func screw_fraction(id: int, pid := 0) -> float:
-	if act(id) != Plan.SCREW:
-		return 0.0
-	var n := maxi(1, plan.parts[id].screws.size())
+func _marks(id: int) -> int:
+	return maxi(plan.parts[id].screws.size(), plan.parts[id].seams.size())
+
+
+func _screw_step(id: int) -> int:
+	for i in plan.parts[id].steps.size():
+		if plan.parts[id].steps[i].act in [Plan.SCREW, Plan.WELD]:
+			return i
+	return 0
+
+
+func screw_at(id: int, screw: int) -> Vector3:
+	return plan.parts[id].xform * plan.parts[id].screws[screw].origin
+
+
+## Erste offene Schraube in der Reihenfolge des Bauplans, sonst -1
+func open_screw(id: int) -> int:
+	var t := turns(id)
+	for i in t.size():
+		if t[i] < 1.0:
+			return i
+	return -1
+
+
+## Offene Schraube, die dieser Stelle am nächsten liegt, sonst -1
+func near_screw(id: int, at: Vector3) -> int:
+	var t := turns(id)
+	var best := -1
+	var least := INF
+	for i in t.size():
+		var far := screw_at(id, i).distance_to(at)
+		if t[i] < 1.0 and far < least - 0.001:
+			least = far
+			best = i
+	return best
+
+
+## Der Block, den dieser Spieler mit dieser Schraube zugleich dreht: erste Schraube und Anzahl
+func block(id: int, pid: int, screw: int) -> Vector2i:
 	var b := bundle(pid, id) if pid else 1
-	var now := step_progress(id, step(id)) * n
-	var first := floorf(now / b + 0.0001) * b
-	return clampf((now - first) / minf(b, n - first), 0.0, 1.0) if first < n else 0.0
+	var first := screw / b * b
+	return Vector2i(first, mini(b, plan.parts[id].screws.size() - first))
 
 
-func _apply(pid: int, id: int, points: float, quality := 0.0, bot := false) -> float:
+func block_done(id: int, pid: int, screw: int) -> bool:
+	return screw >= plan.parts[id].screws.size() or screw_fraction(id, pid, screw) >= 1.0
+
+
+## Punkte für diese Schraube, oder für alle, die dieser Spieler zugleich eindreht
+func screw_points(id: int, pid: int, screw: int) -> float:
+	return plan.parts[id].steps[_screw_step(id)].pts / plan.parts[id].screws.size() * block(id, pid, screw).y
+
+
+## Wie weit sie eingedreht sind, im Schnitt
+func screw_fraction(id: int, pid: int, screw: int) -> float:
+	var t := turns(id)
+	var b := block(id, pid, screw)
+	var sum := 0.0
+	for i in range(b.x, b.x + b.y):
+		sum += t[i]
+	return sum / b.y
+
+
+## Punkte auf die Schrauben verteilen. Ohne genannte Schraube geht es der Reihe nach weiter, bis alles verbraucht ist.
+func _turn(pid: int, id: int, points: float, screw: int) -> float:
+	var t := turns(id)
+	var s := _screw_step(id)
+	var per: float = plan.parts[id].steps[s].pts / t.size()
+	var used := 0.0
+	var i := screw if screw >= 0 else open_screw(id)
+	while i >= 0 and i < t.size() and points > 0.0:
+		var b := block(id, pid, i)
+		var open := range(b.x, b.x + b.y).filter(func(k: int) -> bool: return t[k] < 1.0)
+		while not open.is_empty() and points > 0.0:
+			var share := points / open.size()
+			for k: int in open.duplicate():
+				var room := (1.0 - t[k]) * per
+				var put := minf(share, room)
+				if room - put < 0.02:        # Rundungsreste nie stehen lassen
+					put = room
+					t[k] = 1.0
+					open.erase(k)
+				else:
+					t[k] += put / per
+				used += put
+				points -= put
+		if screw >= 0:
+			break
+		i = -1
+		for k in t.size():
+			if t[k] < 1.0:
+				i = k
+				break
+	_note_turns(id, s, t, per)
+	return used
+
+
+func _apply(pid: int, id: int, points: float, quality := 0.0, bot := false, screw := -1) -> float:
 	if not is_open(id):
 		return 0.0
 	var tool := act(id)
 	var s := step(id)
-	var room: float = plan.parts[id].steps[s].pts * (1.0 - step_progress(id, s))
-	points = minf(points, room)
-	if room - points < 0.02:       # Rundungsreste nie stehen lassen
-		points = room
-	done[id] += points
-	var wage := points * pay(pid, id) * (_extra(pid, tool, quality) if tool < 3 and not bot else 1.0)
+	if tool == Plan.SCREW:
+		points = _turn(0 if bot else pid, id, points, screw)
+	elif tool == Plan.WELD:
+		points = _fuse(id, points, screw)
+	else:
+		var room: float = plan.parts[id].steps[s].pts * (1.0 - step_progress(id, s))
+		points = minf(points, room)
+		if room - points < 0.02:       # Rundungsreste nie stehen lassen
+			points = room
+		done[id] += points
+	var wage := points * pay(pid, id) * (_extra(pid, tool, quality) if tool != Plan.PLACE and not bot else 1.0)
 	money += wage
 	if not bot:
 		earned += wage
+		tally.add(pid, "nuts", wage)
 	money_changed.emit(money)
 	part_changed.emit(id)
 	if is_done(id):
 		done[id] = plan.parts[id].total()
 		_hands.erase(id)
+		turned.erase(id)
 		if has(pid, "ea"):
 			money += 0.10 * done[id] * pay(pid, id)
 			money_changed.emit(money)
 		if has(pid, "tb") and not bot and done[id] >= BIG:
 			players[pid].double = BUILDER
 			_boost(pid)
+		if not bot:
+			tally.add(pid, "parts")
 		part_done.emit(id)
 		if tool == Plan.HAMMER and has(pid, "hk") and not _chain:
 			_chain = true            # ein Nachbar, der dadurch fertig wird, stößt nicht noch weitere an
@@ -571,13 +793,31 @@ func _check_stage() -> void:
 		if n.x < n.y:
 			return
 		stage += 1
+		if not remote.is_valid():
+			_clear_scaffold()
 		if shared.has("ej") and not remote.is_valid():
 			_gain("section", 2.0 * minute_wage())
 		stage_done.emit(stage - 1)
 
 
+## Am Haus stehen die Gerüste nur, solange am Dach gebaut wird.
+func scaffold() -> bool:
+	return plan.kind == Plan.HOUSE and stage == 2 or plan.kind == Plan.TEST
+
+
+## Das Gerüst ist weg: Was darauf stand, kommt heil auf den Boden.
+func _clear_scaffold() -> void:
+	if plan.kind != Plan.HOUSE or stage < 3:
+		return
+	field.clear_scaffold()
+	for id: int in panes:
+		var at: Vector3 = panes[id].at.origin
+		if panes[id].by == 0 and Field.on_scaffold(at):
+			pane_sink(id, Vector3(at.x, 0, at.z))
+
+
 func take(pid: int, material: int, count := 1) -> int:
-	var n := mini(count, space(pid)) if carrying(pid) < 0 and field.hauling(pid) < 0 else 0
+	var n := mini(count, space(pid)) if carrying(pid) < 0 else 0
 	if n > 0 and remote.is_valid():
 		remote.call(&"take", [material, n])
 	elif n > 0:
@@ -586,7 +826,7 @@ func take(pid: int, material: int, count := 1) -> int:
 
 
 func put_back(pid: int, material: int, count := 1) -> int:
-	var n := mini(count, stock(pid)[material]) if field.hauling(pid) < 0 else 0
+	var n := mini(count, stock(pid)[material])
 	if n > 0 and remote.is_valid():
 		remote.call(&"put_back", [material, n])
 	elif n > 0:
@@ -615,50 +855,183 @@ func give(pid: int, to: int, material: int, count := 1) -> int:
 
 # --- Glas ---
 
-## Die Scheibe in den Händen dieses Spielers, sonst -1
+## Die Scheibe oder das Stahlteil in den Händen dieses Spielers, auch am anderen Ende, sonst -1
 func carrying(pid: int) -> int:
+	if pid == 0:
+		return -1
 	for id: int in panes:
-		if panes[id].by == pid:
+		if panes[id].by == pid or panes[id].with == pid:
 			return id
 	return -1
 
 
-## Neue Scheibe aus dem Gestell
-func pane_take(pid: int) -> bool:
-	if busy(pid) or panes.size() >= MAX_PANES:
+static func _pane(by: int, at: Transform3D, fall := 0.0, safe := false, kind := GLASS, n := 1) -> Dictionary:
+	return {"kind": kind, "n": n, "by": by, "with": 0, "at": at, "fall": fall, "t": 0.0, "safe": safe}
+
+
+## Was dieser Spieler in den Händen hat: GLASS, BEAM oder PLATE, sonst -1
+func holds(pid: int) -> int:
+	var id := carrying(pid)
+	return panes[id].kind if id >= 0 else -1
+
+
+## Steckt der Spieler noch ein Stück davon dazu? Zwei auf einmal trägt nur, wer das Exoskelett hat, und nur Stahl.
+func can_hold(pid: int, kind: int, n := 1) -> bool:
+	if not busy(pid):
+		return true
+	var id := carrying(pid)
+	return id >= 0 and kind != GLASS and panes[id].kind == kind and panes[id].n + n <= 2 and has(pid, "wx")
+
+
+## Lose Stücke aus Glas oder aus Stahl
+func loose(steel: bool) -> int:
+	var sum := 0
+	for id: int in panes:
+		if (panes[id].kind != GLASS) == steel:
+			sum += panes[id].n
+	return sum
+
+
+## Wer das andere Ende hält, 0 ohne
+func partner(pid: int) -> int:
+	var id := carrying(pid)
+	return 0 if id < 0 or panes[id].with == 0 else (panes[id].with if panes[id].by == pid else panes[id].by)
+
+
+func paired(pid: int) -> bool:
+	return partner(pid) != 0
+
+
+## Das freie Ende eines Stahlteils nehmen, das ein Mitspieler trägt. Beide sind dann gleichberechtigt.
+func pane_join(pid: int, to: int) -> bool:
+	var id := carrying(to)
+	if to == pid or busy(pid) or id < 0 or panes[id].kind == GLASS or panes[id].with != 0:
 		return false
 	if remote.is_valid():
-		remote.call(&"pane_take", [])
+		remote.call(&"pane_join", [to])
 		return true
-	var id := _next_pane
-	_next_pane += 1
-	panes[id] = {"by": pid, "at": Transform3D()}
+	panes[id].with = pid
 	pane_changed.emit(id)
 	return true
 
 
+## Das eigene Ende loslassen, der andere trägt allein weiter. Wer schon allein trägt, behält das Teil.
+func pane_leave(pid: int) -> bool:
+	if not paired(pid):
+		return false
+	if remote.is_valid():
+		remote.call(&"pane_leave", [])
+		return true
+	var id := carrying(pid)
+	if panes[id].by == pid:
+		panes[id].by = panes[id].with
+	panes[id].with = 0
+	pane_changed.emit(id)
+	return true
+
+
+## Geht man mit dem, was man trägt, langsamer?
+func slowed(pid: int) -> bool:
+	return holds(pid) > GLASS and not has(pid, "wm") and not paired(pid)
+
+
+## Neue Scheibe, neuer Stahlträger oder neue Stahlplatte aus dem Gestell
+func pane_take(pid: int, kind := GLASS) -> bool:
+	if kind < GLASS or kind > PLATE or not can_hold(pid, kind) or loose(kind != GLASS) >= (MAX_PANES if kind == GLASS else MAX_STEEL):
+		return false
+	if remote.is_valid():
+		remote.call(&"pane_take", [kind])
+		return true
+	hand(pid, kind)
+	return true
+
+
+## Ein Stück in die Hände geben, zu dem anderen dazu oder allein
+func hand(pid: int, kind: int) -> void:
+	var id := carrying(pid)
+	if id >= 0:
+		panes[id].n += 1
+	else:
+		id = _add_piece(pid, kind, Transform3D())
+	pane_changed.emit(id)
+
+
+func _add_piece(by: int, kind: int, at: Transform3D) -> int:
+	var id := _next_pane
+	_next_pane += 1
+	panes[id] = _pane(by, at, 0.0, false, kind)
+	return id
+
+
 ## Abgestellte Scheibe aufheben
 func pane_lift(pid: int, id: int) -> bool:
-	if busy(pid) or not panes.has(id) or panes[id].by != 0:
+	if not panes.has(id) or panes[id].by != 0 or panes[id].fall > 0.0:
+		return false
+	var take: int = panes[id].n if has(pid, "wx") and not busy(pid) else 1
+	if not can_hold(pid, panes[id].kind, take):
 		return false
 	if remote.is_valid():
 		remote.call(&"pane_lift", [id])
+		return true
+	var mine := carrying(pid)
+	if mine >= 0:
+		panes[mine].n += take
+		pane_changed.emit(mine)
+	elif take < panes[id].n:             # vom Stapel nur das oberste
+		pane_changed.emit(_add_piece(pid, panes[id].kind, panes[id].at))
+	if mine >= 0 or take < panes[id].n:
+		_use_up(id, take)
 		return true
 	panes[id].by = pid
 	pane_changed.emit(id)
 	return true
 
 
-func pane_drop(pid: int, at: Transform3D) -> bool:
+## Loslassen. at: wo sie am Boden ankommt, fall: wie tief sie bis dahin fällt
+func pane_drop(pid: int, at: Transform3D, fall := 0.0) -> bool:
 	var id := carrying(pid)
-	if id < 0 or not at.is_finite():
+	if id < 0 or not at.is_finite() or not is_finite(fall):
 		return false
 	if remote.is_valid():
-		remote.call(&"pane_drop", [at])
+		remote.call(&"pane_drop", [at, fall])
 		return true
-	panes[id] = {"by": 0, "at": at.orthonormalized()}
+	if panes[id].with != 0:
+		return pane_leave(pid)
+	panes[id] = _pane(0, at.orthonormalized(), clampf(fall, 0.0, 200.0), false, panes[id].kind, panes[id].n)
 	pane_changed.emit(id)
 	return true
+
+
+## Eine Scheibe, unter der nichts mehr steht, sinkt heil auf den Boden.
+func pane_sink(id: int, to: Vector3) -> void:
+	var at: Transform3D = panes[id].at
+	var fall := at.origin.y - to.y
+	at.origin = to
+	panes[id] = _pane(0, at, maxf(fall, 0.0), true, panes[id].kind, panes[id].n)
+	pane_changed.emit(id)
+
+
+## Wie hoch eine fallende Scheibe noch über ihrem Ziel ist
+static func pane_height(pane: Dictionary) -> float:
+	return maxf(0.0, pane.fall - 4.9 * pane.t * pane.t)
+
+
+## Fallende Scheiben. Bei Gästen läuft nur die Zeit mit, ob sie zerbricht, sagt der Host.
+func _fall(delta: float) -> void:
+	for id: int in panes.keys():
+		var pane: Dictionary = panes[id]
+		if pane.fall <= 0.0:
+			continue
+		pane.t += delta
+		if remote.is_valid() or pane_height(pane) > 0.0:
+			continue
+		if pane.fall > FRAGILE and not pane.safe and pane.kind == GLASS:
+			panes.erase(id)
+			pane_changed.emit(id)
+			pane_broken.emit(id, pane.at)
+		else:
+			panes[id] = _pane(0, pane.at, 0.0, false, pane.kind, pane.n)
+			pane_changed.emit(id)
 
 
 ## Zurück ins Gestell
@@ -669,35 +1042,47 @@ func pane_return(pid: int) -> bool:
 	if remote.is_valid():
 		remote.call(&"pane_return", [])
 		return true
-	panes.erase(id)
-	pane_changed.emit(id)
+	_use_up(id)
 	return true
+
+
+## Ein Stück weniger, das letzte nimmt den Eintrag mit
+func _use_up(id: int, n := 1) -> void:
+	panes[id].n -= n
+	if panes[id].n <= 0:
+		panes.erase(id)
+	pane_changed.emit(id)
 
 
 func pane_break(pid: int, at: Transform3D) -> bool:
 	var id := carrying(pid)
-	if id < 0 or not at.is_finite():
+	if id < 0 or panes[id].kind != GLASS or not at.is_finite():
 		return false
 	if remote.is_valid():
 		remote.call(&"pane_break", [at])
 		return true
 	panes.erase(id)
+	tally.add(pid, "glass")
 	pane_changed.emit(id)
 	pane_broken.emit(id, at)
 	return true
 
 
-## Scheibe in den Rahmen setzen
+## Passt das, was dieser Spieler trägt, hierher?
+func fits(pid: int, part: int) -> bool:
+	return part >= 0 and part < done.size() and is_open(part) and act(part) == Plan.PLACE and holds(pid) == plan.parts[part].piece()
+
+
+## Scheibe in den Rahmen oder Stahl in die Blaupause setzen
 func pane_set(pid: int, part: int) -> bool:
 	var id := carrying(pid)
-	if id < 0 or part < 0 or part >= done.size() or not is_open(part) or act(part) != Plan.PLACE:
+	if not fits(pid, part):
 		return false
 	if remote.is_valid():
 		remote.call(&"pane_set", [part])
 		return true
-	panes.erase(id)
-	pane_changed.emit(id)
-	_apply(pid, part, 1.0)
+	_use_up(id)
+	_apply(pid, part, plan.parts[part].steps[step(part)].pts)
 	return true
 
 
@@ -706,6 +1091,8 @@ func forget_carried() -> void:
 	for id: int in panes.keys():
 		if panes[id].by != 0:
 			panes.erase(id)
+		else:
+			panes[id].safe = true
 	field.forget_pushed()
 
 
@@ -714,7 +1101,7 @@ func pack_panes() -> Array:
 	var out := []
 	for id: int in panes:
 		var t: Transform3D = panes[id].at
-		out.append([id, panes[id].by, t.origin.x, t.origin.y, t.origin.z, t.basis.get_euler().y])
+		out.append([id, panes[id].by, t.origin.x, t.origin.y, t.origin.z, t.basis.get_euler().y, panes[id].fall, panes[id].t, panes[id].safe, panes[id].kind, panes[id].n, panes[id].with])
 	return out
 
 
@@ -722,8 +1109,20 @@ func unpack_panes(list: Array) -> void:
 	var old := panes
 	panes = {}
 	for q: Variant in list:
-		if q is Array and q.size() == 6 and panes.size() < MAX_PANES:
-			panes[int(q[0])] = {"by": int(q[1]), "at": Transform3D(Basis(Vector3.UP, float(q[5])), Vector3(q[2], q[3], q[4]))}
+		if q is Array and q.size() in [6, 9, 11, 12] and panes.size() < MAX_PANES + MAX_STEEL:
+			var id := int(q[0])
+			panes[id] = _pane(int(q[1]), Transform3D(Basis(Vector3.UP, float(q[5])), Vector3(q[2], q[3], q[4])))
+			if q.size() >= 11:          # bis Version 0.3.1 gab es nur Glas
+				panes[id].kind = clampi(int(q[9]), GLASS, PLATE)
+				panes[id].n = clampi(int(q[10]), 1, 2)
+			if q.size() > 11 and panes[id].by != 0:
+				panes[id].with = int(q[11])
+			if q.size() > 6:
+				panes[id].fall = float(q[6])
+				panes[id].t = float(q[7])
+				panes[id].safe = bool(q[8])
+			if old.has(id) and old[id].fall > 0.0 and old[id].fall == panes[id].fall:      # fällt hier schon
+				panes[id].t = old[id].t
 			_next_pane = maxi(_next_pane, int(q[0]) + 1)
 	for id: int in old:
 		if not panes.has(id):
@@ -736,8 +1135,10 @@ func unpack_panes(list: Array) -> void:
 ## Für Testläufe: den offenen Arbeitsgang eines Teils ein Stück weiterbringen
 func push(pid: int, id: int, seconds := 2.0) -> void:
 	if act(id) == Plan.PLACE:
-		pane_take(pid)
+		pane_take(pid, plan.parts[id].piece())
 		pane_set(pid, id)
+	elif act(id) == Plan.WELD:
+		weld(pid, id, open_screw(id), seconds)
 	elif act(id) >= 0:
 		players[pid].bag[act(id)] = maxi(players[pid].bag[act(id)], 5)
 		work(pid, id, act(id), seconds)
@@ -771,7 +1172,7 @@ func _own(pid: int, id: String) -> void:
 	else:
 		players[pid].up[id] = true
 		players[pid].gold += int(id == "eg")
-	field._roster = 0.0          # Schubkarre und Robos kommen gleich
+	field._roster = 0.0          # Robos kommen gleich
 	player_changed.emit(pid)
 	bought.emit(pid, id)
 
@@ -782,11 +1183,11 @@ func _own(pid: int, id: String) -> void:
 func request(pid: int, what: StringName, a: Array) -> void:
 	if not players.has(pid):
 		return
-	var kinds := {&"work": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT], &"snap_screw": [TYPE_INT], &"take": [TYPE_INT, TYPE_INT],
+	var kinds := {&"work": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT, TYPE_INT], &"snap_screw": [TYPE_INT, TYPE_INT], &"take": [TYPE_INT, TYPE_INT],
 		&"put_back": [TYPE_INT, TYPE_INT], &"give": [TYPE_INT, TYPE_INT, TYPE_INT], &"buy": [TYPE_STRING],
-		&"pane_take": [], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT],
-		&"coffee": [], &"run_on": [TYPE_INT]}
-	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
+		&"pane_take": [TYPE_INT], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D, TYPE_FLOAT], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT], &"pane_join": [TYPE_INT], &"pane_leave": [],
+		&"weld": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT], &"spot_weld": [TYPE_INT, TYPE_INT], &"coffee": [], &"run_on": [TYPE_INT, TYPE_INT]}
+	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"stow": [TYPE_INT], &"unstow": [TYPE_INT, TYPE_INT], &"set_crane": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
 		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}
 	kinds.merge(things)
 	if not kinds.has(what) or a.map(func(v: Variant) -> int: return typeof(v)) != kinds[what]:
@@ -809,9 +1210,10 @@ func pockets(pid: int) -> PackedFloat32Array:
 	return PackedFloat32Array(p.bag + p.left + [p.boost, p.whirl, p.coffee, p.double, p.drone])
 
 
-## Änderungen vom Host übernehmen: parts und values gehören zusammen, dazu Kasse, Taschen und neue Upgrades
-func apply(parts: PackedInt32Array, values: PackedFloat32Array, purse: float, bags: Dictionary, owned: Array) -> void:
+## Änderungen vom Host übernehmen: parts und values gehören zusammen, dazu Kasse, Taschen, neue Upgrades und der Stand einzelner Schrauben
+func apply(parts: PackedInt32Array, values: PackedFloat32Array, purse: float, bags: Dictionary, owned: Array, screws := {}) -> void:
 	money = purse
+	_take_turns(screws)
 	for pid: int in bags:
 		join(pid)
 		var b: PackedFloat32Array = bags[pid]
@@ -838,6 +1240,25 @@ func apply(parts: PackedInt32Array, values: PackedFloat32Array, purse: float, ba
 	money_changed.emit(money)
 
 
+## Stand der Schrauben an diesen Teilen, für Gäste und Spielstände
+func pack_turns(ids: Array) -> Dictionary:
+	var out := {}
+	for id: int in ids:
+		if turned.has(id) and act(id) in [Plan.SCREW, Plan.WELD]:
+			out[id] = Array(turned[id])
+	return out
+
+
+func _take_turns(all: Dictionary) -> void:
+	for key: Variant in all:
+		var id := int(key)
+		if id >= 0 and id < done.size() and all[key] is Array and all[key].size() == _marks(id):
+			var t := PackedFloat32Array()
+			for f: Variant in all[key]:
+				t.append(clampf(float(f), 0.0, 1.0))
+			turned[id] = t
+
+
 # --- Spielstand ---
 
 func to_dict() -> Dictionary:
@@ -845,21 +1266,36 @@ func to_dict() -> Dictionary:
 	for pid: int in players:
 		var p: Dictionary = players[pid]
 		who[str(pid)] = {"up": p.up.keys(), "bag": p.bag.duplicate(), "left": p.left.duplicate(), "gold": p.gold}
-	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "money": money, "clock": clock, "shared": shared.keys(), "panes": pack_panes(), "field": field.pack(), "wage": [earned, busy_for], "players": who}
+	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "turns": _named(pack_turns(turned.keys())), "money": money, "clock": clock, "shared": shared.keys(), "panes": pack_panes(), "field": field.pack(), "wage": [earned, busy_for], "peaceful": peaceful, "players": who, "tally": tally.pack()}
+
+
+## Schlüssel als Text, wie sie auch aus dem JSON zurückkommen
+static func _named(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k: int in d:
+		out[str(k)] = d[k]
+	return out
 
 
 func from_dict(d: Dictionary) -> bool:
-	if int(d.get("format", 0)) != FORMAT or int(d.get("plan", 0)) not in range(1, Plan.VERSION + 1) or str(d.get("kind", Plan.HOUSE)) != plan.kind or d.done.size() != done.size():
+	if int(d.get("format", 0)) != FORMAT or int(d.get("plan", 0)) not in range(1, Plan.VERSION + 1) or str(d.get("kind", Plan.HOUSE)) != plan.kind:
 		return false
-	for i in done.size():
+	var known := plan.parts.filter(func(p: Plan.Part) -> bool: return p.since <= int(d.plan)).size()      # später dazugekommene Teile stehen am Ende der Liste
+	if d.done.size() != known:
+		return false
+	done.fill(0.0)
+	for i in known:
 		var points := float(d.done[i])
 		if int(d.plan) == 1 and plan.parts[i].shape == &"glass" and points > 0.0:
 			points += 1.0        # vor Version 2 gab es das Einsetzen noch nicht
 		if int(d.plan) < 3 and plan.parts[i].was > 0.0:      # Teile, die seit Version 3 länger dauern
 			points *= plan.parts[i].total() / plan.parts[i].was
 		done[i] = clampf(points, 0.0, plan.parts[i].total())
+	turned.clear()
+	_take_turns(d.get("turns", {}))
 	money = float(d.money)
 	clock = float(d.clock)
+	peaceful = bool(d.get("peaceful", false))
 	players.clear()
 	shared.clear()
 	unpack_panes(d.get("panes", []))
@@ -886,4 +1322,9 @@ func from_dict(d: Dictionary) -> bool:
 	while stage < plan.stages.size() and stage_progress(stage).x == stage_progress(stage).y:
 		stage += 1
 	field.unpack(d.get("field", []))
+	if shared.erase("vs"):       # die Schubkarre gab es bis Version 0.3.1, ihr Preis kommt zurück
+		money += 200.0
+	field.retire_barrow()
+	_clear_scaffold()
+	tally.unpack(d.get("tally"), Array(done).any(func(v: float) -> bool: return v > 0.0))
 	return true

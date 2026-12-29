@@ -17,6 +17,7 @@ func _ready() -> void:
 	check(s.skip > 0.0, "T spult in der Testwelt vor")
 	s.skip = 0.0
 	await look("testwelt", Vector3(26, 13, 27), Vector3(0, 1, 4))
+	await look("testwelt_stahl", Vector3(17, 8.0, 34), Vector3(17, 0.5, 21))
 	await look("testwelt_teile", Vector3(13, 4.5, 20), Vector3(13, 0.5, 6))
 	# Stein: erst setzen, der Überstand steht dabei schon da
 	for q in s.plan.parts:
@@ -94,6 +95,7 @@ func _ready() -> void:
 			break
 		await _wait(1.0)
 	check(s.field.bots.values().any(func(b: Dictionary) -> bool: return b.state == Field.WORK), "Robos finden Arbeit")
+	check(s.field.set_crane(1, Transform3D(Basis(), Vector3(25, 3.0, 20))), "Kran reicht bis zur hohen Plattform")
 	await look("testwelt_voll", Vector3(24, 10, 26), Vector3(4, 1, 6))
 	await _jumps()
 	# Alles fertig, dann von vorn
@@ -103,7 +105,10 @@ func _ready() -> void:
 		await get_tree().process_frame
 	check(s.finished(), "Alles lässt sich fertig bauen")
 	await _wait(12.0)
-	check(not s.finished() and s.stage == 0 and s.has(1, "sb"), "Nach zehn Sekunden fängt es von vorn an, Upgrades bleiben")
+	check(game.board.visible and s.finished(), "Die Tafel wartet, bis man sie schließt")
+	game.board.closed.emit()
+	await _wait(1.0)
+	check(not s.finished() and s.stage == 0 and s.has(1, "sb"), "Danach fängt es von vorn an, Upgrades bleiben")
 	var again := first(Plan.SAW, "Arch")
 	check(again >= 0 and game.views[again]._extra != null, "Bogen ist wieder offen")
 	check(game.net.world_id == "" , "Die Testwelt wird nicht gespeichert")

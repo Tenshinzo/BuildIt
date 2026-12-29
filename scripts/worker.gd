@@ -15,6 +15,7 @@ const HOLD := REACH + 0.4                   ## angefangene Schnitte und Schraube
 const NAMES: Array[String] = ["Hammer", "Saw", "Screwdriver"]
 
 signal struck(perfect: bool)
+signal whacked(to: int)          ## Mitspieler mit dem Hammer geschubst
 signal fetched(material: int)
 signal bench_used
 signal coffee_used
@@ -28,10 +29,10 @@ var views: Array[PartView] = []
 var tool := Plan.HAMMER
 var target := -1                 ## Bauteil unter dem Fadenkreuz, zum Werkzeug passend
 var other := -1                  ## Bauteil, das ein anderes Werkzeug braucht
-var use := {}                    ## {"bench"}, {"coffee"}, {"supply": 0..2}, {"mate": Spieler}, {"rack"}, {"pane": Nummer} oder {"slot": Bauteil}
+var use := {}                    ## {"bench"}, {"coffee"}, {"supply": 0..2}, {"mate": Spieler}, {"rack": Art}, {"pane": Nummer}, {"slot": Bauteil}, {"weld": Bauteil} oder {"cart": Nummer, "kind": Art}
 var held := false                ## linke Maustaste
-var take_held := false
-var back_held := false
+var take_held := false            ## linke Maustaste nimmt gerade Material
+var back_held := false            ## rechte Maustaste legt zurück, füllt ein oder gibt weiter
 
 var beat := 9.0                  ## Zeit seit dem letzten Schlag
 var gauge := 0.0                 ## Fortschritt der aktuellen Schraube
@@ -41,10 +42,19 @@ var zone := Vector2(0.80, ZONE_END)          ## goldener Bereich der aktuellen S
 var too_far := false
 var cut := {}
 var swapping := 0.0              ## 1 bis 0, während das Werkzeug gewechselt wird
+var rough := false               ## Mitspieler schubsen ist erlaubt, setzt prank.gd
+var whack := 9.0                 ## Zeit seit dem letzten Schubs
+var whack_at := Vector3.ZERO
+var _whack_to := Vector3.UP
+var _mate_at := Vector3.INF      ## angesehene Stelle am Mitspieler
 var strikes := 0                 ## zählt die Schläge, damit Mitspieler sie sehen
 
+var weld := -1                   ## Bauteil, für das man das Schweiß-Set in der Hand hat
+var weld_at := {}                ## Naht unter dem Fadenkreuz, siehe PartView.aim_seam()
+var _zap := 0.0                  ## Punktschweißen: so lange blitzt es noch
+
 # Zahlen für die Auswertung am Ende
-var stats := {"work": 0.0, "time": 0.0, "trips": 0, "perfect": 0, "supply": 0.0}
+var stats := {"work": 0.0, "time": 0.0, "trips": 0, "perfect": 0, "supply": 0.0, "misses": 0}
 
 var _models: Array[Node3D] = []
 var _tiers := [-1, -1, -1]
@@ -72,7 +82,8 @@ var _grab := -1                  ## Bauteil, auf dem die Maustaste gedrückt wur
 var _grab_step := -1             ## und der Arbeitsgang dort
 var _chain := false              ## perfekt losgelassen: die nächste Schraube dreht von allein
 var _chain_left := 0.0           ## so lange darf die Reihe bis zum nächsten Bauteil unterbrochen sein
-var _screw := Vector2i(-1, -1)   ## Bauteil und Nummer der laufenden Schraube
+var screw := -1                  ## Schraube, die man anschaut oder gerade dreht
+var _screw := Vector2i(-1, -1)   ## Bauteil und Block der laufenden Schraube
 var _snapped := Vector2i(-1, -1) ## schon mit perfektem Timing gemeldet
 var _by_hand := 0.0              ## selbst gewähltes Werkzeug eine Weile nicht automatisch tauschen
 var _speed := 0.0                ## Tempo des Sägepunkts in m/s
@@ -174,6 +185,7 @@ func refresh_models() -> void:
 
 func select(i: int, by_hand := true) -> void:
 	i = posmod(i, 3)
+	stop_weld()
 	if by_hand:
 		_by_hand = 1.5
 	if i == tool:
@@ -193,10 +205,38 @@ func select(i: int, by_hand := true) -> void:
 	sounds.play("swap")
 
 
+## Links baut, wo es etwas zu bauen gibt, sonst nimmt es Material. Was es ist, entscheidet der Moment des Drückens:
+## Eine gehaltene Taste geht nie vom Bauen ins Nehmen über oder umgekehrt.
 func press() -> void:
+	if weld >= 0:
+		held = true
+		_press = 0.0
+		_grab = weld_at.get("seam", -1)
+		if _grab >= 0 and site.can_spot(player.pid, weld, _grab):
+			_zap = 0.22
+			_grab = -1
+			site.spot_weld(player.pid, weld, weld_at.seam)
+			_celebrate()
+		return
+	if use.has("weld") and not site.busy(player.pid) and not player.rifle:
+		take_kit(use.weld)
+		return
+	if target < 0 and _take_piece():
+		return
+	if target < 0 and (use.has("supply") or use.has("thing")) and site.carrying(player.pid) < 0:
+		take_held = true
+		if site.space(player.pid) <= 0:
+			sounds.play("deny")
+		return
 	if site.busy(player.pid):
 		if use.has("slot"):
 			_glass_pressed()
+		return
+	if can_whack():
+		whack = 0.0
+		whack_at = _mate_at
+		_whack_to = player.cam.global_basis.z
+		whacked.emit(use.mate)
 		return
 	held = true
 	_press = 0.0
@@ -207,7 +247,7 @@ func press() -> void:
 		if _chain:
 			_snap()
 	if tool == Plan.SCREW and target >= 0 and _series > 0.0 and target != _series_part and site.has(player.pid, "ds"):
-		site.run_on(player.pid, target)
+		site.run_on(player.pid, target, screw)
 		_series = 0.0
 	if tool == Plan.HAMMER and target >= 0:
 		if swapping > 0.0:
@@ -217,12 +257,62 @@ func press() -> void:
 		else:
 			_buffer = true
 			sounds.play("early")
-	if target >= 0 and not site.supplied(player.pid, tool):
+	if target >= 0 and not site.supplied(player.pid, tool, target):
 		_complain()
+
+
+## Links am Gestell, an einem abgestellten Stück oder am Wagen: ein Stück nehmen, mit Exoskelett auch ein zweites dazu
+func _take_piece() -> bool:
+	if player.rifle or site.field.hands(player.pid) >= 0 or not (use.has("rack") or use.has("pane") or use.has("cart")):
+		return false
+	var kind := -1
+	var ok := false
+	if use.has("rack"):
+		kind = use.rack
+		ok = site.pane_take(player.pid, kind)
+	elif use.has("pane"):
+		kind = site.panes[use.pane].kind if site.panes.has(use.pane) else Site.GLASS
+		ok = site.pane_lift(player.pid, use.pane)
+	else:
+		kind = site.holds(player.pid)
+		if kind < 0 or site.field.on_cart(use.cart, kind) != kind:
+			kind = site.field.on_cart(use.cart, use.kind)
+		ok = site.field.unstow(player.pid, use.cart, kind)
+	sounds.play(Panes.sound(kind, true) if ok else "deny")
+	return true
+
+
+## Rechts mit Glas oder Stahl in den Händen: ein Stück zurück ins Gestell oder auf den Wagen, sonst abstellen
+func back_press() -> bool:
+	if site.carrying(player.pid) < 0 or player.rifle:
+		return false
+	if use.has("slot"):
+		return true
+	_put_piece()
+	return true
+
+
+func _put_piece() -> void:
+	var kind := site.holds(player.pid)
+	if use.has("cart"):
+		sounds.play(Panes.sound(kind, false) if site.field.stow(player.pid, use.cart) else "deny")
+	elif use.has("rack"):
+		sounds.play(Panes.sound(kind, false) if use.rack == kind and site.pane_return(player.pid) else "deny")
+	elif site.pane_leave(player.pid):      # zu zweit: nur das eigene Ende
+		sounds.play("swap")
+	else:
+		_let_go_pane()
+
+
+## Der Hammer schubst nur, wenn hier gerade gar nichts zu bauen ist und der letzte Schlag eine Weile her ist.
+func can_whack() -> bool:
+	return rough and tool == Plan.HAMMER and swapping <= 0.0 and target < 0 and other < 0 and use.has("mate") and beat > 1.5 and whack > Prank.WHACK_WAIT \
+		and not player.rifle and not site.busy(player.pid) and player.cam.global_position.distance_to(_mate_at) < Prank.WHACK_REACH
 
 
 func release() -> void:
 	held = false
+	take_held = false
 	if _chain and _press < 0.25:         # kurzer Klick während die Reihe läuft
 		return
 	if tool == Plan.SCREW and working and target >= 0 and _golden():
@@ -244,7 +334,7 @@ func _snap() -> void:
 	_slack = 0.0
 	_series = Site.SERIES
 	_series_part = target
-	site.snap_screw(player.pid, target)
+	site.snap_screw(player.pid, target, screw)
 	sounds.play("screw_tight")
 	_celebrate()
 
@@ -269,7 +359,7 @@ func _celebrate() -> void:
 func _strike(perfect: bool) -> void:
 	if target < 0 or tool != Plan.HAMMER:
 		return
-	if not site.supplied(player.pid, tool):
+	if not site.supplied(player.pid, tool, target):
 		_complain()
 		beat = 9.0
 		return
@@ -293,6 +383,7 @@ func _strike(perfect: bool) -> void:
 		_spark.light_energy = 3.0
 		_celebrate()
 	else:
+		stats.misses += 1
 		struck.emit(false)
 
 
@@ -316,7 +407,7 @@ func _physics_process(_delta: float) -> void:
 		_set_target(-1)
 		_chain = false
 		return
-	var u := _ray(1 | Yard.USE_LAYER, 3.2)
+	var u := _ray(1 | Yard.USE_LAYER | (2 << Plan.WELD), 3.2)
 	if not u and site.has(player.pid, "vg"):       # weit weg zählen nur Mitspieler
 		u = _ray(1 | Yard.USE_LAYER, THROW)
 		if u and not u.collider.has_meta("mate"):
@@ -335,13 +426,26 @@ func _physics_process(_delta: float) -> void:
 		use = {"supply": u.collider.get_meta("supply")}
 	elif u and u.collider.has_meta("mate"):
 		use = {"mate": u.collider.get_meta("mate")}
+		_mate_at = u.position
+		if _free_end(use.mate):
+			use.end = use.mate
 	elif u and u.collider.has_meta("rack"):
-		use = {"rack": true}
+		use = {"rack": u.collider.get_meta("rack")}
 	elif u and u.collider.has_meta("pane"):
 		use = {"pane": u.collider.get_meta("pane")}
+	elif u and u.collider.has_meta("cart"):
+		use = {"cart": u.collider.get_meta("cart"), "kind": u.collider.get_meta("kind")}
+	elif u and u.collider.has_meta("weldkit"):
+		use = {"weld": u.collider.get_meta("weldkit")}
 	elif u and u.collider.has_meta("part") and u.collider.collision_layer == Yard.USE_LAYER:
 		use = {"slot": u.collider.get_meta("part")}
-	if site.busy(player.pid):      # beide Hände voll
+	elif u and u.collider.has_meta("part") and u.collider.collision_layer == 2 << Plan.WELD:
+		use = {"weld": u.collider.get_meta("part")}
+	if weld >= 0:
+		_set_target(-1)
+		_chain = false
+		return
+	if site.busy(player.pid) or player.rifle:      # beide Hände voll
 		_set_target(-1)
 		_chain = false
 		return
@@ -370,7 +474,9 @@ func _set_target(id: int) -> void:
 		return
 	if target >= 0:
 		views[target].set_highlight(false)
+		views[target].screw = -1
 	target = id
+	screw = -1
 	cut = {}
 	if target >= 0:
 		views[target].set_highlight(true)
@@ -382,6 +488,7 @@ func _process(delta: float) -> void:
 	stats.time += delta
 	beat += delta
 	_swing += delta
+	whack += delta
 	_press += delta
 	_by_hand -= delta
 	too_far = false
@@ -403,6 +510,7 @@ func _process(delta: float) -> void:
 	_dot.visible = false
 	if not player.can_act():
 		held = false
+	_weld(delta)
 	if target >= 0 and swapping > 0.0 and tool == Plan.SAW:      # der Punkt zeigt sich schon beim Ziehen der Säge
 		cut = views[target].cut_spot(player.cam.global_position)
 	if target >= 0 and swapping <= 0.0:
@@ -425,7 +533,7 @@ func _process(delta: float) -> void:
 	if not sawing:
 		_last_cut = Vector3.INF
 		_speed = 0.0
-	if not working:
+	if not working and weld < 0:
 		accuracy = 0.0
 	_saw_sound(sawing)
 	sounds.running = Sounds.loop_of(tool, tier()) if working else ""
@@ -433,6 +541,86 @@ func _process(delta: float) -> void:
 	_dust[1].emitting = sawing
 	_carry(delta)
 	_move_tool(delta, sawing, driving)
+
+
+# --- Schweißen ---
+
+## Das Set neben dem eingesetzten Teil in die Hand nehmen
+func take_kit(id: int) -> void:
+	if site.busy(player.pid) or player.rifle or not site.is_open(id) or site.act(id) != Plan.WELD:
+		sounds.play("deny")
+		return
+	stop_weld()
+	weld = id
+	weld_at = {}
+	accuracy = 0.0
+	player.welding = true
+	views[id].show_kit(false)
+	sounds.play("take_steel", 1.3, -5.0)
+
+
+## Das Set zurückstellen. Was geschweißt ist, bleibt.
+func stop_weld() -> void:
+	if weld < 0:
+		return
+	views[weld].show_kit(true)
+	weld = -1
+	weld_at = {}
+	held = false
+	player.welding = false
+	player.arc = false
+	player.seam = []
+
+
+func _weld(delta: float) -> void:
+	if weld < 0:
+		return
+	_zap -= delta
+	if not site.is_open(weld) or site.act(weld) != Plan.WELD:       # fertig: das Set verschwindet, sobald der letzte Punkt aufgeblitzt ist
+		if _zap <= 0.0:
+			stop_weld()
+		return
+	var eye := player.cam.global_position
+	if site.busy(player.pid) or player.rifle or player.stun > 0.0 or eye.distance_to(views[weld].global_position) > WELD_AWAY:
+		stop_weld()
+		return
+	if _zap > 0.0:
+		return
+	var burning := false
+	var going: bool = player.arc and held and weld_at.get("seam", -1) >= 0
+	var last: int = weld_at.get("seam", -1)
+	weld_at = views[weld].aim_seam(eye, -player.cam.global_basis.z, last if going and site.turns(weld)[last] < 1.0 else -1)
+	if weld_at.seam >= 0:
+		_dot.visible = true
+		_dot.global_position = weld_at.pos + weld_at.normal * 0.012
+		too_far = eye.distance_to(weld_at.pos) > HOLD
+		if held and player.can_act() and not too_far:
+			burning = _draw_seam(delta)
+	accuracy = accuracy if burning else 0.0
+	player.arc = burning
+	player.seam_done = weld_at.get("at", 0.0)
+	if burning:
+		player.seam = [weld_at.pos, weld_at.normal, weld_at.along] as Array[Vector3]
+
+
+const WELD_AWAY := 5.0          ## geht man weiter weg, steht das Set wieder am Teil
+
+## Der Brenner brennt, solange das Fadenkreuz dicht an der Spitze der Naht ist. Je gleichmäßiger man ihr folgt, desto schneller geht es.
+func _draw_seam(delta: float) -> bool:
+	var ease_ := 2.0 if site.has(player.pid, "wn") else 1.0
+	if weld_at.miss > 0.13 * ease_ or weld_at.lead < -0.12 * ease_ or weld_at.lead > 0.30 * ease_:
+		return false
+	var good := clampf(1.0 - (absf(weld_at.lead - 0.01) + weld_at.miss * 0.5 - 0.035 * ease_) / 0.12, 0.0, 1.0)
+	accuracy = lerpf(accuracy, good, 1.0 - exp(-delta * 6.0))
+	_slack += delta
+	stats.work += delta
+	if _slack >= 1.0 / 30.0:
+		var part := weld
+		site.weld(player.pid, part, weld_at.seam, _slack, accuracy)
+		_slack = 0.0
+		if site.is_open(part) and site.turns(part)[weld_at.seam] >= 1.0:
+			sounds.play("weld_done")
+	return true
 
 
 ## Jeder Zug des Sägeblatts klingt einzeln, genau an den Umkehrpunkten der Bewegung.
@@ -453,7 +641,7 @@ func _do_saw(delta: float) -> bool:
 	too_far = to.length() > HOLD
 	if too_far:
 		return false
-	if not site.supplied(player.pid, tool):
+	if not site.supplied(player.pid, tool, target):
 		_complain()
 		held = false
 		return false
@@ -475,19 +663,27 @@ func slackness() -> float:
 
 
 func _do_screw(delta: float) -> bool:
-	gauge = site.screw_fraction(target, player.pid)
-	var now := Vector2i(target, views[target].screw_index())
-	var per := site.screw_points(target, player.pid)
-	var long := ZONE_SECONDS * (1.3 if site.has(player.pid, "dg") else 1.0)
-	zone.x = ZONE_END - clampf(long * site.rate(player.pid, tool) * site._bits(player.pid, maxi(1, site.plan.parts[target].screws.size())) / maxf(per, 0.1), 0.17, 0.5)
 	if _chain and _grab != target:       # die Reihe endet mit dem Bauteil, das nächste braucht einen neuen Klick
 		_chain = false
-	if now != _screw:
-		# Diese Schraube ging ohne gutes Timing hinein: erst loslassen, dann die nächste.
-		if working and _snapped != _screw and _screw.x == now.x:
+	if screw < 0 or not (working or _chain):
+		screw = _pick_screw()
+	elif site.block_done(target, player.pid, screw):
+		if _snapped == _screw:           # perfekt: weiter mit der nächstgelegenen
+			var next := site.near_screw(target, site.screw_at(target, screw))
+			screw = next if _in_reach(next) else _pick_screw()
+		else:                            # ohne gutes Timing: erst loslassen, dann die nächste
+			stats.misses += 1
 			_grab = -1
 			_chain = false
-		_screw = now
+			screw = _pick_screw()
+	if screw < 0:
+		return false
+	views[target].screw = screw
+	gauge = site.screw_fraction(target, player.pid, screw)
+	_screw = Vector2i(target, site.block(target, player.pid, screw).x)
+	var per := site.screw_points(target, player.pid, screw)
+	var long := ZONE_SECONDS * (1.3 if site.has(player.pid, "dg") else 1.0)
+	zone.x = ZONE_END - clampf(long * site.rate(player.pid, tool) * site._bits(player.pid, maxi(1, site.plan.parts[target].screws.size())) / maxf(per, 0.1), 0.17, 0.5)
 	if not engaged() or not (held or _chain):
 		return false
 	too_far = views[target].screw_spot().origin.distance_to(player.cam.global_position) > HOLD
@@ -503,13 +699,31 @@ func _do_screw(delta: float) -> bool:
 	return true
 
 
+## Die offene Schraube, die man anschaut, sonst die nächste daneben, die man von hier aus erreicht
+func _pick_screw() -> int:
+	var t := site.turns(target)
+	var best := -1
+	var least := INF
+	for i in t.size():
+		if t[i] < 1.0 and _in_reach(i):
+			var far := site.screw_at(target, i).distance_to(_hit)
+			if far < least:
+				least = far
+				best = i
+	return best if best >= 0 else site.near_screw(target, player.cam.global_position)
+
+
+func _in_reach(i: int) -> bool:
+	return i >= 0 and site.screw_at(target, i).distance_to(player.cam.global_position) < HOLD - 0.06
+
+
 ## Arbeit in Häppchen melden, damit später im Netz nicht jedes Bild ein Paket wird
 func _report(delta: float, quality: float) -> void:
 	_slack += delta
 	stats.work += delta
 	var slice := 1.0 / 30.0
 	if _slack >= slice:
-		site.work(player.pid, target, tool, _slack, quality)
+		site.work(player.pid, target, tool, _slack, quality, screw if tool == Plan.SCREW else -1)
 		_slack = 0.0
 
 
@@ -517,7 +731,7 @@ func _carry(delta: float) -> void:
 	_fetch -= delta
 	if _fetch > 0.0 or not (take_held or back_held):
 		return
-	if use.has("mate") and take_held:
+	if use.has("mate") and back_held:
 		_fetch = 0.09
 		if site.give(player.pid, use.mate, tool) > 0:
 			sounds.take(tool, 0.6)
@@ -528,8 +742,8 @@ func _carry(delta: float) -> void:
 	if use.has("thing") and site.field.things.has(use.thing):
 		_fetch = 0.055
 		var got := 0
-		# Für das Werkzeug in der Hand. Wer eine Karre schiebt, lädt alles um, was da ist.
-		var order := [tool, (tool + 1) % 3, (tool + 2) % 3] if site.field.pushing(player.pid) >= 0 else [tool]
+		# Für das Werkzeug in der Hand. Wer eine Kiste trägt, lädt alles um, was da ist.
+		var order := [tool, (tool + 1) % 3, (tool + 2) % 3] if site.field.hauling(player.pid) >= 0 else [tool]
 		for i: int in order:
 			if got == 0:
 				got = site.field.unload(player.pid, use.thing, i) if take_held else site.field.fill(player.pid, use.thing, i)
@@ -538,7 +752,7 @@ func _carry(delta: float) -> void:
 		return
 	if not use.has("supply"):
 		return
-	_fetch = 0.055 if site.field.pushing(player.pid) < 0 else 0.03
+	_fetch = 0.055 if site.field.hauling(player.pid) < 0 else 0.03
 	var m: int = use.supply
 	var n := site.take(player.pid, m) if take_held else site.put_back(player.pid, m)
 	if n > 0:
@@ -546,38 +760,68 @@ func _carry(delta: float) -> void:
 		fetched.emit(m)
 
 
-## E oder Klick mit einer Scheibe in den Händen, oder E am Gestell und an einer abgestellten Scheibe
+## Trägt dieser Mitspieler Stahl, dessen anderes Ende noch frei ist?
+func _free_end(pid: int) -> bool:
+	return not site.busy(player.pid) and site.holds(pid) > Site.GLASS and not site.paired(pid) and _mate_at.distance_to(player.cam.global_position) < 3.2
+
+
+## F, oder links an der Einbaustelle. Mit einem Stück in den Händen setzt F es ein oder legt es ab, mit leeren Händen nimmt es eines.
 func _glass_pressed() -> bool:
 	if site.carrying(player.pid) >= 0:
+		var kind := site.holds(player.pid)
 		if use.has("slot"):
-			if site.pane_set(player.pid, use.slot):
-				sounds.play("screw_tight")
-		elif use.has("rack"):
-			site.pane_return(player.pid)
-			sounds.play("set_glass")
-		elif site.pane_drop(player.pid, _pane_spot()):
-			sounds.play("set_glass")
+			sounds.play(("screw_tight" if kind == Site.GLASS else "fit_steel") if site.pane_set(player.pid, use.slot) else "deny")
+		else:
+			_put_piece()
 		return true
-	if use.has("rack"):
-		sounds.play("take_glass" if site.pane_take(player.pid) else "deny")
+	if use.has("end"):
+		sounds.play(Panes.sound(site.holds(use.end), true) if site.pane_join(player.pid, use.end) else "deny")
+	elif use.has("cart"):
+		var kind := site.field.on_cart(use.cart, use.kind)
+		sounds.play(Panes.sound(kind, true) if site.field.unstow(player.pid, use.cart, kind) else "deny")
+	elif use.has("rack"):
+		sounds.play(Panes.sound(use.rack, true) if site.pane_take(player.pid, use.rack) else "deny")
 	elif use.has("pane"):
-		sounds.play("take_glass" if site.pane_lift(player.pid, use.pane) else "deny")
+		var kind: int = site.panes[use.pane].kind if site.panes.has(use.pane) else Site.GLASS
+		sounds.play(Panes.sound(kind, true) if site.pane_lift(player.pid, use.pane) else "deny")
 	else:
 		return false
 	return true
 
 
-## Wo die Scheibe stehen soll: am Fadenkreuz, sonst dicht vor den Füßen
-func _pane_spot() -> Transform3D:
+## Was man trägt abstellen: am Fadenkreuz, sonst dicht vor den Füßen. In der Luft oder an einer Kante fällt sie.
+func _let_go_pane() -> void:
 	var turn := Basis(Vector3.UP, player.yaw)
+	var feet := player.global_position
+	var clack := Panes.sound(site.holds(player.pid), false)
 	var h := _ray(1)
-	if not h or h.normal.y < 0.7:
-		var ahead := player.global_position - turn.z * 0.7 + Vector3.UP * 1.0
-		h = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN * 4.0, 1))
-	return Transform3D(turn, h.position if h else player.global_position)
+	if h and h.normal.y > 0.7 and player.is_on_floor():
+		if site.pane_drop(player.pid, Transform3D(turn, h.position)):
+			sounds.play(clack)
+		return
+	var ahead := feet - turn.z * 0.7
+	var blocked := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(feet + Vector3.UP, ahead - turn.z * 0.15 + Vector3.UP, 1))
+	var land := Panes.landing(get_world_3d(), (feet if blocked else ahead) + Vector3.UP)
+	var fall := Panes.drop_height(feet.y, land.y)
+	if site.pane_drop(player.pid, Transform3D(turn, land), fall) and fall <= 0.0:
+		sounds.play(clack)
+
+
+## Gibt es an der angesehenen Stelle etwas zu tun? Sonst ist F für das gewählte Gerät da.
+func can_use() -> bool:
+	if site.carrying(player.pid) >= 0 or weld >= 0:
+		return true
+	return ["bench", "coffee", "lift", "zip", "rack", "pane", "weld", "cart", "end"].any(func(k: String) -> bool: return use.has(k))
 
 
 func use_pressed() -> void:
+	if weld >= 0:
+		stop_weld()
+		sounds.play("set_steel", 1.3, -8.0)
+		return
+	if use.has("weld") and site.carrying(player.pid) < 0:
+		take_kit(use.weld)
+		return
 	if _glass_pressed():
 		return
 	if use.has("bench"):
@@ -596,8 +840,6 @@ func use_pressed() -> void:
 		else:
 			player.ride(site.field.zip, use.zip)
 			sounds.play("swap")
-	elif use.has("supply") and site.space(player.pid) <= 0:
-		sounds.play("deny")
 
 
 # --- Bewegung der Werkzeuge ---
@@ -605,6 +847,8 @@ func use_pressed() -> void:
 ## Was die Figur gerade sichtbar tut, für Mitspieler: -1 oder das arbeitende Werkzeug
 func action() -> int:
 	if tool == Plan.HAMMER:
+		if whack < 0.7:
+			return tool
 		return tool if target >= 0 and _swing < BEAT * 1.6 else -1
 	return tool if working else -1
 
@@ -615,6 +859,8 @@ func tier(i := tool) -> int:
 
 ## Wo gearbeitet wird: Stelle, Normale und Richtung, damit Mitspieler das Werkzeug genau dort sehen
 func spot() -> Array[Vector3]:
+	if whack < 0.7 and tool == Plan.HAMMER:
+		return [whack_at, _whack_to, _up_basis(_whack_to).x]
 	if action() < 0 or target < 0:
 		return []
 	match tool:
@@ -654,11 +900,16 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	var eye := player.cam.global_position
 	var side := player.cam.global_basis.x
 	var away := 0.0
-	if tool == Plan.HAMMER and target >= 0 and site.supplied(player.pid, tool) and (_swing < BEAT * 1.6 or held):
+	if tool == Plan.HAMMER and target >= 0 and site.supplied(player.pid, tool, target) and (_swing < BEAT * 1.6 or held):
 		away = eye.distance_to(_hit)
 		size = 1.12 + 0.18 * away       # weiter weg etwas größer, damit man es noch gut sieht
 		quick = 40.0
 		goal = ToolPose.hammer(tier(), _hit, _normal, eye, side, _swing, size)
+	elif tool == Plan.HAMMER and whack < 0.55:
+		away = eye.distance_to(whack_at)
+		size = 1.12 + 0.18 * away
+		quick = 40.0
+		goal = ToolPose.hammer(tier(), whack_at, _whack_to, eye, side, whack, size)
 	elif sawing:
 		away = eye.distance_to(cut.pos)
 		size = 1.12 + 0.18 * away
@@ -690,7 +941,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
 	_size = lerpf(_size, size, k)
-	var full := player.loaded or player.pushing or player.hauling or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
+	var full := player.welding or player.rifle or player.loaded or player.hauling or player.pushing or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
 	if full:
 		_swap = 1.0
 	for i in 3:

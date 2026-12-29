@@ -38,7 +38,7 @@ func setup(p: Plan.Part, s: Site) -> void:
 	_holo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_holo.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	_holo.visibility_range_end = 90.0
-	if p.shape in [&"stone", &"beam", &"plank", &"panel"]:
+	if p.shape in [&"stone", &"beam", &"plank", &"panel", &"girder", &"sheet"]:
 		_holo.set_instance_shader_parameter("half_size", p.size * 0.5)
 	add_child(_holo)
 	for i in range(1, p.steps.size()):
@@ -119,7 +119,10 @@ func refresh() -> void:
 		s.real.set_instance_shader_parameter("progress", amount)
 		s.holo.set_instance_shader_parameter("progress", amount)
 	if step < steps and part.steps[step].act == Plan.SCREW and open:
-		_refresh_screws(step)
+		_refresh_screws()
+	if part.seams:
+		_refresh_beads()
+	_sink(step)
 
 
 ## Vorschau des fertigen Zustands an- oder abschalten
@@ -189,6 +192,10 @@ func _rebuild(step: int, open: bool) -> void:
 		_build_cut(step)
 	elif act == Plan.SCREW:
 		_build_screws()
+	elif act == Plan.WELD:
+		_build_seams()
+	elif act == Plan.HAMMER and step > 0:
+		_build_collar()
 
 
 ## Woran man das Teil anvisieren kann: alles, was man von ihm sieht. Dazu gehören Überstände, die noch
@@ -420,34 +427,208 @@ static func _screw_glow() -> StandardMaterial3D:
 	return _glow_mat
 
 
-static var me := 0       ## Nummer des Spielers an diesem Bildschirm. Er sieht so viele Schrauben gleichzeitig, wie er eindreht.
+# --- Stützen ---
+
+var _depth: Tween
+var _raised := 0.0
+
+## Eine Stütze steht erst auf dem Boden und geht mit jedem Schlag tiefer hinein.
+func _sink(step: int) -> void:
+	if part.steps.size() < 2 or part.steps[0].act != Plan.PLACE or part.steps[1].act != Plan.HAMMER:
+		return
+	var goal := Plan.DEEP * (1.0 - site.step_progress(part.id, 1)) if step == 1 else 0.0
+	if is_equal_approx(goal, _raised):
+		return
+	var fresh := goal > _raised
+	_raised = goal
+	if _depth:
+		_depth.kill()
+	var to := part.xform.origin + Vector3(0, goal, 0)
+	if fresh or not is_inside_tree():       # gerade hingestellt
+		position = to
+		return
+	_depth = create_tween()
+	_depth.tween_property(self, "position", to, 0.07)
 
 
-func _bundle() -> int:
-	return site.bundle(me, part.id) if site.players.has(me) else 1
+## Leuchtender Ring um die Stütze: hier ist der Hammer dran
+func _build_collar() -> void:
+	var m := MeshInstance3D.new()
+	var k := MeshKit.new()
+	var s := part.size
+	for y: float in [-1.0, 1.0]:
+		k.box(Vector3(0.25, y * (s.y * 0.5 + 0.006), 0), Vector3(0.05, 0.010, s.z + 0.022), Basis(), 0.002)
+		k.box(Vector3(0.25, 0, y * (s.z * 0.5 + 0.006)), Vector3(0.05, s.y + 0.022, 0.010), Basis(), 0.002)
+	m.mesh = k.mesh()
+	m.material_override = Mats.glowing(Mats.TONES[Plan.HAMMER], 2.6)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_extra.add_child(m)
 
 
+# --- Schweißnähte ---
+
+const COOL := 3.0         ## Sekunden, bis eine Naht nicht mehr glüht
+var _beads: Array[MeshInstance3D] = []
+var _hot: Array[Tween] = []
+var _lines: Array[MeshInstance3D] = []
+var _kit: Node3D
+
+static var _seam_mat: StandardMaterial3D
+
+
+## Eine Naht als Transform: y läuft an ihr entlang, z zeigt von der Fläche weg
+func _seam_frame(i: int) -> Transform3D:
+	var s: Dictionary = part.seams[i]
+	var y: Vector3 = (s.b - s.a).normalized()
+	return Transform3D(Basis(y.cross(s.n), y, s.n), s.a)
+
+
+func _refresh_beads() -> void:
+	var t := site.turns(part.id) if _shown_step > 0 else PackedFloat32Array()
+	if t.is_empty() and _beads.is_empty():
+		return
+	if _beads.is_empty():
+		for i in part.seams.size():
+			var m := MeshInstance3D.new()
+			m.mesh = Shapes.bead(site.seam_length(part.id, i))
+			m.material_override = Mats.bead()
+			m.transform = _seam_frame(i)
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			m.visibility_range_end = 45.0
+			m.set_meta("at", t[i])
+			add_child(m)
+			_beads.append(m)
+			_hot.append(null)
+	for i in _beads.size():
+		var now := t[i] if i < t.size() else 0.0
+		var m := _beads[i]
+		m.visible = now > 0.0
+		m.set_instance_shader_parameter("front", now * site.seam_length(part.id, i) + (0.001 if now >= 1.0 else 0.0))
+		if now > m.get_meta("at"):
+			if _hot[i]:
+				_hot[i].kill()
+			_hot[i] = create_tween()
+			_hot[i].tween_method(func(k: float) -> void: m.set_instance_shader_parameter("live", k), 1.0, 0.0, COOL)
+		m.set_meta("at", now)
+		if i < _lines.size() and is_instance_valid(_lines[i]):
+			_lines[i].visible = now < 1.0
+
+
+## Leuchtende Linien, wo geschweißt werden muss, und daneben das Schweiß-Set
+func _build_seams() -> void:
+	if _seam_mat == null:
+		_seam_mat = Mats.glowing(Mats.TONES[Plan.WELD], 3.0)
+	_lines.clear()
+	for i in part.seams.size():
+		var m := MeshInstance3D.new()
+		var far := site.seam_length(part.id, i)
+		m.mesh = Shapes.box(Vector3(0.008, far, 0.006), 0.001)
+		m.transform = _seam_frame(i) * Transform3D(Basis(), Vector3(0, far * 0.5, 0))
+		m.material_override = _seam_mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_extra.add_child(m)
+		_lines.append(m)
+	_kit = Weld.kit()
+	_kit.top_level = true
+	_kit.visible = false
+	var b := StaticBody3D.new()
+	var c := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = Vector3(0.30, 0.40, 0.44)
+	c.shape = s
+	c.position.y = 0.20
+	b.add_child(c)
+	b.collision_layer = Yard.USE_LAYER
+	b.collision_mask = 0
+	b.set_meta("weldkit", part.id)
+	_kit.add_child(b)
+	_extra.add_child(_kit)
+	_stand_kit(_kit)
+
+
+## Das Set steht am Boden neben dem Teil, auf der Seite zum Lager hin.
+func _stand_kit(kit: Node3D) -> void:
+	for i in 2:              # erst dann kennt die Physik den Boden darunter
+		await get_tree().physics_frame
+	if not is_instance_valid(kit) or not is_inside_tree():
+		return
+	var x := part.xform
+	var wide := (x.basis.x * part.size.x).abs() * 0.5 + (x.basis.y * part.size.y).abs() * 0.5 + (x.basis.z * part.size.z).abs() * 0.5
+	var at := x.origin
+	if wide.y > 0.1 or at.y < 1.0:       # steht oder liegt am Boden, sonst direkt darunter
+		var axis := Vector3.RIGHT if wide.x < wide.z else Vector3.BACK
+		var side := signf((World.DEPOT - at).dot(axis))
+		at += axis * (side if side != 0.0 else 1.0) * (wide.dot(axis) + 0.42) + (Vector3.ONE - axis) * Vector3(0.35, 0, 0.35) * Vector3(signf(at.x + 0.01) * -1.0, 0, 1)
+	kit.global_transform = Transform3D(Basis(Vector3.UP, 0.6), Panes.landing(get_world_3d(), at + Vector3(0, 0.0 if x.origin.y > 1.0 else 0.6, 0)))
+	kit.visible = _kit_out
+	kit.reset_physics_interpolation()
+
+
+var _kit_out := true
+
+## Hat der eigene Spieler das Set in der Hand, steht es nicht mehr da.
+func show_kit(on: bool) -> void:
+	_kit_out = on
+	if is_instance_valid(_kit) and _kit.global_position != Vector3.ZERO:
+		_kit.visible = on
+
+
+## Spitze der Naht in der Welt: y an der Naht entlang, z von der Fläche weg
+func weld_spot(i: int) -> Transform3D:
+	var x := (global_transform * _seam_frame(i)).orthonormalized()
+	return x.translated_local(Vector3(0, site.turns(part.id)[i] * site.seam_length(part.id, i), 0))
+
+
+## Die offene Naht, auf die man schaut: {seam, pos, normal, along, lead, miss}. lead: so weit ist der Blick vor der Spitze der
+## Naht, in Metern. seam ist -1, wenn keine nah genug ist. Nur Nähte auf der Seite des Betrachters zählen.
+func aim_seam(eye: Vector3, dir: Vector3, only := -1) -> Dictionary:
+	var t := site.turns(part.id)
+	var best := {"seam": -1}
+	var least := 0.40
+	for i in part.seams.size():
+		if t[i] >= 1.0 or only >= 0 and i != only:
+			continue
+		var s: Dictionary = part.seams[i]
+		var a := to_global(s.a)
+		var b := to_global(s.b)
+		var n: Vector3 = (global_basis * s.n).normalized()
+		var tip := a.lerp(b, t[i])
+		if n.dot(eye - tip) < 0.02:
+			continue
+		var q := Geometry3D.get_closest_points_between_segments(a, b, eye, eye + dir * 6.0)
+		var miss := q[0].distance_to(q[1])
+		var along := (b - a).normalized()
+		if miss < least or only >= 0:
+			least = miss
+			best = {"seam": i, "pos": tip, "normal": n, "along": along, "lead": (q[0] - tip).dot(along), "miss": miss, "at": t[i], "long": a.distance_to(b)}
+	return best
+
+
+var screw := -1          ## an dieser Schraube arbeitet der Spieler gerade oder würde es tun, setzt worker.gd
+
+
+## Die Schraube, um die es hier gerade geht: die angeschaute, sonst die erste offene. -1, wenn das Teil fertig ist.
 func screw_index() -> int:
-	var s := site.step(part.id)
-	if s >= part.steps.size():
+	if site.step(part.id) >= part.steps.size():
 		return -1
-	var b := _bundle()
-	return mini(int(site.step_progress(part.id, s) * part.screws.size() / b + 0.0001) * b, part.screws.size() - 1)
+	if screw >= 0 and screw < part.screws.size() and site.turns(part.id)[screw] < 1.0:
+		return screw
+	return maxi(site.open_screw(part.id), 0)
 
 
-## Kopf der aktuellen Schraube in Weltkoordinaten
-func screw_spot() -> Transform3D:
-	var i := maxi(screw_index(), 0)
-	var lift := 0.045 * (1.0 - site.screw_fraction(part.id, me if site.players.has(me) else 0))
+## Kopf dieser oder der aktuellen Schraube in Weltkoordinaten
+func screw_spot(i := -1) -> Transform3D:
+	if i < 0:
+		i = maxi(screw_index(), 0)
+	var lift := 0.045 * (1.0 - site.turns(part.id)[i])
 	return (global_transform * part.screws[i].translated_local(Vector3.UP * lift)).orthonormalized()
 
 
-func _refresh_screws(step: int) -> void:
-	var now := site.step_progress(part.id, step) * part.screws.size() + 0.0001
-	var b := _bundle()
+func _refresh_screws() -> void:
+	var t := site.turns(part.id)
 	for i in _screws.size():
-		var from := floori(i / float(b)) * b
-		var f := clampf((now - from) / minf(b, _screws.size() - from), 0.0, 1.0)
+		var f := t[i]
 		_screws[i][0].visible = f > 0.001
 		_screws[i][1].visible = f <= 0.001
 		if f > 0.0:

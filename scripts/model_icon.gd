@@ -38,31 +38,7 @@ func show_model(key: String, make: Callable, turn := Vector3(0.0, 0.0, 0.0)) -> 
 	pivot.basis = Basis.from_euler(turn)
 	pivot.add_child(model)
 	v.add_child(pivot)
-	var e := WorldEnvironment.new()
-	e.environment = Environment.new()
-	e.environment.background_mode = Environment.BG_COLOR
-	e.environment.background_color = Color(0, 0, 0, 0)
-	e.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.environment.ambient_light_color = Color(0.75, 0.86, 1.0)
-	e.environment.ambient_light_energy = 0.55
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.9, 0.95, 1.0)
-	sm.sky_horizon_color = Color(0.55, 0.60, 0.66)
-	sm.ground_bottom_color = Color(0.10, 0.11, 0.13)
-	sm.ground_horizon_color = Color(0.30, 0.31, 0.33)
-	sky.sky_material = sm
-	e.environment.sky = sky
-	e.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	e.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-	e.environment.tonemap_exposure = 1.35
-	v.add_child(e)
-	for q in [[Vector3(-0.6, -0.8, -0.9), 2.4, WARM], [Vector3(0.9, -0.1, -0.5), 1.0, Color(0.6, 0.8, 1.0)]]:
-		var l := DirectionalLight3D.new()
-		l.basis = Basis.looking_at(q[0])
-		l.light_energy = q[1]
-		l.light_color = q[2]
-		v.add_child(l)
+	light(v)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	v.add_child(cam)
@@ -90,6 +66,35 @@ func show_model(key: String, make: Callable, turn := Vector3(0.0, 0.0, 0.0)) -> 
 	if _key == key:
 		texture = _done[key]
 	v.queue_free()
+
+
+## Himmel und Licht für kleine Modellszenen, auch fürs Auswahlrad
+static func light(v: SubViewport) -> void:
+	var e := WorldEnvironment.new()
+	e.environment = Environment.new()
+	e.environment.background_mode = Environment.BG_COLOR
+	e.environment.background_color = Color(0, 0, 0, 0)
+	e.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.environment.ambient_light_color = Color(0.75, 0.86, 1.0)
+	e.environment.ambient_light_energy = 0.55
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color(0.9, 0.95, 1.0)
+	sm.sky_horizon_color = Color(0.55, 0.60, 0.66)
+	sm.ground_bottom_color = Color(0.10, 0.11, 0.13)
+	sm.ground_horizon_color = Color(0.30, 0.31, 0.33)
+	sky.sky_material = sm
+	e.environment.sky = sky
+	e.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	e.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	e.environment.tonemap_exposure = 1.35
+	v.add_child(e)
+	for q in [[Vector3(-0.6, -0.8, -0.9), 2.4, WARM], [Vector3(0.9, -0.1, -0.5), 1.0, Color(0.6, 0.8, 1.0)]]:
+		var l := DirectionalLight3D.new()
+		l.basis = Basis.looking_at(q[0])
+		l.light_energy = q[1]
+		l.light_color = q[2]
+		v.add_child(l)
 
 
 static func v_transform(n: Node3D, stop: Node) -> Transform3D:

@@ -67,6 +67,21 @@ func tap(k: Key) -> void:
 	await _wait(0.1)
 
 
+func right() -> void:
+	for down: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_RIGHT
+		e.pressed = down
+		Input.parse_input_event(e)
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+func click() -> void:
+	await mouse(true)
+	await mouse(false)
+
+
 func mouse(down: bool) -> void:
 	var e := InputEventMouseButton.new()
 	e.button_index = MOUSE_BUTTON_LEFT
@@ -108,12 +123,12 @@ func fill(m: int, want: int) -> void:
 	await walk(at + Vector3(-1.7, 0, 0))
 	await aim(at)
 	check(game.worker.use.get("supply", -1) == m, "Lager %d ist anvisiert" % m)
-	key(KEY_E, true)
+	await mouse(true)
 	var t := 0.0
 	while game.site.players[1].bag[m] < want and t < 4.0:
 		await get_tree().process_frame
 		t += get_process_delta_time()
-	key(KEY_E, false)
+	await mouse(false)
 	check(absi(game.site.players[1].bag[m] - want) <= 2, "%s in der Tasche: %d" % [Yard.NAMES[m], game.site.players[1].bag[m]])
 
 
@@ -253,14 +268,14 @@ func _tutorial() -> void:
 	check(await walk(World.DEPOT + Vector3(-0.8, 0, 0.0), 0.35, 20.0), "Weg zur Werkbank")
 	await aim(World.DEPOT + Vector3(-2.9, 0.9, 0.0))
 	check(w.use.has("bench"), "Werkbank ist anvisiert")
-	await tap(KEY_E)
-	check(game.shop.visible and not p.active, "Werkbank öffnet mit E")
+	await tap(KEY_F)
+	check(game.shop.visible and not p.active, "Werkbank öffnet mit F")
 	var before := s.rate(1, Plan.HAMMER)
 	var button := _button(game.shop, "60")
 	check(button != null, "Kaufknopf für 60 gefunden")
 	if button:
 		button.pressed.emit()
-	check(s.has(1, "h2") and absf(s.money - 70.0) < 0.1, "Mallet gekauft, Rest %.0f Euro" % s.money)
+	check(s.has(1, "h2") and absf(s.money - 70.0) < 0.1, "Mallet gekauft, Rest %.0f Muttern" % s.money)
 	check(s.rate(1, Plan.HAMMER) > before * 1.6, "Hammer ist jetzt schneller")
 	await _wait(0.3)
 	await tap(KEY_ESCAPE)
@@ -292,14 +307,16 @@ func _streak(id: int) -> void:
 	var v: PartView = game.views[id]
 	await mouse(true)
 	await _wait(5.0)
-	check(v.screw_index() == 1 and w.gauge < 0.1, "Ohne Loslassen bleibt es nach einer Schraube stehen (%d, %.2f)" % [v.screw_index(), w.gauge])
+	var full := func() -> int: return Array(game.site.turns(id)).count(1.0)
+	check(full.call() == 1 and w.gauge < 0.1, "Ohne Loslassen bleibt es nach einer Schraube stehen (%s)" % [game.site.turns(id)])
 	await mouse(false)
 	await aim(v.screw_spot().origin)
 	await mouse(true)
-	while w.gauge < 0.84 and v.screw_index() == 1:
+	while w.gauge < 0.84 and full.call() == 1:
 		await get_tree().process_frame
 	await mouse(false)
-	check(v.screw_index() == 2, "Perfekt losgelassen")
+	await get_tree().process_frame
+	check(full.call() == 2, "Perfekt losgelassen")
 	await aim(v.screw_spot().origin)
 	var at := w.gauge
 	await _wait(0.3)
