@@ -70,22 +70,6 @@ def main():
         hiss = noise(n, 31, 2400)
         save(f"{name}_0", [0.5 * h + math.sin(math.tau * 900 * k / RATE) * math.exp(-max(0.0, k / RATE - click) / 0.006) * (k / RATE >= click) for k, h in enumerate(hiss)])
 
-    # Schweißen: weiches Brutzeln über einem leisen Brummen, nahtlos als Schleife
-    n, over = int(2.4 * RATE), int(0.2 * RATE)
-    r = random.Random(77)
-    hiss, body = noise(n + over, 41, 5200), noise(n + over, 42, 900)
-    level, goal, x = 0.5, 0.5, []
-    for i in range(n + over):
-        if i % 380 == 0:                    # das Knistern schwankt unregelmäßig, etwa 125 mal je Sekunde
-            goal = r.uniform(0.25, 1.0) ** 1.5
-        level += (goal - level) * 0.012
-        t = i / RATE
-        x.append(hiss[i] * level * 0.75 + body[i] * 0.5 + 0.10 * math.sin(math.tau * 100 * t) + 0.05 * math.sin(math.tau * 200 * t))
-    for i in range(over):                   # das Ende blendet in den Anfang über
-        k = i / over
-        x[i] = x[i] * math.sqrt(k) + x[n + i] * math.sqrt(1 - k)
-    save("weld_loop", x[:n], 0.6, False)
-
 
 if __name__ == "__main__":
     main()

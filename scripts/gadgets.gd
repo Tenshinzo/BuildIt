@@ -7,6 +7,8 @@ extends Node
 ## Kennung des Upgrades -> Hinweis
 const LIST := {
 	"vk": "Set down the crate",
+	"wl": "Set down the steel cart",
+	"wk": "Mark a spot for the crane",
 	"vd": "Call the drone",
 	"ms": "Fire the grappling hook",
 	"mz": "Set the zip line",
@@ -88,6 +90,8 @@ func hint() -> String:
 	var p: Player = game.player
 	if site.field.hauling(p.pid) >= 0:
 		return "[G]  Set the crate down"
+	if site.field.pushing(p.pid) >= 0:
+		return "[G]  Let go of the cart"
 	if game.prank.out:
 		return game.prank.hint()
 	if current == NONE:
@@ -97,6 +101,9 @@ func hint() -> String:
 		"vk":
 			if site.field.count(Field.CRATE) >= site.field.most(Field.CRATE):
 				text = "Move an empty crate here"
+		"wl":
+			if site.field.count(Field.CART):
+				text = "Move the empty cart here"
 		"vd":
 			var wait: float = site.players[p.pid].drone
 			text = "Drone is back in %d s" % ceili(wait) if wait > 0.0 else "Drone: bring %s" % Yard.NAMES[game.worker.tool].to_lower()
@@ -163,10 +170,13 @@ func use() -> void:
 	if game.prank.out:
 		game.prank.put_away()
 		return
-	if f.hauling(pid) >= 0:                   # die getragene Kiste abstellen, egal welches Gerät gewählt ist
+	if f.hands(pid) >= 0:                   # die getragene Kiste abstellen, egal welches Gerät gewählt ist
 		var at := _floor()
+		var cart := f.pushing(pid)
+		if cart >= 0:                         # der Wagen bleibt stehen, wo er ist
+			at = game.gear.where(cart)
 		var ok := at.origin.is_finite() and f.let_go(pid, at)
-		game.sounds.play("take_wood" if ok else "deny")
+		game.sounds.play(("set_steel" if cart >= 0 else "take_wood") if ok else "deny")
 		return
 	if _chosen() in ["", NONE]:
 		return
@@ -180,11 +190,14 @@ func carry() -> void:
 	var pid: int = game.player.pid
 	if game.prank.out:
 		return
-	if f.hauling(pid) >= 0:
+	if f.hands(pid) >= 0:
 		use()
 		return
 	var aimed: int = game.worker.use.get("thing", -1)
-	if f.things.has(aimed) and f.things[aimed].kind == Field.CRATE:
+	if game.worker.use.has("cart"):
+		game.worker.stop_weld()
+		game.sounds.play("take_steel" if f.grab(pid, game.worker.use.cart) else "deny")
+	elif f.things.has(aimed) and f.things[aimed].kind == Field.CRATE:
 		game.sounds.play("take_wood" if f.grab(pid, aimed) else "deny")
 
 
@@ -195,15 +208,28 @@ func _do(id: String) -> bool:
 	if site.busy(p.pid) and id not in ["if", "iv", "ro", "vd"]:
 		return false
 	match id:
-		"vk", "ia", "im":
+		"vk", "ia", "im", "wl":
 			var at := _floor()
 			if not at.origin.is_finite():
 				return false
-			var ok := f.place(p.pid, {"vk": Field.CRATE, "ia": Field.LAMP, "im": Field.MAST}[id], at)
+			var ok := f.place(p.pid, {"vk": Field.CRATE, "ia": Field.LAMP, "im": Field.MAST, "wl": Field.CART}[id], at)
 			if ok:
-				game.sounds.play("take_wood")
+				game.sounds.play("set_steel" if id == "wl" else "take_wood")
+			elif id == "wl":
+				game.hud.toast("The cart is loaded or in use. Look at it and press G to push it")
 			elif id == "vk":
 				game.hud.toast("All crates are in use. Look at one and press G to carry it")
+			return ok
+		"wk":
+			var h := _aim(40.0)
+			if not h or h.normal.y < 0.8:
+				game.hud.toast("The crane needs firm, level ground")
+				return false
+			var ok := f.set_crane(p.pid, Transform3D(Basis(Vector3.UP, p.yaw), h.position))
+			if ok:
+				game.sounds.play("marker")
+			else:
+				game.hud.toast("The crane can not reach that far")
 			return ok
 		"vd":
 			var to: int = game.worker.use.get("mate", p.pid)

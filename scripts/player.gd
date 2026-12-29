@@ -24,6 +24,7 @@ var yaw := 0.0
 var pitch := 0.0
 var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
+var pushing := false             ## schiebt den Stahlwagen, setzt auch gear.gd
 var hauling := false             ## trägt eine Materialkiste, setzt gear.gd
 var loaded := false              ## trägt gerade sichtbar Glas oder Stahl, setzt panes.gd
 var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
@@ -56,6 +57,7 @@ var _veil: ColorRect
 var welding := false           ## hat das Schweiß-Set in den Händen
 var hose_end := Vector3.INF    ## Ende des Brenners in der eigenen Sicht, setzt weld.gd
 var arc := false               ## und der Lichtbogen brennt
+var seam_done := 0.0          ## und wie weit sie schon ist, 0 bis 1
 var seam: Array[Vector3] = []  ## Schweißnaht in der Welt: Stelle, Normale und Richtung
 var rifle := false             ## hat das Schubsgewehr in der Hand, setzt prank.gd
 var zoom := 0.0                ## Blick durchs Zielfernrohr, 0 bis 1, setzt prank.gd
@@ -148,7 +150,7 @@ func speed() -> float:
 	var v := WALK * (1.1 if site.has(pid, "m0") else 1.0)
 	if site.has(pid, "m1") and Input.is_physical_key_pressed(KEY_SHIFT):
 		v *= 1.5
-	if hauling:
+	if hauling or pushing:
 		v = minf(v, WALK) * 0.75
 	elif site.slowed(pid):         # Stahl ohne Magnetgriffe
 		v = minf(v, WALK) * 0.70

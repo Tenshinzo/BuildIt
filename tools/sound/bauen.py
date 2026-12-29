@@ -112,6 +112,52 @@ ONE = {
         layer("land/concrete", i % 2, pitch=-10, highpass=50, lowpass=260, gain=-10),
     ] for i in range(2)],
     "jet_stop": [[layer("whoosh/stick", i, pitch=-9, highpass=80, lowpass=900, fade_out=0.25)] for i in range(2)],
+    # Schweißen: Zünden und Aufhören. Den Ton dazwischen baut weld_loop(). Dunkel gehalten, kein Zischen.
+    "stick_start": [[
+        layer("fire/whoosh", i, cut=[0, 0.4], pitch=-2, highpass=80, lowpass=1500, gain=-3, fade_out=0.25),
+        layer("hammer/drop", i, cut=[0, 0.05], lowpass=1800, gain=-9),
+    ] for i in range(2)],
+    "stick_stop": [[layer("fire/whoosh", i, cut=[0.3, 0.7], pitch=-6, highpass=80, lowpass=900, fade_out=0.3)] for i in range(2)],
+    "mig_start": [[
+        layer("switch/heater", i, cut=[0, 0.08], pitch=-5, lowpass=1800, gain=-6),
+        layer("whoosh/stick", i, pitch=-5, highpass=120, lowpass=1300, at=0.02, fade_out=0.15),
+    ] for i in range(2)],
+    "mig_stop": [[
+        layer("whoosh/stick", i, pitch=-8, highpass=100, lowpass=900, fade_out=0.2),
+        layer("switch/heater", i, cut=[0, 0.08], pitch=-7, lowpass=1500, gain=-9),
+    ] for i in range(2)],
+    # Schweißvisier: runter mit dumpfem Anschlag, hoch heller und kürzer
+    "visor_down": [[
+        layer("whoosh/stick", i, pitch=-3, lowpass=1600, gain=-9),
+        layer("switch/heater", i, cut=[0, 0.12], pitch=-9, lowpass=1300, gain=-3, at=0.10),
+        layer("knock/hollow", i, pitch=-6, lowpass=1100, gain=-4, at=0.10),
+    ] for i in range(2)],
+    "visor_up": [[
+        layer("switch/heater", i + 2, cut=[0, 0.10], pitch=-3, lowpass=3000, gain=-3),
+        layer("whoosh/stick", i, pitch=0, lowpass=2000, gain=-8, at=0.02),
+    ] for i in range(2)],
+    # Stahl: aufnehmen, abstellen, magnetisch einrasten. Schwer und tief, das Klirren ist gedämpft.
+    "take_steel": [[
+        layer("dumbbell/grab", i, cut=[0, 0.3], pitch=-6, lowpass=2200),
+        layer("metal/drop", i, cut=[0, 0.12], pitch=-7, lowpass=1300, gain=-8),
+        layer("cloth/rustle", i % 2, cut=[0.06, 0.32], lowpass=4000, gain=-12, at=0.05),
+    ] for i in range(3)],
+    "set_steel": [[
+        layer("dumbbell/place", i, cut=[0, 0.5], pitch=-4, lowpass=1800),
+        layer("land/concrete", i % 2, pitch=-6, lowpass=600, gain=-5),
+        layer("metal/drop", i, cut=[0, 0.2], pitch=-8, lowpass=1200, gain=-9, fade_out=0.1),
+    ] for i in range(3)],
+    "fit_steel": [[
+        layer("dumbbell/grab", i, cut=[0, 0.25], pitch=-8, lowpass=1700),
+        layer("land/wood", i, cut=[0, 0.18], pitch=-7, lowpass=600, gain=-3),
+        layer("dumbbell/grab", (i + 1) % 3, cut=[0, 0.2], pitch=-4, lowpass=1500, gain=-9, at=0.09),
+    ] for i in range(3)],
+    # Kran setzt die Last ab
+    "crane_set": [[
+        layer("dumbbell/place", i, cut=[0, 0.6], pitch=-8, lowpass=1200),
+        layer("land/concrete", i % 2, pitch=-10, lowpass=400),
+        layer("dumbbell/grab", i, cut=[0, 0.2], pitch=-7, lowpass=1300, gain=-10, at=0.34),
+    ] for i in range(2)],
     # Die Schraube sitzt: letztes Quietschen aus der Aufnahme
     "screw_tight": [[layer("screwdriver/screw", s, cut=[1.92, 2.30], pitch=-3, lowpass=900, fade_out=0.15)] for s in range(3)],
     # Griff ins Lager
@@ -208,6 +254,22 @@ def stack(length, parts):
         x = x[:len(y) - i]
         y[i:i + len(x)] += x * gain
     return y
+
+
+def chime(name):
+    """Kurze Töne in C-Dur. weld_done: die Naht glüht aus, ganz weich. marker: zwei Töne aufwärts.
+    laser_start und laser_stop gleiten in den Ton von laser_loop hinein und heraus."""
+    if name == "weld_done":
+        x = stack(0.85, [(0, tone(261.63, 0.8, 0.03, 0.22, 0.2), 0.4), (0, tone(392.0, 0.8, 0.04, 0.18, 0.1), 0.25),
+                         (0.09, tone(659.26, 0.7, 0.03, 0.14, 0.05), 0.22)])
+    elif name == "marker":
+        x = stack(0.42, [(0, tone(392.0, 0.3, 0.005, 0.05, 0.15), 0.4), (0.085, tone(523.25, 0.33, 0.005, 0.08, 0.15), 0.42)])
+    else:
+        up, k = rise(130.81, 0.22)
+        x = (up + 0.4 * up * np.abs(up)) * np.sin(np.pi * k ** 0.7) if name == "laser_start" else (up * np.sin(np.pi * k))[::-1]
+    loud = np.flatnonzero(np.abs(x) > 0.006 * np.abs(x).max())
+    sf.write(OUT / f"{name}_0.wav", level(fades(x[:loud[-1] + 1], 0.002, 0.05)), RATE, subtype="PCM_16")
+    return f"{name}_0  {loud[-1] / RATE:.2f} s"
 
 
 def robot(job):
@@ -347,6 +409,60 @@ def jet_loop(name):
     return f"{name}  {n / RATE:.2f} s"
 
 
+def grains(n, rate, lo, hi, seed, spread):
+    """Leises Prasseln: viele kurze, weiche Tropfen, läuft über die Naht weiter"""
+    rng = np.random.default_rng(seed)
+    band = butter(2, [lo, hi], "band", fs=RATE, output="sos")
+    size = int(0.030 * RATE)
+    k = np.arange(size) / RATE
+    shape = np.minimum(1, k / 0.0015) * np.exp(-k / 0.006)
+    drops = [fades(sosfiltfilt(band, rng.standard_normal(size * 3))[size:2 * size] * shape, 0.001, 0.01) for _ in range(24)]
+    drops = [d / np.abs(d).max() for d in drops]
+    count = int(n / RATE * rate)
+    at = ((np.arange(count) + spread * rng.uniform(-0.5, 0.5, count)) / count % 1.0) * (n - 1) / RATE
+    y = beat(n, list(zip(at, rng.lognormal(0, 0.45, count))), drops)
+    return y / np.sqrt(np.mean(y ** 2))
+
+
+def weld_loop(name):
+    """Schweißgeräte. stick: tiefes Netzbrummen mit dunklem Prasseln. mig: gleichmäßiges, weiches Schnurren.
+    laser: ruhiger Klang aus C und G. Fast nichts über 2 kHz, sonst würde es zischen."""
+    n = 6 * RATE
+    t = np.arange(n) / RATE
+    wave = lambda parts: sum(g * np.sin(2 * np.pi * hz * t + p) for hz, g, p in parts)
+    unit = lambda x: x / np.sqrt(np.mean(x ** 2))
+    if name == "stick_loop":
+        x = 0.75 * unit(wave([(100, 1.0, 0), (200, 0.6, 1), (300, 0.35, 2), (400, 0.15, 0.7)]))
+        x += 0.60 * grains(n, 55, 250, 1300, 5, 6.0) + 0.45 * hiss(n, 150, 700, 6)
+    elif name == "mig_loop":
+        x = 0.55 * unit(wave([(110, 1.0, 0), (220, 0.45, 1), (330, 0.2, 2)]))
+        x += 0.75 * grains(n, 72, 220, 1000, 7, 0.5) + 0.30 * hiss(n, 200, 800, 8)
+    else:
+        x = unit(wave([(130.5, 1.0, 0), (131, 0.12, 1), (196, 0.45, 2), (261, 0.40, 0.4), (392, 0.12, 1.2)]))
+        x += 0.30 * hiss(n, 200, 900, 9) * (1 + 0.15 * np.sin(2 * np.pi * 0.5 * t))
+    x = np.tanh(x / np.sqrt(np.mean(x ** 2)) * 0.13 / 0.8) * 0.8
+    sf.write(OUT / f"{name}.ogg", x, RATE, format="OGG", subtype="VORBIS")
+    return f"{name}  {n / RATE:.2f} s"
+
+
+def move_loop(name):
+    """crane_loop: Elektromotor mit Getriebe. cart_loop: schwere Rollen mit leisem Stahlklappern."""
+    n = 4 * RATE
+    fit = lambda x: seam(x[:n + RATE // 5], 0.2)
+    if name == "crane_loop":
+        t = np.arange(n) / RATE
+        x = sum(g * np.sin(2 * np.pi * hz * t + p) for hz, g, p in [(98, 1.0, 0), (196, 0.7, 1), (294, 0.35, 2), (392, 0.12, 0.6)])
+        x = x * pulse(n, 20, 0.15) + 0.7 * fit(steady("garage_door/open", (0, 1), [2.0, 6.0], -6, 900))
+    else:
+        x = fit(steady("office_chair/roll", (0, 1, 2, 3), [0.4, 1.9], -4, 900))
+        clack = [low(render("c", [layer("dumbbell/grab", s, cut=[0, 0.06], pitch=-7)]), 900) for s in range(3)]
+        clack = [fades(c / np.abs(c).max(), 0.001, 0.02) for c in clack]
+        x += beat(n, [(at, g) for k in range(4) for at, g in ((k + 0.10, 1.1), (k + 0.27, 0.7))], clack)
+    x = np.tanh(x / np.sqrt(np.mean(x ** 2)) * 0.13 / 0.8) * 0.8
+    sf.write(OUT / f"{name}.ogg", x, RATE, format="OGG", subtype="VORBIS")
+    return f"{name}  {n / RATE:.2f} s"
+
+
 LOOPS = ["jigsaw_loop", "circular_loop", "driver_loop", "impact_loop", "ratchet_loop"]
 
 
@@ -373,6 +489,9 @@ def main():
             jobs.append(pool.submit(screw_loop, None))
         jobs += [pool.submit(robot, j) for j in [("done", 0), ("done", 1), ("done", 2), ("stage", 0)] if not want or j[0] in want]
         jobs += [pool.submit(jet_loop, n) for n in ("jet_hover", "jet_thrust") if not want or n in want]
+        jobs += [pool.submit(chime, n) for n in ("weld_done", "marker", "laser_start", "laser_stop") if not want or n in want]
+        jobs += [pool.submit(weld_loop, n) for n in ("stick_loop", "mig_loop", "laser_loop") if not want or n in want]
+        jobs += [pool.submit(move_loop, n) for n in ("crane_loop", "cart_loop") if not want or n in want]
         jobs += [pool.submit(motor_loop, n) for n in LOOPS if not want or n in want]
         jobs += [pool.submit(bed, b) for b in BEDS.items() if not want or b[0] in want]
         for j in jobs:

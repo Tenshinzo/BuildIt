@@ -29,7 +29,7 @@ var views: Array[PartView] = []
 var tool := Plan.HAMMER
 var target := -1                 ## Bauteil unter dem Fadenkreuz, zum Werkzeug passend
 var other := -1                  ## Bauteil, das ein anderes Werkzeug braucht
-var use := {}                    ## {"bench"}, {"coffee"}, {"supply": 0..2}, {"mate": Spieler}, {"rack": Art}, {"pane": Nummer} oder {"slot": Bauteil}
+var use := {}                    ## {"bench"}, {"coffee"}, {"supply": 0..2}, {"mate": Spieler}, {"rack": Art}, {"pane": Nummer}, {"slot": Bauteil}, {"weld": Bauteil} oder {"cart": Nummer, "kind": Art}
 var held := false                ## linke Maustaste
 var take_held := false            ## linke Maustaste nimmt gerade Material
 var back_held := false            ## rechte Maustaste legt zurück, füllt ein oder gibt weiter
@@ -48,6 +48,10 @@ var whack_at := Vector3.ZERO
 var _whack_to := Vector3.UP
 var _mate_at := Vector3.INF      ## angesehene Stelle am Mitspieler
 var strikes := 0                 ## zählt die Schläge, damit Mitspieler sie sehen
+
+var weld := -1                   ## Bauteil, für das man das Schweiß-Set in der Hand hat
+var weld_at := {}                ## Naht unter dem Fadenkreuz, siehe PartView.aim_seam()
+var _zap := 0.0                  ## Punktschweißen: so lange blitzt es noch
 
 # Zahlen für die Auswertung am Ende
 var stats := {"work": 0.0, "time": 0.0, "trips": 0, "perfect": 0, "supply": 0.0}
@@ -181,6 +185,7 @@ func refresh_models() -> void:
 
 func select(i: int, by_hand := true) -> void:
 	i = posmod(i, 3)
+	stop_weld()
 	if by_hand:
 		_by_hand = 1.5
 	if i == tool:
@@ -203,6 +208,19 @@ func select(i: int, by_hand := true) -> void:
 ## Links baut, wo es etwas zu bauen gibt, sonst nimmt es Material. Was es ist, entscheidet der Moment des Drückens:
 ## Eine gehaltene Taste geht nie vom Bauen ins Nehmen über oder umgekehrt.
 func press() -> void:
+	if weld >= 0:
+		held = true
+		_press = 0.0
+		_grab = weld_at.get("seam", -1)
+		if _grab >= 0 and site.can_spot(player.pid, weld, _grab):
+			_zap = 0.22
+			_grab = -1
+			site.spot_weld(player.pid, weld, weld_at.seam)
+			_celebrate()
+		return
+	if use.has("weld") and not site.busy(player.pid) and not player.rifle:
+		take_kit(use.weld)
+		return
 	if target < 0 and (use.has("supply") or use.has("thing")) and site.carrying(player.pid) < 0:
 		take_held = true
 		if site.space(player.pid) <= 0:
@@ -296,7 +314,7 @@ func _celebrate() -> void:
 func _strike(perfect: bool) -> void:
 	if target < 0 or tool != Plan.HAMMER:
 		return
-	if not site.supplied(player.pid, tool):
+	if not site.supplied(player.pid, tool, target):
 		_complain()
 		beat = 9.0
 		return
@@ -343,7 +361,7 @@ func _physics_process(_delta: float) -> void:
 		_set_target(-1)
 		_chain = false
 		return
-	var u := _ray(1 | Yard.USE_LAYER, 3.2)
+	var u := _ray(1 | Yard.USE_LAYER | (2 << Plan.WELD), 3.2)
 	if not u and site.has(player.pid, "vg"):       # weit weg zählen nur Mitspieler
 		u = _ray(1 | Yard.USE_LAYER, THROW)
 		if u and not u.collider.has_meta("mate"):
@@ -367,8 +385,18 @@ func _physics_process(_delta: float) -> void:
 		use = {"rack": u.collider.get_meta("rack")}
 	elif u and u.collider.has_meta("pane"):
 		use = {"pane": u.collider.get_meta("pane")}
+	elif u and u.collider.has_meta("cart"):
+		use = {"cart": u.collider.get_meta("cart"), "kind": u.collider.get_meta("kind")}
+	elif u and u.collider.has_meta("weldkit"):
+		use = {"weld": u.collider.get_meta("weldkit")}
 	elif u and u.collider.has_meta("part") and u.collider.collision_layer == Yard.USE_LAYER:
 		use = {"slot": u.collider.get_meta("part")}
+	elif u and u.collider.has_meta("part") and u.collider.collision_layer == 2 << Plan.WELD:
+		use = {"weld": u.collider.get_meta("part")}
+	if weld >= 0:
+		_set_target(-1)
+		_chain = false
+		return
 	if site.busy(player.pid) or player.rifle:      # beide Hände voll
 		_set_target(-1)
 		_chain = false
@@ -434,6 +462,7 @@ func _process(delta: float) -> void:
 	_dot.visible = false
 	if not player.can_act():
 		held = false
+	_weld(delta)
 	if target >= 0 and swapping > 0.0 and tool == Plan.SAW:      # der Punkt zeigt sich schon beim Ziehen der Säge
 		cut = views[target].cut_spot(player.cam.global_position)
 	if target >= 0 and swapping <= 0.0:
@@ -456,7 +485,7 @@ func _process(delta: float) -> void:
 	if not sawing:
 		_last_cut = Vector3.INF
 		_speed = 0.0
-	if not working:
+	if not working and weld < 0:
 		accuracy = 0.0
 	_saw_sound(sawing)
 	sounds.running = Sounds.loop_of(tool, tier()) if working else ""
@@ -464,6 +493,86 @@ func _process(delta: float) -> void:
 	_dust[1].emitting = sawing
 	_carry(delta)
 	_move_tool(delta, sawing, driving)
+
+
+# --- Schweißen ---
+
+## Das Set neben dem eingesetzten Teil in die Hand nehmen
+func take_kit(id: int) -> void:
+	if site.busy(player.pid) or player.rifle or not site.is_open(id) or site.act(id) != Plan.WELD:
+		sounds.play("deny")
+		return
+	stop_weld()
+	weld = id
+	weld_at = {}
+	accuracy = 0.0
+	player.welding = true
+	views[id].show_kit(false)
+	sounds.play("take_steel", 1.3, -5.0)
+
+
+## Das Set zurückstellen. Was geschweißt ist, bleibt.
+func stop_weld() -> void:
+	if weld < 0:
+		return
+	views[weld].show_kit(true)
+	weld = -1
+	weld_at = {}
+	held = false
+	player.welding = false
+	player.arc = false
+	player.seam = []
+
+
+func _weld(delta: float) -> void:
+	if weld < 0:
+		return
+	_zap -= delta
+	if not site.is_open(weld) or site.act(weld) != Plan.WELD:       # fertig: das Set verschwindet, sobald der letzte Punkt aufgeblitzt ist
+		if _zap <= 0.0:
+			stop_weld()
+		return
+	var eye := player.cam.global_position
+	if site.busy(player.pid) or player.rifle or player.stun > 0.0 or eye.distance_to(views[weld].global_position) > WELD_AWAY:
+		stop_weld()
+		return
+	if _zap > 0.0:
+		return
+	var burning := false
+	var going: bool = player.arc and held and weld_at.get("seam", -1) >= 0
+	var last: int = weld_at.get("seam", -1)
+	weld_at = views[weld].aim_seam(eye, -player.cam.global_basis.z, last if going and site.turns(weld)[last] < 1.0 else -1)
+	if weld_at.seam >= 0:
+		_dot.visible = true
+		_dot.global_position = weld_at.pos + weld_at.normal * 0.012
+		too_far = eye.distance_to(weld_at.pos) > HOLD
+		if held and player.can_act() and not too_far:
+			burning = _draw_seam(delta)
+	accuracy = accuracy if burning else 0.0
+	player.arc = burning
+	player.seam_done = weld_at.get("at", 0.0)
+	if burning:
+		player.seam = [weld_at.pos, weld_at.normal, weld_at.along] as Array[Vector3]
+
+
+const WELD_AWAY := 5.0          ## geht man weiter weg, steht das Set wieder am Teil
+
+## Der Brenner brennt, solange das Fadenkreuz dicht an der Spitze der Naht ist. Je gleichmäßiger man ihr folgt, desto schneller geht es.
+func _draw_seam(delta: float) -> bool:
+	var ease_ := 2.0 if site.has(player.pid, "wn") else 1.0
+	if weld_at.miss > 0.13 * ease_ or weld_at.lead < -0.12 * ease_ or weld_at.lead > 0.30 * ease_:
+		return false
+	var good := clampf(1.0 - (absf(weld_at.lead - 0.01) + weld_at.miss * 0.5 - 0.035 * ease_) / 0.12, 0.0, 1.0)
+	accuracy = lerpf(accuracy, good, 1.0 - exp(-delta * 6.0))
+	_slack += delta
+	stats.work += delta
+	if _slack >= 1.0 / 30.0:
+		var part := weld
+		site.weld(player.pid, part, weld_at.seam, _slack, accuracy)
+		_slack = 0.0
+		if site.is_open(part) and site.turns(part)[weld_at.seam] >= 1.0:
+			sounds.play("weld_done")
+	return true
 
 
 ## Jeder Zug des Sägeblatts klingt einzeln, genau an den Umkehrpunkten der Bewegung.
@@ -607,7 +716,9 @@ func _glass_pressed() -> bool:
 	if site.carrying(player.pid) >= 0:
 		var kind := site.holds(player.pid)
 		if use.has("slot"):
-			sounds.play("screw_tight" if site.pane_set(player.pid, use.slot) else "deny")
+			sounds.play(("screw_tight" if kind == Site.GLASS else "fit_steel") if site.pane_set(player.pid, use.slot) else "deny")
+		elif use.has("cart"):
+			sounds.play(Panes.sound(kind, false) if site.field.stow(player.pid, use.cart) else "deny")
 		elif use.has("rack") and use.rack == kind:
 			if site.pane_take(player.pid, kind):          # mit Exoskelett ein zweites dazu
 				sounds.play(Panes.sound(kind, true))
@@ -618,7 +729,10 @@ func _glass_pressed() -> bool:
 		else:
 			_let_go_pane()
 		return true
-	if use.has("rack"):
+	if use.has("cart"):
+		var kind := site.field.on_cart(use.cart, use.kind)
+		sounds.play(Panes.sound(kind, true) if site.field.unstow(player.pid, use.cart, kind) else "deny")
+	elif use.has("rack"):
 		sounds.play(Panes.sound(use.rack, true) if site.pane_take(player.pid, use.rack) else "deny")
 	elif use.has("pane"):
 		var kind: int = site.panes[use.pane].kind if site.panes.has(use.pane) else Site.GLASS
@@ -648,12 +762,19 @@ func _let_go_pane() -> void:
 
 ## Gibt es an der angesehenen Stelle etwas zu tun? Sonst ist F für das gewählte Gerät da.
 func can_use() -> bool:
-	if site.carrying(player.pid) >= 0:
+	if site.carrying(player.pid) >= 0 or weld >= 0:
 		return true
-	return ["bench", "coffee", "lift", "zip", "rack", "pane"].any(func(k: String) -> bool: return use.has(k))
+	return ["bench", "coffee", "lift", "zip", "rack", "pane", "weld", "cart"].any(func(k: String) -> bool: return use.has(k))
 
 
 func use_pressed() -> void:
+	if weld >= 0:
+		stop_weld()
+		sounds.play("set_steel", 1.3, -8.0)
+		return
+	if use.has("weld") and site.carrying(player.pid) < 0:
+		take_kit(use.weld)
+		return
 	if _glass_pressed():
 		return
 	if use.has("bench"):
@@ -732,7 +853,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	var eye := player.cam.global_position
 	var side := player.cam.global_basis.x
 	var away := 0.0
-	if tool == Plan.HAMMER and target >= 0 and site.supplied(player.pid, tool) and (_swing < BEAT * 1.6 or held):
+	if tool == Plan.HAMMER and target >= 0 and site.supplied(player.pid, tool, target) and (_swing < BEAT * 1.6 or held):
 		away = eye.distance_to(_hit)
 		size = 1.12 + 0.18 * away       # weiter weg etwas größer, damit man es noch gut sieht
 		quick = 40.0
@@ -773,7 +894,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
 	_size = lerpf(_size, size, k)
-	var full := player.welding or player.rifle or player.loaded or player.hauling or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
+	var full := player.welding or player.rifle or player.loaded or player.hauling or player.pushing or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
 	if full:
 		_swap = 1.0
 	for i in 3:

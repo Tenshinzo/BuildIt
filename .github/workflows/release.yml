@@ -74,7 +74,7 @@ jobs:
           run report --main-pack build/windows/BuildIt.exe -- run=report & pids+=($!)
           run Regeln --path . -s tests/site.gd & pids+=($!)
           run Update --path . -s tests/update.gd & pids+=($!)
-          for t in reach climb glass gadgets play sound fixes "bird kind=birdhouse" "first user=neu fresh"; do
+          for t in reach climb glass gadgets play sound fixes metal "bird kind=birdhouse" "first user=neu fresh"; do
             run "$t" --main-pack build/windows/BuildIt.exe -- run=$t & pids+=($!)
           done
           # Aus einem leeren Ordner: findet das Spiel hier die Testwelt nicht, fehlt sie wirklich im Paket
