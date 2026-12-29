@@ -14,7 +14,7 @@ func _ready() -> void:
 	await _wait(0.5)
 	var f := s.field
 	f.things[900] = {"kind": Field.CRATE, "by": 0, "at": Transform3D(Basis(), Station.TO * Vector3(-7, 0, 20)), "bag": [1, 0, 0], "auto": true}
-	_raise(func(q: Plan.Part) -> bool: return q.label not in ["Gable", "Ceiling beam", "Rafter", "Slate field", "Ridge cap"])
+	_raise(func(q: Plan.Part) -> bool: return q.label not in ["Gable", "Ceiling beam", "Rafter", "Purlin", "Slate field", "Ridge cap"])
 	await _wait(0.5)
 	check(is_equal_approx(f.things[900].at.origin.y, Station.TOP), "Kiste steht auf dem neuen Boden")
 	f.things.erase(900)

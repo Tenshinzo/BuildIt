@@ -53,6 +53,8 @@ func _ready() -> void:
 				bad += 1
 		if wide:
 			var c: Vector3 = s.plan.parts[id].xform.origin
+			if s.plan.parts[id].label == "Purlin":       # so lang, dass man am Ende arbeitet
+				c = s.plan.parts[id].xform * s.plan.parts[id].plates[0][0].origin
 			middle = Vector3(c.x, 0, c.z)
 			across = Rect2i(-26, -9, 53, 19) if high else Rect2i(-12, -14, 25, 29)
 			spots = _spots()

@@ -25,7 +25,7 @@ func _init() -> void:
 			acts[p.stage][q.act] = acts[p.stage].get(q.act, 0.0) + q.pts
 		check(p.label in ["Edge stone", "Ballast bed", "Step", "Floor slab", "Threshold", "Forecourt slab"] or not p.need.is_empty() or p.label in ["Wall stone", "Window sill"] and p.xform.origin.y < 0.5 or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
 		for n in p.need:
-			check(n < p.id and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
+			check((n < p.id or p.label in ["Purlin", "Rafter"]) and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
 		for i in p.steps.size():
 			check(p.steps[i].act != Plan.SCREW or not p.screws.is_empty(), "%s ohne Schrauben" % p.label)
 			check(p.steps[i].act != Plan.SAW or not p.cut_of(i).is_empty(), "%s ohne Sägelinie" % p.label)
@@ -157,6 +157,43 @@ func _wood_is_sawn() -> void:
 			if p.shape in [&"glass", &"pane"]:           # Schrauben neben dem sichtbaren Glas, im Holz
 				var pane := Shapes.body(p).get_aabb().grow(0.006)
 				check(p.screws.all(func(x: Transform3D) -> bool: return absf(x.origin.x) > pane.end.x and x.origin.z > 0.03), "%s %d: Schraube im Glas" % [p.label, p.id])
+	# Dachstuhl: Jedes Sparrenpaar sitzt über einem Balken, die beiden äußeren auf den Giebeln
+	var roof := Plan.new(Plan.STATION)
+	var at := func(label: String) -> Array: return roof.parts.filter(func(p: Plan.Part) -> bool: return p.label == label).map(func(p: Plan.Part) -> float: return snappedf(p.xform.origin.z, 0.01))
+	var beams: Array = at.call("Ceiling beam")
+	var rafters: Array = at.call("Rafter")
+	check(beams.size() == 15 and rafters.size() == 34 and beams.all(func(z: float) -> bool: return rafters.count(z) == 2) and rafters.filter(func(z: float) -> bool: return z not in beams).size() == 4, "Sparren und Balken im selben Raster")
+	# Spielstand mit halbem Dach: Sparren und Schiefer einer Seite liegen schon, Giebel, Pfetten und Balken der anderen fehlen
+	var half := Site.new(Plan.new(Plan.STATION))
+	half.join(1)
+	var second: int = half.plan.parts.filter(func(p: Plan.Part) -> bool: return p.label == "Slate field")[75].id
+	for p in half.plan.parts:
+		if p.id <= second and p.label != "Gable":
+			half.done[p.id] = p.total()
+	half._check_stage()
+	var going := true
+	while going:
+		going = false
+		for p in half.plan.parts:
+			while half.is_open(p.id):
+				half.push(1, p.id, 2.0)
+				going = true
+	check(half.finished(), "Halbes Dach aus einem alten Spielstand lässt sich fertig bauen")
+	# Was auf einem schräg gesägten Stein liegt, kommt erst, wenn der Stein fertig ist
+	for kind: StringName in [Plan.HOUSE, Plan.STATION]:
+		var plan := Plan.new(kind)
+		var pairs := 0
+		for low in plan.parts:
+			if low.material != &"stone" or low.cuts.is_empty():
+				continue
+			var box := (low.xform * Shapes.body(low, true).get_aabb())
+			box.size.y += 0.03
+			for p in plan.parts:
+				if p.material == &"oak" and p.stage == low.stage and p.xform.origin.y > box.position.y and box.intersects(p.xform * AABB(-p.size * 0.5, p.size)):
+					pairs += 1
+					var over := _relies(plan, p.id, low.id)
+					check(over or _relies(plan, low.id, p.id), "%s %d wartet nicht auf %s %d" % [p.label, p.id, low.label, low.id])
+		print("%s: %d Holzteile an schräg gesägtem Stein" % [kind, pairs])
 	# Der Torbalken wurde früher nur geschraubt, 60 Punkte. Halb fertig bleibt er halb fertig.
 	var s := Site.new(Plan.new(Plan.STATION))
 	s.join(1)
@@ -173,6 +210,21 @@ func _wood_is_sawn() -> void:
 		check(t.act(beam) == {0.5: Plan.SAW, 0.8: Plan.SCREW}.get(share, -1), "Torbalken zu %.0f %%: Arbeitsgang %d" % [share * 100.0, t.act(beam)])
 		while not t.is_done(beam):
 			t.push(1, beam, 2.0)
+
+
+## Braucht dieses Teil jenes, auch über andere hinweg?
+func _relies(plan: Plan, id: int, on: int) -> bool:
+	var seen := {}
+	var todo := [id]
+	while todo:
+		var now: int = todo.pop_back()
+		for n in plan.parts[now].need:
+			if n == on:
+				return true
+			if not seen.has(n):
+				seen[n] = true
+				todo.append(n)
+	return false
 
 
 ## Robos allein müssen bauen können, auch oben am Dach.

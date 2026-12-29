@@ -176,6 +176,14 @@ func _shot(name: String, fast: bool) -> void:
 			_build(5, 0)
 			var back := Station.TO.affine_inverse()
 			_view(back * Vector3(0.5, 2.0, -1.7), back * Vector3(0.45, 1.65, -2.9))
+		"truss":              # Dachstuhl von innen, noch ohne Schiefer auf der einen Seite
+			_build(2, 0)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.stage == 2 and p.label not in ["Slate field", "Ridge cap"]:
+					game.site.done[p.id] = p.total()
+			for v: PartView in game.views:
+				v.refresh()
+			_view(Vector3(-2.2, 9.9, 1.6), Vector3(-7.5, 11.0, 14))
 		"entrance":           # fertiger Haupteingang
 			_build(3, 0)
 			_view(Vector3(8.0, 2.3, 15.2), Vector3(-1.5, 2.75, 17.3))

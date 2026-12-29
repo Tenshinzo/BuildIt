@@ -223,7 +223,8 @@ const ROW := 0.90                    ## Höhe einer Steinreihe
 const ROWS := 10
 const EAVE := ROW * ROWS             ## Mauerkrone
 const PITCH := 0.50                  ## Dachneigung
-const RAFTERS := 20
+const RAFTERS := 17                  ## Sparrenpaare: die äußeren liegen auf den Giebeln, jedes andere genau über einem Deckenbalken
+const BAY := 37.76 / (RAFTERS - 1)
 const DECKS: Array[float] = [3.0, 6.1, 9.2]      ## Ebenen des Gerüsts
 const LIFT := Vector3(1.96, 0, -2.85)            ## Aufzug an der vorderen Ecke, fährt zu allen drei Ebenen
 
@@ -387,20 +388,24 @@ func _door_leaf(post: Plan.Part, at: Vector3, out: Vector3, free: Vector3) -> vo
 func _roof(tops: Array) -> void:
 	var on := func(z: float, reach: float) -> Array:
 		return tops.filter(func(t: Array) -> bool: return t[0] == Vector3.BACK and HOUSE_Z.x + t[2] < z + reach and HOUSE_Z.x + t[3] > z - reach).map(func(t: Array) -> Plan.Part: return t[4])
-	var beams: Array[Plan.Part] = []
-	for k in 13:
-		var z := -1.1 + k * 3.016
-		var b := _put("Ceiling beam", 7, &"beam", Vector3(13.4, 0.40, 0.34), Vector3(-7, EAVE + 0.20, z), &"oak", [[Plan.SAW, 50], [Plan.SCREW, 36]], on.call(z, 0.2))
-		var s := 1.0 if k % 2 == 0 else -1.0
+	var beams := {}                  # Nummer des Sparrenpaars darüber -> Balken
+	var gables := {}
+	var beam := func(k: int, work: Array) -> void:
+		var z := -1.88 + k * BAY
+		var b := _put("Ceiling beam", 7, &"beam", Vector3(13.4, 0.40, 0.34), Vector3(-7, EAVE + 0.20, z), &"oak", work, on.call(z, 0.2))
+		var s := 1.0 if k % 2 == 1 else -1.0
 		plan._cross_cut(b, Vector3.RIGHT * s, 0.18)
 		for f: float in [-1.0, 1.0]:
 			plan._bracket(b, Vector3(s * 6.35, -0.06, f * 0.17), Vector3(0, 0, f), Vector3.RIGHT, 0.44, 3, 0.14)
 		b.high = 2
-		beams.append(b)
+		beams[k] = b
+	for k in range(1, 14):
+		beam.call(k, [[Plan.SAW, 50], [Plan.SCREW, 36]])
 	for z: float in [HOUSE_Z.x + 0.25, HOUSE_Z.y - 0.25]:
 		for s: float in [-1.0, 1.0]:
 			var g := _put("Gable", 7, &"gablewall", Vector3(6.85, 4.26, 0.40), Vector3(-7, EAVE, z), &"stone", [[Plan.HAMMER, 60], [Plan.SAW, STONE_CUT * 2.0]], tops.filter(func(t: Array) -> bool: return t[0] == Vector3.RIGHT and absf(t[1].z - z) < 1.0).map(func(t: Array) -> Plan.Part: return t[4]), Basis() if s > 0.0 else Basis(Vector3.UP, PI))
 			g.high = 2
+			gables[Vector2(s, signf(z - 17.0))] = g
 			g.held = 60.0 * _effort
 			# Der Block ist rechteckig und wird in der Dachneigung durchgesägt.
 			var low := g.size.y - g.size.x * tan(PITCH)
@@ -409,27 +414,51 @@ func _roof(tops: Array) -> void:
 			plan._wedge_cut(g, top, Vector3(0, low - g.size.y, 0), Vector3(-g.size.x, 0, 0), Vector3(0, 0, g.size.z), Vector3(g.size.x, low, 0).lerp(Vector3(0, g.size.y, 0), 0.03) + front, Vector3(g.size.x, low, 0).lerp(Vector3(0, g.size.y, 0), 0.97) + front, Vector3.BACK)
 	var long := 7.15 / cos(PITCH)
 	var last := {}
+	var purlins := {}
+	var pairs := {}
 	for s: float in [1.0, -1.0]:
 		var turn := Basis(Vector3(s * cos(PITCH), -sin(PITCH), 0), Vector3(s * sin(PITCH), cos(PITCH), 0), Vector3(0, 0, s))
 		var foot := Vector3(-7.0 + s * 7.2, EAVE + 0.33, 0)
 		var rafters: Array[Plan.Part] = []
 		for k in RAFTERS:
-			var z := -1.88 + k * 37.76 / (RAFTERS - 1)
-			var r := _put("Rafter", 7, &"beam", Vector3(long, 0.26, 0.18), foot - turn.x * long * 0.5 + Vector3(0, 0, z), &"oak", [[Plan.SAW, 20], [Plan.SCREW, 16]], beams.filter(func(b: Plan.Part) -> bool: return absf((TO.affine_inverse() * b.xform.origin).z - z) < 1.6), turn)
+			var r := _put("Rafter", 7, &"beam", Vector3(long, 0.26, 0.18), foot - turn.x * long * 0.5 + Vector3(0, 0, -1.88 + k * BAY), &"oak", [[Plan.SAW, 20], [Plan.SCREW, 16]], [], turn)
 			plan._cross_cut(r, Vector3.RIGHT, 0.15)
 			for f: float in [-1.0, 1.0]:
 				plan._bracket(r, Vector3(long * 0.5 - 0.62, -0.02, f * 0.09), Vector3(0, 0, f), Vector3.RIGHT, 0.36, 2, 0.12)
 			r.high = 2
 			rafters.append(r)
+		# Je Seite gab es früher 20 Sparren. Die drei übrigen Nummern sind jetzt zwei Pfetten und ein Balken, mit derselben Arbeit.
+		for e: float in [-1.0, 1.0]:
+			var q := _put("Purlin", 7, &"beam", Vector3(0.20, 0.19, 18.38), Vector3(-7.0 + s * 6.35, EAVE + 0.495, 17.0 + e * 9.19), &"oak", [[Plan.SAW, 20], [Plan.SCREW, 16]])
+			plan._cross_cut(q, Vector3(0, 0, e), 0.15)
+			for at: float in [8.2, 5.9]:
+				plan._bracket(q, Vector3(s * 0.10, 0, e * at), Vector3(s, 0, 0), Vector3.BACK, 0.30, 2, 0.10)
+			q.high = 2
+			purlins[Vector2(s, e)] = q
+		beam.call(14 if s > 0.0 else 15, [[Plan.SAW, 20], [Plan.SCREW, 16]])
+		pairs[s] = rafters
 		var under := []
 		for q in 4:                  # von der Traufe zum First
 			var here := []
-			for k in RAFTERS - 1:
-				var t := _put("Slate field", 7, &"roofing", Vector3(long / 4.0, 0.06, 1.975), foot - turn.x * long * (q + 0.5) / 4.0 + turn.y * 0.17 + Vector3(0, 0, -1.88 + (k + 0.5) * 37.76 / (RAFTERS - 1)), &"slate", [[Plan.HAMMER, 18]], [rafters[k], rafters[k + 1]] if q == 0 else [under[k]], turn)
+			for k in 19:
+				var z := -1.88 + (k + 0.5) * 37.76 / 19.0
+				var t := _put("Slate field", 7, &"roofing", Vector3(long / 4.0, 0.06, 1.975), foot - turn.x * long * (q + 0.5) / 4.0 + turn.y * 0.17 + Vector3(0, 0, z), &"slate", [[Plan.HAMMER, 18]], rafters.filter(func(r: Plan.Part) -> bool: return absf((TO.affine_inverse() * r.xform.origin).z - z) < 1.6) if q == 0 else [under[k]], turn)
 				t.high = 2
 				here.append(t)
 			under = here
 		last[s] = under
+	# Balken, darauf die Pfetten, darauf die Sparren. Manche davon haben eine höhere Nummer als das Teil, das sie trägt.
+	for side: Vector2 in purlins:
+		purlins[side].need = PackedInt32Array(beams.keys().filter(func(k: int) -> bool: return (k - 8) * side.y >= 0.0).map(func(k: int) -> int: return beams[k].id))
+	for s: float in pairs:
+		for k in RAFTERS:
+			var ends := [-1.0, 1.0].filter(func(e: float) -> bool: return (k - 8) * e >= 0.0)
+			var need: Array = ends.map(func(e: float) -> int: return purlins[Vector2(s, e)].id)
+			if beams.has(k):
+				need.append(beams[k].id)
+			else:                    # auf den Giebeln erst, wenn beide Schrägen gesägt sind
+				need.append_array([gables[Vector2(s, ends[0])].id, gables[Vector2(-s, ends[0])].id])
+			pairs[s][k].need = PackedInt32Array(need)
 	for k in 13:
 		var z := 17.0 + (k - 6) * 2.92
 		var near := []
@@ -457,7 +486,7 @@ static func work_level(site: Site) -> int:
 ## Steine und Schiefer werfen wenige schlichte Quader den Schatten. Fenster und Tor bleiben offen.
 static func close_shell(house: Node3D, views: Array) -> void:
 	for v: PartView in views:
-		if v.part.stage == 2 and v.part.label in ["Wall stone", "Window sill", "Lintel", "Slate field", "Ridge cap", "Rafter", "Gable"]:
+		if v.part.stage == 2 and v.part.label in ["Wall stone", "Window sill", "Lintel", "Slate field", "Ridge cap", "Rafter", "Purlin", "Gable"]:
 			v.hide_shadow()
 	var root := Node3D.new()
 	root.transform = TO
@@ -576,6 +605,8 @@ static func _house_spot(site: Site, p: Plan.Part) -> Vector3:
 		if p.label == "Ceiling beam":
 			var end: Transform3D = p.plates[0][0]
 			return p.xform * Vector3(end.origin.x, 0.75, 0.45)
+		if p.label == "Purlin":
+			return p.xform * (p.plates[0][0].origin + Vector3(signf(o.x + 7.0) * 0.6, 0.35, 0))
 		if p.label == "Rafter":
 			return p.xform * Vector3(p.size.x * 0.5 - 0.7, 0.3, 0.55)
 		if p.label == "Gable":
