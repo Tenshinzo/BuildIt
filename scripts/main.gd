@@ -34,6 +34,7 @@ var board := Board.new()
 var prank := Prank.new()
 var weld := Weld.new()
 var wheel := Wheel.new()
+var doors := Doors.new()
 var jet := JetSound.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
 var views: Array[PartView] = []
@@ -139,6 +140,8 @@ func _ready() -> void:
 	add_child(flow)
 	gear.game = self
 	add_child(gear)
+	doors.game = self
+	add_child(doors)
 	gadgets.game = self
 	add_child(gadgets)
 	prank.game = self
@@ -645,7 +648,7 @@ func _ground() -> String:
 	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.DOWN * 0.4, 1 | Gear.CAR_LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit and hit.collider.has_meta("part"):
-		return "step_wood" if plan.parts[hit.collider.get_meta("part")].material == &"oak" else "step_stone"
+		return "step_wood" if plan.parts[hit.collider.get_meta("part")].kin() == &"oak" else "step_stone"
 	if hit and hit.collider.collision_layer == Gear.CAR_LAYER:
 		return "step_wood"
 	if hit and yard.is_ancestor_of(hit.collider):
@@ -788,7 +791,7 @@ func _drop_offcut(id: int, step: int) -> void:
 	var b := RigidBody3D.new()
 	var m := MeshInstance3D.new()
 	m.mesh = Shapes.offcut(v.part, cut)
-	m.material_override = Mats.build(&"rubble" if v.part.material == &"stone" else &"offcut")
+	m.material_override = Mats.build(&"rubble" if v.part.kin() == &"stone" else &"offcut")
 	b.add_child(m)
 	var blocks := [[Vector3(), size]]
 	var curved: bool = cut.mode == &"curve"

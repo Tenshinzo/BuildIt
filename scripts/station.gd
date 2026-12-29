@@ -75,6 +75,9 @@ static func fill(p: Plan) -> void:
 	s._stage = Interior.STAGE
 	s._effort = EFFORT.interior
 	Interior.build(s)
+	s._stage = 2
+	s._effort = EFFORT.building
+	s._piers()
 
 
 func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector3, material: StringName, steps: Array, need: Array = [], turn := Basis()) -> Plan.Part:
@@ -239,7 +242,7 @@ const LIFT := Vector3(1.96, 0, -2.85)            ## Aufzug an der vorderen Ecke,
 func _ground_floor(area: int) -> void:
 	for k in 12:
 		for i in 4:
-			_put("Floor slab", area, &"paving", Vector3(3.185, TOP, 3.05), Vector3(-11.8 + i * 3.2, TOP * 0.5, 0.133 + k * 3.067), &"stone", [[Plan.HAMMER, 24]])
+			_put("Floor slab", area, &"tiles", Vector3(3.185, TOP, 3.05), Vector3(-11.8 + i * 3.2, TOP * 0.5, 0.133 + k * 3.067), &"stone", [[Plan.HAMMER, 24]])
 	for x: float in [-0.3, -13.7]:
 		_put("Threshold", area, &"stone", Vector3(0.58, TOP, 5.96), Vector3(x, TOP * 0.5, 17), &"stone", [[Plan.HAMMER, 20]])
 	for k in 17:
@@ -353,42 +356,87 @@ func _openings(from: Vector3, dir: Vector3, out: Vector3, unit: float, holes: Ar
 		made.append([k * unit, (k + 1) * unit, f])
 	if long:
 		var posts: Array[Plan.Part] = []
-		for z: float in [16.2, 21.8]:
-			var p := _put("Portal post", 6, &"beam", Vector3(0.34, 4.88 - TOP, 0.34), from + dir * z + Vector3(0, (4.88 + TOP) * 0.5, 0), &"oak", [[Plan.SAW, 40], [Plan.SCREW, 24]], [plan.parts[plan.first("Threshold", 2) + int(out.x < 0.0)]], turn)
+		for z: float in [GATE.x + 0.15 + 2.0, GATE.y - 0.15 + 2.0]:
+			var p := _put("Portal post", 6, &"beam", Vector3(0.30, GATE_HEAD - TOP, THICK), from + dir * z + Vector3(0, (GATE_HEAD + TOP) * 0.5, 0), &"walnut", [[Plan.SAW, 40], [Plan.SCREW, 24]], [plan.parts[plan.first("Threshold", 2) + int(out.x < 0.0)]], turn)
 			plan._cross_cut(p, Vector3.UP, 0.16)
 			for s: float in [-1.0, 1.0]:
-				plan._bracket(p, Vector3(0, 0.21 - (4.88 - TOP) * 0.5, s * 0.17), Vector3(0, 0, s), Vector3.UP, 0.30, 2, 0.12)
+				plan._bracket(p, Vector3(0, 0.21 - (GATE_HEAD - TOP) * 0.5, s * THICK * 0.5), Vector3(0, 0, s), Vector3.UP, 0.30, 2, 0.12)
 			p.high = 1
 			posts.append(p)
 		for i in 2:                  # hier standen früher zwei Mittelpfosten, Nummern und Arbeit sind geblieben
-			_door_leaf(posts[i], from + dir * [16.2, 21.8][i], out, dir * [1.0, -1.0][i])
-		var b := _put("Portal beam", 6, &"beam", Vector3(5.98, 0.50, 0.50), from + dir * 19.0 + Vector3(0, 5.135, 0), &"oak", [[Plan.SAW, 36], [Plan.SCREW, 24]], posts + beside.call(16.0, 22.0), turn)      # die Summe ist wie früher, als nur geschraubt wurde: So passen alte Spielstände
+			_door_leaf(posts[i], from + dir * [GATE.x + 2.3, GATE.y + 1.7][i], out, dir * [1.0, -1.0][i])
+		var b := _put("Portal beam", 6, &"entablature", Vector3(5.98, 0.50, 0.50), from + dir * 19.0 + Vector3(0, 5.135, 0), &"walnut", [[Plan.SAW, 36], [Plan.SCREW, 24]], posts + beside.call(16.0, 22.0), turn)      # die Summe ist wie früher, als nur geschraubt wurde: So passen alte Spielstände
 		plan._long_cut(b, Vector3(-2.75, 0.20, 0.251), Vector3(2.75, 0.20, 0.251), Vector3.UP, Vector3.BACK)       # längs, an den Enden stehen schon Steine
-		for x: float in [-2.8, -0.9, 0.9, 2.8]:
-			plan._bracket(b, Vector3(x, 0, 0.25), Vector3.BACK, Vector3.RIGHT, 0.34, 2, 0.12)
+		for x: float in [-2.8, -2.2, 2.2, 2.8]:
+			plan._bracket(b, Vector3(x, 0, 0.232), Vector3.BACK, Vector3.RIGHT, 0.34, 2, 0.12)
 		b.high = 1
-		b.trim = &"flitch"
 		made.append([16.0, 22.0, b])
-		for i in 3:                  # geschwungene Hölzer über dem Tor
-			var h := _put("Portal arch", 6, &"arch", Vector3(1.90, 0.80, 0.08), from + dir * (17.0 + i * 2.0) + out * (THICK * 0.5 + 0.05) + Vector3(0, 5.85, 0), &"oak", [[Plan.SAW, 40]], [b], turn)
+		for i in 3:                  # geschwungene Hölzer über dem Tor: ein großer Bogen über der Tür, je ein kleiner über den Pfeilern
+			var small := i != 1
+			var h := _put("Portal arch", 6, &"arch", Vector3(1.24, 0.34, 0.08) if small else Vector3(3.56, 0.92, 0.12), from + dir * [16.6, 19.0, 21.4][i] + out * (THICK * 0.5 + (0.05 if small else 0.07)) + Vector3(0, 5.39 + (0.17 if small else 0.46), 0), &"walnut", [[Plan.SAW, 40]], [b], turn)
 			plan._curve_cut(h)
 			h.high = 1
 	return made
 
 
-const LEAF := Vector3(2.55, 4.28, 0.09)          ## Türflügel
+const GATE := Vector2(15.2, 18.8)                ## Öffnung im Stein, in z. Mit den Pfosten bleiben drei Meter
+const GATE_HEAD := 4.885                         ## Unterkante des Torbalkens
+const LEAF := Vector3(1.495, 3.25, 0.07)         ## Türflügel. Beide zusammen füllen das Tor von Pfosten zu Pfosten
+const SASH := Vector3(2.99, 1.075, 0.16)         ## Oberlicht über den Flügeln
 
-## Ein Flügel der großen Doppeltür. Er steht nach innen offen, etwas weiter als quer, und lässt das ganze Tor frei.
-## at: Achse des Pfostens am Boden, free: von dort zur Mitte des Tors
+## Ein Flügel der Doppeltür. Offen liegt er innen flach an der Wand, siehe doors.gd.
+## at: Innenkante des Pfostens in der Achse der Mauer am Boden, free: von dort zur Mitte des Tors
 func _door_leaf(post: Plan.Part, at: Vector3, out: Vector3, free: Vector3) -> void:
-	var x := (-out * cos(0.17) - free * sin(0.17)).normalized()
+	var x := -free
 	var turn := Basis(x, Vector3.UP, x.cross(Vector3.UP))
-	var hinge := at - out * 0.21 + free * 0.10 + Vector3(0, TOP + 0.03, 0)
-	var p := _put("Door leaf", 6, &"gateleaf", LEAF, hinge + x * LEAF.x * 0.5 + Vector3(0, LEAF.y * 0.5, 0), &"oak", [[Plan.SAW, 40], [Plan.SCREW, 24]], [post], turn)
-	var side := Vector3(0, 0, signf(turn.z.dot(free)))
-	plan._long_cut(p, Vector3(LEAF.x * 0.5 - 0.05, 0.40, 0.046), Vector3(LEAF.x * 0.5 - 0.05, -1.90, 0.046), Vector3.RIGHT, Vector3.BACK)
-	for y: float in [-1.55, -0.45, 0.55]:
-		plan._bracket(p, Vector3(0.42 - LEAF.x * 0.5, y, side.z * LEAF.z * 0.5), side, Vector3.RIGHT, 0.80, 2, 0.09)
+	var p := _put("Door leaf", 6, &"gateleaf", LEAF, at - out * (THICK + LEAF.z) * 0.5 + x * LEAF.x * 0.5 + Vector3(0, TOP + 0.015 + LEAF.y * 0.5, 0), &"walnut", [[Plan.SAW, 40], [Plan.SCREW, 24]], [post], turn)
+	var side := Vector3(0, 0, signf(turn.z.dot(-out)))       # die Seite, die offen zum Saal zeigt
+	plan._long_cut(p, Vector3(LEAF.x * 0.5 - 0.05, 1.20, side.z * 0.036), Vector3(LEAF.x * 0.5 - 0.05, -1.20, side.z * 0.036), Vector3.RIGHT, side)
+	for y: float in [-1.30, -0.10, 1.30]:
+		plan._bracket(p, Vector3(0.16 - LEAF.x * 0.5, y, side.z * LEAF.z * 0.5), side, Vector3.RIGHT, 0.24, 2, 0.07)
+
+
+## Die Drehachse eines Flügels in der Welt
+static func hinge(p: Plan.Part) -> Vector3:
+	var out := TO.basis * (Vector3.RIGHT if (TO.affine_inverse() * p.xform.origin).x > -7.0 else Vector3.LEFT)
+	return p.xform * Vector3(-LEAF.x * 0.5, 0, 0) + out * LEAF.z * 0.5
+
+
+## Pfeiler links und rechts der Tore und das Oberlicht über den Flügeln. Seit Version 8, davor war das Tor sechs Meter breit.
+func _piers() -> void:
+	var first := plan.parts.size()
+	for nr in 2:
+		var out := Vector3.RIGHT if nr == 0 else Vector3.LEFT
+		var x := HOUSE_X.y - THICK * 0.5 if nr == 0 else HOUSE_X.x + THICK * 0.5
+		var turn := Basis(Vector3.UP.cross(out), Vector3.UP, out)
+		var tall := (GATE_HEAD - TOP) / 5.0
+		var tops := []
+		for z: float in [(14.0 + GATE.x) * 0.5, (GATE.y + 20.0) * 0.5]:
+			var under: Plan.Part = plan.parts[plan.first("Threshold", 2) + nr]
+			for r in 5:
+				under = _put("Pier stone", 6, &"stone", Vector3(GATE.x - 14.004, tall - 0.004, THICK + 0.08), Vector3(x, TOP + (r + 0.5) * tall, z) + out * 0.04, &"limestone", [[Plan.HAMMER, 12]], [under], turn)
+				under.high = int(r >= 2)
+			tops.append(under.id)
+		var beam := plan.parts[plan.first("Portal beam", 2)]
+		var posts := [plan.first("Portal post", 2), plan.first("Portal post", 2) + 1]
+		if nr == 1:
+			beam = plan.parts.filter(func(p: Plan.Part) -> bool: return p.label == "Portal beam")[1]
+			posts = plan.parts.filter(func(p: Plan.Part) -> bool: return p.label == "Portal post").slice(2).map(func(p: Plan.Part) -> int: return p.id)
+		beam.need.append_array(tops)
+		var at := Vector3(x, GATE_HEAD - SASH.y * 0.5 - 0.005, 17) - out * 0.21
+		var f := _put("Fanlight", 6, &"fanlight", SASH, at, &"walnut", [[Plan.SAW, 16], [Plan.SCREW, 12]], posts.map(func(i: int) -> Plan.Part: return plan.parts[i]), turn)
+		plan._long_cut(f, Vector3(-1.40, SASH.y * 0.5 - 0.04, 0.081), Vector3(1.40, SASH.y * 0.5 - 0.04, 0.081), Vector3.UP, Vector3.BACK)
+		for e: float in [-1.0, 1.0]:
+			plan._bracket(f, Vector3(e * (SASH.x * 0.5 - 0.045), 0, 0.08), Vector3.BACK, Vector3.UP, 0.34, 2, 0.06)
+		f.high = 1
+		var hole := Vector2(SASH.x - 0.18, SASH.y - 0.18)
+		var g := _put("Fanlight pane", 6, &"pane", Vector3(hole.x - 0.04, hole.y - 0.04, 0.02), at, &"glass", [[Plan.PLACE, 1], [Plan.SCREW, 12]], [f], turn)
+		for ex: float in [-1.0, 1.0]:
+			for y: float in [-0.28, 0.28]:
+				g.screws.append(Plan._screw_at(Vector3(ex * (hole.x * 0.5 - 0.025), y, Shapes.LIP_Z), Vector3.BACK))
+		g.high = 1
+	for i in range(first, plan.parts.size()):
+		plan.parts[i].since = 8
 
 
 func _roof(tops: Array) -> void:
@@ -503,7 +551,7 @@ static func close_shell(house: Node3D, views: Array) -> void:
 	for x: float in [HOUSE_X.y - THICK * 0.5, HOUSE_X.x + THICK * 0.5]:
 		var z0 := HOUSE_Z.x
 		_slab(root, kit, Vector3(x, (head + EAVE) * 0.5, 17), Vector3(THICK, EAVE - head, 38))
-		for q: Array in [[0, 2], [3, 5], [6, 8], [11, 13], [14, 16], [17, 19]]:
+		for q: Array in [[0, 2], [3, 5], [6, 8.6], [10.4, 13], [14, 16], [17, 19]]:
 			_slab(root, kit, Vector3(x, head * 0.5, z0 + q[0] + q[1]), Vector3(THICK, head, (q[1] - q[0]) * 2.0))
 		for k: int in [2, 5, 13, 16]:
 			_slab(root, kit, Vector3(x, sill * 0.5, z0 + k * 2.0 + 1.0), Vector3(THICK, sill, 2.0))
@@ -622,8 +670,8 @@ static func _house_spot(site: Site, p: Plan.Part, high: int) -> Vector3:
 		return p.xform * Vector3(0.3, 0.35, 0.3)
 	var out := _outward(o)
 	var at := o + out * 0.95
-	if p.label == "Door leaf":
-		at = o + Vector3(0, 0, 0.8 * signf(17.0 - o.z))
+	if p.label == "Door leaf":       # die Flügel liegen beim Bauen innen an der Wand
+		at = o - out * 0.85
 	if high == 1:
 		return TO * (o + out * 0.62 + Vector3(0, -0.45, 0))
 	if p.label in ["Floor slab", "Forecourt slab"]:

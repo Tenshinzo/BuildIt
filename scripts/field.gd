@@ -40,6 +40,7 @@ var _site: WeakRef
 var things := {}                 ## Nummer -> {kind, by: wer sie trägt, sonst 0, at: Transform3D, bag: [3], auto: Drohnen füllen nach}
 var zip: Array[Vector3] = []     ## beide Enden der Seilrutsche, oder leer
 var lifts := [false, false]      ## links und rechts: soll oben sein?
+var doors := [false, false]      ## Tore des Bahnhofs, vorn und hinten: zu?
 var bots := {}                   ## Kennung -> {own, act, nr, state, path, t, part, load, step, from: Kiste, aus der er holt, oder -1}
 var orders := {}                 ## Spieler -> Stelle, an der seine Robos zuerst arbeiten
 var crane := {}                  ## leer oder {at: markierte Stelle, t: seit der letzten Lieferung, kind: was gerade am Haken hängt, sonst -1}
@@ -476,6 +477,29 @@ func call_lift(_pid: int, side: int) -> bool:
 	return true
 
 
+## Beide Flügel eines Tors öffnen oder schließen
+func swing(_pid: int, nr: int) -> bool:
+	if site.plan.kind != Plan.STATION or nr < 0 or nr > 1:
+		return false
+	if site.remote.is_valid():
+		site.remote.call(&"swing", [nr])
+		return true
+	doors[nr] = not doors[nr]
+	changed.emit()
+	return true
+
+
+## Robos machen sich auf, was im Weg ist.
+func _let_through() -> void:
+	for nr in 2:
+		if not doors[nr]:
+			continue
+		var at := Station.TO * Vector3([-0.3, -13.7][nr], Station.TOP, 17)
+		if bots.values().any(func(b: Dictionary) -> bool: return b.state in [FETCH, GO] and _place_of(b).distance_to(at) < 3.0):
+			doors[nr] = false
+			changed.emit()
+
+
 ## Steht die Draisine schon auf Gleis 1?
 func has_car() -> bool:
 	return count(CAR) > 0
@@ -568,6 +592,8 @@ func tick(delta: float) -> void:
 		_enlist()
 	for key: String in bots:
 		_run(bots[key], delta)
+	if true in doors:
+		_let_through()
 	if site.shared.has("vx"):
 		_refill -= delta
 		if _refill <= 0.0:
@@ -1023,7 +1049,7 @@ func pack() -> Array:
 	if not crane.is_empty():
 		var o: Vector3 = crane.at.origin
 		c = [o.x, o.y, o.z, crane.at.basis.get_euler().y, crane.t, crane.kind]
-	return [t, z, [lifts[0], int(lifts[1]) if site.plan.kind == Plan.STATION else lifts[1]], c]
+	return [t, z, [lifts[0], int(lifts[1]) if site.plan.kind == Plan.STATION else lifts[1]], c, [int(doors[0]), int(doors[1])]]
 
 
 ## Was sich ständig bewegt. Kommt nicht in den Spielstand, Robos melden sich nach dem Laden neu.
@@ -1064,9 +1090,12 @@ func unpack(a: Array, moving: Array = []) -> void:
 	things.clear()
 	zip.clear()
 	crane = {}
-	if a.size() == 4 and a[3] is Array and a[3].size() == 6 and _sane(Vector3(a[3][0], a[3][1], a[3][2])):
+	doors = [false, false]
+	if a.size() == 5 and a[4] is Array and a[4].size() == 2:
+		doors = [int(a[4][0]) == 1, int(a[4][1]) == 1]
+	if a.size() >= 4 and a[3] is Array and a[3].size() == 6 and _sane(Vector3(a[3][0], a[3][1], a[3][2])):
 		crane = {"at": Transform3D(Basis(Vector3.UP, float(a[3][3])), Vector3(a[3][0], a[3][1], a[3][2])), "t": clampf(float(a[3][4]), 0.0, 30.0), "kind": clampi(int(a[3][5]), -1, Site.PLATE)}
-	if a.size() in [3, 4] and a[0] is Array and a[1] is Array and a[2] is Array:
+	if a.size() in [3, 4, 5] and a[0] is Array and a[1] is Array and a[2] is Array:
 		for q: Variant in a[0]:
 			if q is Array and q.size() in [10, 11] and int(q[1]) >= 0 and int(q[1]) <= CAR and things.size() < 40:
 				var at := Vector3(q[3], q[4], q[5])

@@ -4,6 +4,9 @@ extends RefCounted
 ## Flächen sammeln, dann mesh() aufrufen. "xf" verschiebt alles, was danach kommt.
 
 var xf := Transform3D()
+var tone := Color(1, 1, 1, 1)    ## Oberfläche für alles, was danach kommt, siehe Mats.TONE_*. Weiß: das Material des Teils
+var _toned := false
+var _c := PackedColorArray()
 var _v := PackedVector3Array()
 var _n := PackedVector3Array()
 var _u := PackedVector2Array()
@@ -15,6 +18,8 @@ func mesh() -> ArrayMesh:
 	a[Mesh.ARRAY_VERTEX] = _v
 	a[Mesh.ARRAY_NORMAL] = _n
 	a[Mesh.ARRAY_TEX_UV] = _u
+	if _toned:
+		a[Mesh.ARRAY_COLOR] = _c
 	var st := SurfaceTool.new()
 	st.create_from_arrays(a)
 	st.index()
@@ -30,6 +35,8 @@ func tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vecto
 	_v.append(xf * a); _v.append(xf * b); _v.append(xf * c)
 	_n.append((xf.basis * na).normalized()); _n.append((xf.basis * nb).normalized()); _n.append((xf.basis * nc).normalized())
 	_u.append(ua); _u.append(ub); _u.append(uc)
+	_c.append(tone); _c.append(tone); _c.append(tone)
+	_toned = _toned or tone.a < 1.0
 
 
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, ua := Vector2(0, 0), ub := Vector2(1, 0), uc := Vector2(1, 1), ud := Vector2(0, 1)) -> void:
@@ -228,3 +235,61 @@ func ring(c: Vector3, r: float, thick: float, sides := 24) -> void:
 	for i in sides:
 		p.append(c + Vector3(cos(TAU * i / sides) * r, 0, sin(TAU * i / sides) * r))
 	tube(p, thick, 6, true)
+
+
+# --- Profile: Leisten und Kassetten aus wenigen Flächen statt aus vielen Klötzen ---
+
+## Leiste entlang x von a bis b. pr: Punkte (Höhe, Tiefe) von unten nach oben, die Fläche schaut nach +z. Beide Enden sind zu.
+func run(a: float, b: float, pr: Array, back := 0.0) -> void:
+	var long := 0.0
+	for i in pr.size() - 1:
+		var p: Vector2 = pr[i]
+		var q: Vector2 = pr[i + 1]
+		var d := q - p
+		if d.length() < 0.00001:
+			continue
+		var n := Vector3(0, -d.y, d.x).normalized()
+		quad(Vector3(a, p.x, p.y), Vector3(b, p.x, p.y), Vector3(b, q.x, q.y), Vector3(a, q.x, q.y), n, Vector2(long, a), Vector2(long, b), Vector2(long + d.length(), b), Vector2(long + d.length(), a))
+		for e: Vector2 in [Vector2(a, -1), Vector2(b, 1)]:
+			quad(Vector3(e.x, p.x, back), Vector3(e.x, p.x, p.y), Vector3(e.x, q.x, q.y), Vector3(e.x, q.x, back), Vector3(e.y, 0, 0), Vector2(back, p.x), Vector2(p.y, p.x), Vector2(q.y, q.x), Vector2(back, q.x))
+		long += d.length()
+
+
+## Leiste rund um ein Rechteck in der xy-Ebene, auf Gehrung. pr: Punkte (Abstand nach innen, Höhe z) von außen nach innen
+func frame(r: Rect2, pr: Array) -> void:
+	var at := func(k: int, p: Vector2) -> Vector3:
+		return Vector3(r.position.x + p.x if k in [0, 3] else r.end.x - p.x, r.position.y + p.x if k < 2 else r.end.y - p.x, p.y)
+	for i in pr.size() - 1:
+		var p: Vector2 = pr[i]
+		var q: Vector2 = pr[i + 1]
+		var d := (q - p).normalized()
+		for k in 4:
+			var j := (k + 1) % 4
+			var inward: Vector3 = [Vector3.UP, Vector3.LEFT, Vector3.DOWN, Vector3.RIGHT][k]
+			var a: Vector3 = at.call(k, p)
+			var b: Vector3 = at.call(j, p)
+			var c: Vector3 = at.call(j, q)
+			var e: Vector3 = at.call(k, q)
+			var u := func(v: Vector3) -> Vector2: return Vector2(v.y, v.x) if k % 2 == 0 else Vector2(v.x, v.y)
+			quad(a, b, c, e, Vector3.BACK * d.x - inward * d.y, u.call(a), u.call(b), u.call(c), u.call(e))
+
+
+## Ebene Fläche in der xy-Ebene, schaut nach +z
+func face(r: Rect2, z: float, along_y := true) -> void:
+	var u := func(x: float, y: float) -> Vector2: return Vector2(x, y) if along_y else Vector2(y, x)
+	var a := r.position
+	var b := r.end
+	quad(Vector3(a.x, a.y, z), Vector3(b.x, a.y, z), Vector3(b.x, b.y, z), Vector3(a.x, b.y, z), Vector3.BACK, u.call(a.x, a.y), u.call(b.x, a.y), u.call(b.x, b.y), u.call(a.x, b.y))
+
+
+## Vertiefte Kassette mit Kehle und erhabenem Spiegel. z: Höhe des Rahmens, deep: so weit liegt der Grund darunter
+func coffer(r: Rect2, z: float, deep: float, rim := Color(1, 1, 1, 1), field := Color(1, 1, 1, 1)) -> void:
+	var w := minf(0.030, minf(r.size.x, r.size.y) * 0.12)
+	var was := tone
+	tone = rim
+	frame(r, [Vector2(0, z), Vector2(w * 0.12, z + w * 0.16), Vector2(w * 0.40, z + w * 0.16), Vector2(w * 0.52, z - deep * 0.25), Vector2(w * 0.80, z - deep * 0.55), Vector2(w, z - deep)])
+	tone = field
+	var slope := minf(0.050, minf(r.size.x, r.size.y) * 0.16)
+	frame(r.grow(-w), [Vector2(0, z - deep), Vector2(w * 0.35, z - deep), Vector2(w * 0.35 + slope, z - deep * 0.35), Vector2(w * 0.35 + slope, z - deep * 0.22)])
+	face(r.grow(-w * 1.35 - slope), z - deep * 0.22, r.size.y > r.size.x)
+	tone = was

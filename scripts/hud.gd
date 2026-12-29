@@ -484,6 +484,8 @@ func _hint() -> String:
 		if site.plan.kind == Plan.STATION and worker.use.lift == 0:
 			return "[{use}]  Pump the handcar to the other end"
 		return "[{use}]  Ride the lift" if player.on_lift >= 0 else "[{use}]  Call the lift"
+	if worker.use.has("door") and worker.target < 0:
+		return "[{use}]  %s the doors" % ("Open" if site.field.doors[worker.use.door] else "Close")
 	if worker.use.has("zip"):
 		return "[{use}]  Ride the zip line"
 	if worker.use.has("rack"):

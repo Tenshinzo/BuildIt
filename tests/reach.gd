@@ -25,10 +25,17 @@ func _ready() -> void:
 	var layout := -1
 	var wide: bool = s.plan.kind == Plan.STATION
 	var every := 3 if wide and not "all" in OS.get_cmdline_user_args() else 1
+	var share: PackedFloat64Array = [0, 1]
+	var labels := PackedStringArray()
 	var only := 0                  # from=1100 baut bis dorthin ohne Prüfung
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("from="):
 			only = int(a.trim_prefix("from="))
+		if a.begins_with("share="):      # share=0/3: jedes dritte Teil, so laufen mehrere Durchgänge gleichzeitig
+			share = a.trim_prefix("share=").split_floats("/")
+		if a.begins_with("labels="):     # labels=Door leaf,Fanlight: nur diese Teile
+			labels = a.trim_prefix("labels=").split(",")
+	var turn := 0
 	while not s.finished():
 		var id := -1
 		for p in s.plan.parts:
@@ -39,7 +46,9 @@ func _ready() -> void:
 			print("FEHLER: kein offenes Teil, aber nicht fertig")
 			bad += 1
 			break
-		if id % every or id < only:
+		var mine: bool = id % every == 0 and id >= only and (labels.is_empty() or s.plan.parts[id].label in labels)
+		turn += int(mine)
+		if not mine or turn % int(share[1]) != int(share[0]):
 			while not s.is_done(id):
 				s.push(1, id)
 			continue

@@ -70,14 +70,14 @@ func _partitions() -> void:
 					var a: float = side.x + joints[i] * 1.2
 					var b: float = side.x + joints[i + 1] * 1.2
 					var need := below.filter(func(q: Array) -> bool: return q[0] < b - 0.05 and q[1] > a + 0.05).map(func(q: Array) -> Plan.Part: return q[2])
-					var p := _put("Partition stone", HALL, &"stone", Vector3(b - a - 0.004, COURSE - 0.004, DEEP), Vector3((a + b) * 0.5, (r + 0.5) * COURSE, z), out, &"stone", [[Plan.HAMMER, 16]], need)
+					var p := _put("Partition stone", HALL, &"stone", Vector3(b - a - 0.004, COURSE - 0.004, DEEP), Vector3((a + b) * 0.5, (r + 0.5) * COURSE, z), out, &"limestone", [[Plan.HAMMER, 16]], need)
 					p.high = int(r >= 2)
 					here.append([a, b, p])
 				below = here
 			tops.append_array(below)
 			var x := side.y - 0.0 if side.x == IN_X.x else side.x
 			var inward := 1.0 if side.x == IN_X.x else -1.0
-			var post := _put("Arch post", HALL, &"beam", Vector3(0.26, COURSES * COURSE, 0.46), Vector3(x + inward * 0.132, COURSES * COURSE * 0.5, z), out, &"oak", [[Plan.SAW, 24], [Plan.SCREW, 16]], below.map(func(q: Array) -> Plan.Part: return q[2]))
+			var post := _put("Arch post", HALL, &"archpost", Vector3(0.26, COURSES * COURSE, 0.46), Vector3(x + inward * 0.132, COURSES * COURSE * 0.5, z), out, &"walnut", [[Plan.SAW, 24], [Plan.SCREW, 16]], below.map(func(q: Array) -> Plan.Part: return q[2]))
 			plan._cross_cut(post, Vector3.UP, 0.14)
 			for f: float in [-1.0, 1.0]:
 				plan._bracket(post, Vector3(0, -1.38, f * 0.23), Vector3(0, 0, f), Vector3.UP, 0.30, 2, 0.12)
@@ -87,7 +87,7 @@ func _partitions() -> void:
 			var need := tops.filter(func(t: Array) -> bool: return t[0] < q.y - 0.05 and t[1] > q.x + 0.05).map(func(t: Array) -> Plan.Part: return t[2])
 			if q.x > IN_X.x and q.y < IN_X.y:
 				need.append_array(posts)
-			var c := _put("Cornice", HALL, &"cornice", Vector3(q.y - q.x - 0.004, 0.26, 0.52), Vector3((q.x + q.y) * 0.5, COURSES * COURSE + 0.13, z), out, &"oak", [[Plan.SAW, 30], [Plan.SCREW, 16]], need)
+			var c := _put("Cornice", HALL, &"cornice", Vector3(q.y - q.x - 0.004, 0.26, 0.52), Vector3((q.x + q.y) * 0.5, COURSES * COURSE + 0.13, z), out, &"walnut", [[Plan.SAW, 30], [Plan.SCREW, 16]], need)
 			_top_cut(c)
 			for e: float in [-1.0, 1.0]:
 				plan._bracket(c, Vector3(e * (c.size.x * 0.5 - 0.35), -0.05, 0.23), Vector3.BACK, Vector3.RIGHT, 0.30, 2, 0.08)
@@ -112,7 +112,7 @@ func _wainscot() -> void:
 
 func _panel(at: Vector3, out: Vector3, w: float) -> void:
 	var area := WAITING if at.z < WALLS[0] else (HALL if at.z < WALLS[1] else TICKETS)
-	var p := _put("Wall panel", area, &"wainscot", Vector3(w - 0.006, PANEL.x, PANEL.y), at + out * (PANEL.y * 0.5 + 0.002) + Vector3(0, PANEL.x * 0.5, 0), out, &"oak", [[Plan.SAW, 16], [Plan.SCREW, 12]])
+	var p := _put("Wall panel", area, &"wainscot", Vector3(w - 0.006, PANEL.x, PANEL.y), at + out * (PANEL.y * 0.5 + 0.002) + Vector3(0, PANEL.x * 0.5, 0), out, &"walnut", [[Plan.SAW, 16], [Plan.SCREW, 12]])
 	_top_cut(p)
 	var x := p.size.x * 0.5 - 0.055
 	_pins(p, [Vector2(-x, 0.80), Vector2(x, 0.80), Vector2(-x, -0.75), Vector2(x, -0.75)], PANEL.y * 0.5)
@@ -134,25 +134,26 @@ func _hall() -> void:
 			var on := walls.filter(func(p: Plan.Part) -> bool:
 				var q := Station.TO.affine_inverse() * p.xform.origin
 				return absf(q.z - z) < 0.1 and absf(q.x - x) < 1.7)
-			var b := _put("Timetable board", HALL, &"timetable", Vector3(2.30, 1.50, 0.10), Vector3(x, 1.75, z) + out * (DEEP * 0.5 + 0.052), out, &"oak", [[Plan.SAW, 24], [Plan.SCREW, 16]], on)
+			var b := _put("Timetable board", HALL, &"timetable", Vector3(2.30, 1.50, 0.10), Vector3(x, 1.75, z) + out * (DEEP * 0.5 + 0.052), out, &"mahogany", [[Plan.SAW, 24], [Plan.SCREW, 16]], on)
 			_top_cut(b)
 			_pins(b, [Vector2(-1.09, 0.60), Vector2(1.09, 0.60), Vector2(-1.09, -0.60), Vector2(1.09, -0.60)], 0.05)
 		for x: float in [-9.3, -4.7]:            # Sockel neben den Durchgängen, für Statuen und Vasen
-			var p := _put("Pedestal", HALL, &"stone", Vector3(0.70, 0.95, 0.70), Vector3(x, 0.475, z) + out * (DEEP * 0.5 + 0.41), out, &"stone", [[Plan.HAMMER, 24], [Plan.SAW, Station.STONE_CUT]], walls.filter(func(w: Plan.Part) -> bool:
+			var p := _put("Pedestal", HALL, &"stone", Vector3(0.70, 0.95, 0.70), Vector3(x, 0.475, z) + out * (DEEP * 0.5 + 0.41), out, &"limestone", [[Plan.HAMMER, 24], [Plan.SAW, Station.STONE_CUT]], walls.filter(func(w: Plan.Part) -> bool:
 				var q := Station.TO.affine_inverse() * w.xform.origin
 				return absf(q.z - z) < 0.1 and absf(q.x - x) < 1.0))
 			plan._chamfer(p, Vector3.BACK, Vector3.UP, Vector2(0.12, 0.12))
+			p.trim = &"pedestal"
 	# Die Uhr in der Mitte, mit einem Zifferblatt nach jeder Seite
 	var c := Vector3(-7, 0, 17)
 	var foot := []
 	for f: float in [-1.0, 1.0]:
-		foot.append(_put("Clock plinth", HALL, &"stone", Vector3(1.30, 0.50, 0.646), c + Vector3(0, 0.25, f * 0.325), Vector3(0, 0, f), &"stone", [[Plan.HAMMER, 24]]))
-	var post := _put("Clock post", HALL, &"beam", Vector3(0.34, 1.90, 0.34), c + Vector3(0, 1.45, 0), Vector3.BACK, &"oak", [[Plan.SAW, 24], [Plan.SCREW, 16]], foot)
+		foot.append(_put("Clock plinth", HALL, &"stone", Vector3(1.30, 0.50, 0.646), c + Vector3(0, 0.25, f * 0.325), Vector3(0, 0, f), &"limestone", [[Plan.HAMMER, 24]]))
+		foot[-1].trim = &"plinth"
+	var post := _put("Clock post", HALL, &"clockpost", Vector3(0.34, 1.90, 0.34), c + Vector3(0, 1.45, 0), Vector3.BACK, &"walnut", [[Plan.SAW, 24], [Plan.SCREW, 16]], foot)
 	plan._cross_cut(post, Vector3.UP, 0.14)
 	for f: float in [-1.0, 1.0]:
 		plan._bracket(post, Vector3(0, -0.78, f * 0.17), Vector3(0, 0, f), Vector3.UP, 0.26, 2, 0.14)
-	post.trim = &"clockpost"
-	var head := _put("Clock case", HALL, &"clockcase", Vector3(0.96, 1.00, 0.96), c + Vector3(0, 2.90, 0), Vector3.BACK, &"oak", [[Plan.SAW, 30], [Plan.SCREW, 16]], [post])
+	var head := _put("Clock case", HALL, &"clockcase", Vector3(0.96, 1.00, 0.96), c + Vector3(0, 2.90, 0), Vector3.BACK, &"walnut", [[Plan.SAW, 30], [Plan.SCREW, 16]], [post])
 	plan._long_cut(head, Vector3(-0.40, 0.44, 0.481), Vector3(0.40, 0.44, 0.481), Vector3.UP, Vector3.BACK)
 	_pins(head, [Vector2(-0.42, -0.42), Vector2(0.42, -0.42), Vector2(-0.42, 0.36), Vector2(0.42, 0.36)], 0.48)
 	head.high = 1
@@ -167,25 +168,28 @@ func _waiting() -> void:
 		for z: float in [3.6, 7.0]:
 			for f: float in [-1.0, 1.0]:         # Rücken an Rücken
 				s._bench(Vector3(x, Station.TOP, z + f * 0.30), WAITING, [], Basis(Vector3.UP, 0.0 if f > 0.0 else PI))
+				plan.parts[-1].trim = &"hallarms"
+				plan.parts[-1].material = &"mahogany"
+				plan.parts[-2].material = &"mahogany"
 	for i in 3:
 		_desk("Café counter", WAITING, Vector3(-8.4 + i * 1.4, 0, BAR), Vector3.BACK, 1.4)
 	for x: float in [-8.05, -5.95]:
 		_shelf("Café shelf", WAITING, Vector3(x, 0, IN_Z.x), Vector3.BACK)
 	for x: float in [-11.7, -2.3]:
 		var at := Vector3(x, 0, 9.4)
-		var t := _put("Café table", WAITING, &"tableframe", Vector3(1.10, 0.72, 0.70), at + Vector3(0, 0.36, 0), Vector3.BACK, &"oak", [[Plan.SAW, 12], [Plan.SCREW, 12]])
+		var t := _put("Café table", WAITING, &"table", Vector3(1.10, 0.72, 0.70), at + Vector3(0, 0.36, 0), Vector3.BACK, &"mahogany", [[Plan.SAW, 12], [Plan.SCREW, 12]])
 		_top_cut(t, 0.04)
 		_pins(t, [Vector2(-0.50, 0.24), Vector2(0.50, 0.24), Vector2(-0.50, -0.24), Vector2(0.50, -0.24)], 0.35)
 		_put("Table top", WAITING, &"slab", Vector3(1.20, 0.05, 0.80), at + Vector3(0, 0.746, 0), Vector3.BACK, &"stone", [[Plan.HAMMER, 12]], [t])
 		for e: float in [-1.0, 1.0]:
-			var stool := _put("Stool", WAITING, &"tableframe", Vector3(0.40, 0.45, 0.40), at + Vector3(e * 0.95, 0.225, 0), Vector3.BACK, &"oak", [[Plan.SAW, 8], [Plan.SCREW, 8]])
+			var stool := _put("Stool", WAITING, &"stool", Vector3(0.40, 0.45, 0.40), at + Vector3(e * 0.95, 0.225, 0), Vector3.BACK, &"mahogany", [[Plan.SAW, 8], [Plan.SCREW, 8]])
 			_top_cut(stool, 0.03)
 			_pins(stool, [Vector2(-0.165, 0.10), Vector2(0.165, 0.10), Vector2(-0.165, -0.15), Vector2(0.165, -0.15)], 0.20)
 
 
 ## Theke aus Unterbau und Steinplatte
 func _desk(label: String, area: int, at: Vector3, out: Vector3, w: float) -> Plan.Part:
-	var d := _put(label, area, &"counter", Vector3(w - 0.006, 1.00, 0.60), at + Vector3(0, 0.50, 0), out, &"oak", [[Plan.SAW, 24], [Plan.SCREW, 20]])
+	var d := _put(label, area, &"bar" if area == WAITING else &"counter", Vector3(w - 0.006, 1.00, 0.60), at + Vector3(0, 0.50, 0), out, &"mahogany", [[Plan.SAW, 24], [Plan.SCREW, 20]])
 	_top_cut(d)
 	var x := w * 0.5 - 0.055
 	_pins(d, [Vector2(-x, 0.80 - 0.5), Vector2(x, 0.80 - 0.5), Vector2(-x, -0.36), Vector2(x, -0.36)], 0.30)
@@ -193,7 +197,7 @@ func _desk(label: String, area: int, at: Vector3, out: Vector3, w: float) -> Pla
 
 
 func _shelf(label: String, area: int, wall: Vector3, out: Vector3) -> void:
-	var p := _put(label, area, &"shelf", Vector3(1.90, 1.96, 0.40), wall + out * (PANEL.y + 0.206) + Vector3(0, 0.98, 0), out, &"oak", [[Plan.SAW, 24], [Plan.SCREW, 20]], _behind(wall, 0.9))
+	var p := _put(label, area, {"Café shelf": &"cafeshelf", "Ticket shelf": &"ticketshelf"}.get(label, &"luggage"), Vector3(1.90, 1.96, 0.40), wall + out * (PANEL.y + 0.206) + Vector3(0, 0.98, 0), out, &"mahogany", [[Plan.SAW, 24], [Plan.SCREW, 20]], _behind(wall, 0.9))
 	_top_cut(p, 0.03)
 	_pins(p, [Vector2(-0.92, 0.78), Vector2(0.92, 0.78), Vector2(-0.92, -0.78), Vector2(0.92, -0.78)], 0.20)
 
@@ -206,7 +210,7 @@ func _ticket_office() -> void:
 		if i in [0, DESKS - 1]:                  # der äußere Tresen steht nah an der Täfelung
 			for p: Plan.Part in _behind(Vector3(IN_X.x, 0, DESK), 0.4) if i == 0 else []:
 				plan.parts[top.need[0]].need.append(p.id)
-		var f := _put("Ticket window", TICKETS, &"wicket", Vector3(W - 0.01, 1.15, 0.12), at + Vector3(0, 1.062 + 0.575, 0), Vector3.FORWARD, &"oak", [[Plan.SAW, 24], [Plan.SCREW, 16]], [top])
+		var f := _put("Ticket window", TICKETS, &"wicket", Vector3(W - 0.01, 1.15, 0.12), at + Vector3(0, 1.062 + 0.575, 0), Vector3.FORWARD, &"walnut", [[Plan.SAW, 24], [Plan.SCREW, 16]], [top])
 		_top_cut(f, 0.045)
 		_pins(f, [Vector2(-0.70, 0.40), Vector2(0.70, 0.40), Vector2(-0.70, -0.50), Vector2(0.70, -0.50)], 0.06)
 		var hole := wicket(f.size)
@@ -236,145 +240,19 @@ func _lamps() -> void:
 
 
 func _lamp(at: Vector3, out: Vector3, area: int, need: Array) -> void:
-	var p := _put("Wall lamp", area, &"lamp", Vector3(0.15, 0.46, 0.05), at + out * 0.026, out, &"oak", [[Plan.SAW, 6], [Plan.SCREW, 6]], need)
+	var p := _put("Wall lamp", area, &"lamp", Vector3(0.15, 0.46, 0.05), at + out * 0.026, out, &"walnut", [[Plan.SAW, 6], [Plan.SCREW, 6]], need)
 	plan._cross_cut(p, Vector3.UP, 0.07)
 	_pins(p, [Vector2(0, 0.17), Vector2(0, -0.17)], 0.025)
 	p.solid = false
 	p.high = int(at.y > 2.0)
 
 
-# --- Modelle ---
+# --- Modelle, der Rest steht in fittings.gd ---
 
 ## Öffnung im Schalterfenster für das Glas. Darunter bleibt ein Schlitz zum Durchreichen.
 static func wicket(size: Vector3) -> Rect2:
 	var h := size * 0.5
 	return Rect2(-h.x + 0.09, -h.y + 0.26, size.x - 0.18, size.y - 0.35)
-
-
-static func shape(m: MeshKit, p: Plan.Part) -> void:
-	var v := p.size
-	var h := v * 0.5
-	match p.shape:
-		&"wainscot":
-			_framed(m, v, 0.11, 0.0, 2)
-		&"cornice":              # Balken mit Deckbrett und Leiste darunter
-			m.box(Vector3(0, -0.02, 0), Vector3(v.x, v.y - 0.08, v.z - 0.06), Basis(), 0.010)
-			m.box(Vector3(0, h.y - 0.03, 0), Vector3(v.x, 0.06, v.z), Basis(), 0.012, Vector2(0.3, 0.5))
-			m.box(Vector3(0, -h.y + 0.02, 0), Vector3(v.x, 0.04, v.z - 0.03), Basis(), 0.008, Vector2(0.7, 0.2))
-		&"timetable":
-			_rim(m, v, 0.10)
-			m.box(Vector3(0, 0, -0.02), Vector3(v.x - 0.18, v.y - 0.18, 0.04), Basis(), 0.0)
-			m.box(Vector3(0, 0, 0.005), Vector3(0.06, v.y - 0.18, 0.07), Basis(), 0.006)
-		&"slab":
-			m.box(Vector3(), v, Basis(), 0.012)
-		&"counter":
-			_framed(m, Vector3(v.x, v.y, 0.06), 0.10, h.z - 0.03, 2)
-			for x: float in [-1.0, 1.0]:
-				m.box(Vector3(x * (h.x - 0.015), 0, -0.03), Vector3(0.03, v.y, v.z - 0.06), Basis(), 0.004, Vector2(x, 0.2))
-			for y: float in [-h.y + 0.08, -0.05, h.y - 0.02]:
-				m.box(Vector3(0, y, -0.03), Vector3(v.x - 0.06, 0.03, v.z - 0.06), Basis(), 0.004, Vector2(0.1, y))
-		&"shelf":
-			m.box(Vector3(0, 0, -h.z + 0.01), Vector3(v.x - 0.06, v.y - 0.02, 0.02), Basis(), 0.0)
-			for x: float in [-1.0, 0.0, 1.0]:
-				m.box(Vector3(x * (h.x - 0.03), 0, 0), Vector3(0.06, v.y, v.z), Basis(), 0.008, Vector2(x, 0.3))
-			for i in 5:
-				var y := lerpf(-h.y + 0.10, h.y - 0.02, i / 4.0)
-				m.box(Vector3(0, y, 0), Vector3(v.x - 0.10, 0.04, v.z - 0.02), Basis(), 0.006, Vector2(0.2, y))
-		&"tableframe":           # vier Beine und Zarge, beim Hocker mit Sitz
-			var w := 0.07 if v.x > 0.6 else 0.05
-			for x: float in [-1.0, 1.0]:
-				for z: float in [-1.0, 1.0]:
-					m.box(Vector3(x * (h.x - w * 0.5), 0, z * (h.z - w * 0.5)), Vector3(w, v.y, w), Basis(), 0.006, Vector2(x, z))
-			for z: float in [-1.0, 1.0]:
-				m.box(Vector3(0, h.y - 0.05, z * (h.z - w * 0.5)), Vector3(v.x - w * 2.0, 0.08, 0.03), Basis(), 0.004)
-				m.box(Vector3(0, -h.y + 0.10, z * (h.z - w * 0.5)), Vector3(v.x - w * 2.0, 0.035, 0.03), Basis(), 0.004)
-			for x: float in [-1.0, 1.0]:
-				m.box(Vector3(x * (h.x - w * 0.5), h.y - 0.05, 0), Vector3(0.03, 0.08, v.z - w * 2.0), Basis(), 0.004)
-			if v.x < 0.6:
-				m.box(Vector3(0, h.y - 0.015, 0), Vector3(v.x, 0.03, v.z), Basis(), 0.010)
-		&"wicket":
-			var q := wicket(v)
-			for x: float in [-1.0, 1.0]:
-				m.box(Vector3(x * (h.x - 0.045), 0, 0), Vector3(0.09, v.y, v.z), Basis(), 0.010, Vector2(x, 0.1))
-			m.box(Vector3(0, h.y - 0.045, 0), Vector3(v.x - 0.18, 0.09, v.z), Basis(), 0.010)
-			m.box(Vector3(0, q.position.y - 0.03, 0), Vector3(v.x - 0.18, 0.06, v.z), Basis(), 0.008)
-			Shapes._groove(m, q.position, q.end)
-		&"clockcase":
-			for x: float in [-1.0, 1.0]:
-				for z: float in [-1.0, 1.0]:
-					m.box(Vector3(x * (h.x - 0.06), 0, z * (h.z - 0.06)), Vector3(0.12, v.y, 0.12), Basis(), 0.012, Vector2(x, z))
-			m.box(Vector3(), Vector3(v.x - 0.05, v.y - 0.04, v.z - 0.05), Basis(), 0.0)
-			for y: float in [-1.0, 1.0]:
-				m.box(Vector3(0, y * (h.y - 0.05), 0), Vector3(v.x + 0.05, 0.10, v.z + 0.05), Basis(), 0.014, Vector2(0.4, y))
-		&"dial":
-			_disc(m, h.x - 0.02, -h.z, h.z)
-		&"lamp":
-			m.box(Vector3(), v, Basis(), 0.012)
-
-
-## Rahmen ringsum
-static func _rim(m: MeshKit, v: Vector3, w: float, z := 0.0) -> void:
-	var h := v * 0.5
-	for x: float in [-1.0, 1.0]:
-		m.box(Vector3(x * (h.x - w * 0.5), 0, z), Vector3(w, v.y, v.z), Basis(), 0.008, Vector2(x, 0.2))
-	for y: float in [-1.0, 1.0]:
-		m.box(Vector3(0, y * (h.y - w * 0.5), z), Vector3(v.x - w * 2.0, w, v.z), Basis(), 0.008, Vector2(0.3, y))
-
-
-## Rahmen mit Füllungen übereinander, oben eine kleine, darunter eine große
-static func _framed(m: MeshKit, v: Vector3, w: float, z: float, fields: int) -> void:
-	_rim(m, v, w, z)
-	var h := v * 0.5
-	var split := h.y - v.y * 0.28
-	m.box(Vector3(0, split, z), Vector3(v.x - w * 2.0, w * 0.8, v.z), Basis(), 0.008, Vector2(0.6, 0.1))
-	for q: Vector2 in [Vector2(-h.y + w, split - w * 0.4), Vector2(split + w * 0.4, h.y - w)].slice(0, fields):
-		var at := Vector3(0, (q.x + q.y) * 0.5, z)
-		m.box(at - Vector3(0, 0, v.z * 0.22), Vector3(v.x - w * 2.0 + 0.01, q.y - q.x + 0.01, v.z * 0.5), Basis(), 0.0, Vector2(0.2, q.x))
-		m.box(at, Vector3(v.x - w * 2.0 - 0.12, q.y - q.x - 0.12, v.z * 0.62), Basis(), 0.014, Vector2(0.8, q.y))
-
-
-## Runde Scheibe in der xy-Ebene
-static func _disc(m: MeshKit, r: float, back: float, front: float) -> void:
-	var n := 40
-	for i in n:
-		var a := Vector2.from_angle(TAU * i / n) * r
-		var b := Vector2.from_angle(TAU * (i + 1) / n) * r
-		m.tri(Vector3(0, 0, front), Vector3(a.x, a.y, front), Vector3(b.x, b.y, front), Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector2(), a, b)
-		var na := Vector3(a.x, a.y, 0) / r
-		var nb := Vector3(b.x, b.y, 0) / r
-		m.quads(Vector3(a.x, a.y, back), Vector3(b.x, b.y, back), Vector3(b.x, b.y, front), Vector3(a.x, a.y, front), na, nb, nb, na)
-
-
-## Metall an den Teilen
-static func trim(m: MeshKit, what: StringName, v: Vector3) -> void:
-	var h := v * 0.5
-	match what:
-		&"timetable":            # Leisten, in denen die Tafeln der Züge stecken
-			for x: float in [-1.0, 1.0]:
-				for i in 7:
-					m.box(Vector3(x * (h.x * 0.5 - 0.035), 0.50 - i * 0.165, 0.012), Vector3(h.x - 0.20, 0.10, 0.024), Basis(), 0.003)
-		&"counter":
-			m.box(Vector3(0, -h.y + 0.06, h.z + 0.003), Vector3(v.x - 0.04, 0.10, 0.008), Basis(), 0.002)
-		&"clockpost":
-			for y: float in [-0.60, 0.80]:
-				m.box(Vector3(0, y, 0), Vector3(v.x + 0.03, 0.05, v.z + 0.03), Basis(), 0.006)
-		&"dial":
-			var rim := PackedVector3Array()
-			for i in 40:
-				var a := Vector2.from_angle(TAU * i / 40.0) * (h.x - 0.015)
-				rim.append(Vector3(a.x, a.y, h.z))
-			m.tube(rim, 0.016, 8, true)
-			for i in 12:
-				var turn := Basis(Vector3.BACK, TAU * i / 12.0)
-				m.box(turn * Vector3(0, h.x - 0.075, h.z + 0.002), Vector3(0.022 if i % 3 == 0 else 0.010, 0.06, 0.006), turn, 0.0)
-			for q: Array in [[PI / 3.0, 0.17, 0.024], [-PI / 3.0, 0.26, 0.016]]:          # zehn nach zehn
-				var turn := Basis(Vector3.BACK, q[0])
-				m.box(turn * Vector3(0, q[1] * 0.42, h.z + 0.008), Vector3(q[2], q[1], 0.006), turn, 0.002)
-			m.tube(MeshKit.seg(Vector3(0, 0, h.z), Vector3(0, 0, h.z + 0.018)), 0.018, 10)
-		&"lamp":
-			m.tube(PackedVector3Array([Vector3(0, -0.06, h.z), Vector3(0, -0.09, 0.10), Vector3(0, -0.05, 0.15), Vector3(0, 0.0, 0.16)]), 0.010, 8)
-			m.lathe(Vector3(0, 0, 0.16), [Vector2(0.001, -0.015), Vector2(0.045, 0.0), Vector2(0.045, 0.02), Vector2(0.001, 0.02)], 16)
-			m.lathe(Vector3(0, 0, 0.16), [Vector2(0.06, 0.19), Vector2(0.035, 0.215), Vector2(0.001, 0.225)], 16)
 
 
 ## Das Licht einer fertigen Lampe: eine leuchtende Glaskugel und ein Lichtkreis ohne Schatten

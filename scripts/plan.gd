@@ -4,7 +4,7 @@ extends RefCounted
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
-const VERSION := 7          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof. 6: Stein wird nur noch schräg gesägt. 7: Innenausbau am Bahnhof
+const VERSION := 8          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof. 6: Stein wird nur noch schräg gesägt. 7: Innenausbau am Bahnhof. 8: schmalere Tore
 
 const HAMMER := 0
 const SAW := 1
@@ -14,6 +14,9 @@ const WELD := 4             ## Nähte schweißen, mit dem Set, das neben dem ein
 const PANE := Vector3(0.75, 1.76, 0.02)      ## Maße einer Scheibe
 const GIRDER := Vector3(2.60, 0.16, 0.12)    ## Maße eines Stahlträgers
 const SHEET := Vector3(1.30, 1.30, 0.03)     ## Maße einer Stahlplatte
+
+## Verwandte Baustoffe: Sie sehen anders aus, klingen und verhalten sich aber wie Eiche oder Stein.
+const KIN := {&"walnut": &"oak", &"mahogany": &"oak", &"maple": &"oak", &"limestone": &"stone"}
 
 const HOUSE := &"house"
 const BIRDHOUSE := &"birdhouse"
@@ -59,6 +62,10 @@ class Part:
 	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
 	var trim := &""                        ## Metall am Teil, siehe Shapes.trim. Leer: richtet sich nach der Form
 	var shy := false                       ## Hologramm erst zeigen, wenn man an dem Teil arbeiten kann
+
+	## Holz ist &"oak" und Stein &"stone", egal welche Sorte
+	func kin() -> StringName:
+		return KIN.get(material, material)
 
 	func total() -> float:
 		var sum := 0.0

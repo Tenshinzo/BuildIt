@@ -11,7 +11,20 @@ func check(ok: bool, what: String) -> void:
 		printerr("FEHLER: ", what)
 
 
+## Teile lassen sich einzeln und gleichzeitig starten: -s tests/station.gd -- build|track|low|rooms|wood|crew
 func _init() -> void:
+	var parts := {"build": _whole, "track": _track_first, "low": _low, "rooms": _rooms, "wood": _wood_is_sawn, "crew": _crew}
+	var wanted := OS.get_cmdline_user_args()
+	for name: String in parts:
+		if wanted.is_empty() or name in wanted:
+			parts[name].call()
+			print(name, " fertig nach ", Time.get_ticks_msec(), " ms")
+	print("OK" if failed == 0 else "%d Fehler" % failed)
+	quit(int(failed > 0))
+
+
+## Den ganzen Bahnhof einmal bauen, dazu Spielstände
+func _whole() -> void:
 	var plan := Plan.new(Plan.STATION)
 	var by := {}
 	var points := [0.0, 0.0, 0.0, 0.0]
@@ -25,7 +38,7 @@ func _init() -> void:
 			acts[p.stage][q.act] = acts[p.stage].get(q.act, 0.0) + q.pts
 		check(p.stage == Interior.STAGE or p.label in ["Edge stone", "Ballast bed", "Step", "Floor slab", "Threshold", "Forecourt slab"] or not p.need.is_empty() or p.label in ["Wall stone", "Window sill"] and p.xform.origin.y < 0.5 or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
 		for n in p.need:
-			check((n < p.id or p.label in ["Purlin", "Rafter"]) and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
+			check((n < p.id or p.label in ["Purlin", "Rafter", "Portal beam"]) and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
 		for i in p.steps.size():
 			check(p.steps[i].act != Plan.SCREW or not p.screws.is_empty(), "%s ohne Schrauben" % p.label)
 			check(p.steps[i].act != Plan.SAW or not p.cut_of(i).is_empty(), "%s ohne Sägelinie" % p.label)
@@ -103,20 +116,22 @@ func _init() -> void:
 			old.done[p.id] = p.held
 	later = Site.new(Plan.new(Plan.STATION))
 	check(later.from_dict(old) and later.stage == Interior.STAGE and later.stage_progress(3).x == 0, "Fertiger Bahnhof aus Version 5 geht mit dem Innenausbau weiter")
-	var slants := plan.parts.filter(func(p: Plan.Part) -> bool: return p.material == &"stone" and not p.cuts.is_empty())
+	# Version 7: fertiges Empfangsgebäude mit offenem Tor. Pfeiler und Oberlichter kamen dazu und sind gleich fertig.
+	old = JSON.parse_string(JSON.stringify(s.to_dict()))
+	old.plan = 7
+	old.done = old.done.slice(0, 1622)
+	for p in plan.parts:
+		if p.stage == Interior.STAGE and p.id < 1622:
+			old.done[p.id] = 0.0
+	later = Site.new(Plan.new(Plan.STATION))
+	check(later.from_dict(old) and later.stage == Interior.STAGE and later.is_done(plan.parts.size() - 1), "Fertiges Gebäude aus Version 7 geht mit dem Innenausbau weiter")
+	var slants := plan.parts.filter(func(p: Plan.Part) -> bool: return p.kin() == &"stone" and not p.cuts.is_empty())
 	check(slants.size() == 32 and slants.all(func(p: Plan.Part) -> bool: return p.cuts[0].has("waste")), "Stein wird nur schräg gesägt: %d" % slants.size())
 	var house := Site.new(Plan.new())
 	check(not house.from_dict(s.to_dict()) and not s.from_dict(house.to_dict()), "Bahnhof und Haus lassen sich nicht verwechseln")
 	house.replan(Plan.new(Plan.STATION))
 	check(house.from_dict(copy.to_dict()), "Nach dem Wechsel lädt der Bahnhof")
 	check(is_equal_approx(Site.new(Plan.new()).done.size(), 249), "Haus unverändert")
-	_track_first()
-	_low()
-	_rooms()
-	_wood_is_sawn()
-	_crew()
-	print("OK" if failed == 0 else "%d Fehler" % failed)
-	quit(int(failed > 0))
 
 
 ## Erst das Gleis: Die Draisine kommt nach den ersten Stücken und fährt so weit, wie es lückenlos reicht.
@@ -187,7 +202,7 @@ func _wood_is_sawn() -> void:
 	for kind: StringName in [Plan.HOUSE, Plan.STATION, Plan.BIRDHOUSE, Plan.TEST]:
 		var plan := Plan.new(kind)
 		for p in plan.parts:
-			if p.material == &"oak":
+			if p.kin() == &"oak":
 				check(p.steps[0].act == Plan.SAW and not p.cut_of(0).is_empty(), "%s %d entsteht nicht durch Sägen" % [p.label, p.id])
 			if p.shape in [&"glass", &"pane"]:           # Schrauben neben dem sichtbaren Glas, im Holz
 				var pane := Shapes.body(p).get_aabb().grow(0.006)
@@ -219,12 +234,12 @@ func _wood_is_sawn() -> void:
 		var plan := Plan.new(kind)
 		var pairs := 0
 		for low in plan.parts:
-			if low.material != &"stone" or low.cuts.is_empty():
+			if low.kin() != &"stone" or low.cuts.is_empty():
 				continue
 			var box := (low.xform * Shapes.body(low, true).get_aabb())
 			box.size.y += 0.03
 			for p in plan.parts:
-				if p.material == &"oak" and p.stage == low.stage and p.xform.origin.y > box.position.y and box.intersects(p.xform * AABB(-p.size * 0.5, p.size)):
+				if p.kin() == &"oak" and p.stage == low.stage and p.xform.origin.y > box.position.y and box.intersects(p.xform * AABB(-p.size * 0.5, p.size)):
 					pairs += 1
 					var over := _relies(plan, p.id, low.id)
 					check(over or _relies(plan, low.id, p.id), "%s %d wartet nicht auf %s %d" % [p.label, p.id, low.label, low.id])
@@ -234,7 +249,7 @@ func _wood_is_sawn() -> void:
 	s.join(1)
 	var beam := s.plan.first("Portal beam", 2)
 	for p in s.plan.parts:
-		if p.id < beam:
+		if p.id < beam or p.id in s.plan.parts[beam].need:
 			s.done[p.id] = p.total()
 	s._check_stage()
 	for share: float in [0.5, 0.8, 1.0]:

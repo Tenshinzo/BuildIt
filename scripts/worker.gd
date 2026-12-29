@@ -391,7 +391,7 @@ func _strike(perfect: bool) -> void:
 	var at := _hit
 	site.work(player.pid, target, tool, secs, 1.0 if perfect else 0.0)
 	stats.work += secs
-	sounds.hammer(site.plan.parts[target].material, perfect, tier())
+	sounds.hammer(site.plan.parts[target].kin(), perfect, tier())
 	_dust[0].global_transform = Transform3D(_up_basis(_normal), at)
 	_dust[0].amount_ratio = 1.0 if perfect else 0.6
 	_dust[0].restart()
@@ -433,6 +433,8 @@ func _physics_process(_delta: float) -> void:
 			u = {}
 	if u and u.collider.has_meta("thing"):
 		use = {"thing": u.collider.get_meta("thing")}
+	elif u and u.collider.has_meta("door"):
+		use = {"door": u.collider.get_meta("door")}
 	elif u and u.collider.has_meta("lift"):
 		use = {"lift": u.collider.get_meta("lift")}
 	elif u and u.collider.has_meta("zip"):
@@ -798,7 +800,7 @@ func _free_end(pid: int) -> bool:
 
 ## F, oder links an der Einbaustelle. Mit einem Stück in den Händen setzt F es ein oder legt es ab, mit leeren Händen nimmt es eines.
 func _glass_pressed() -> bool:
-	if site.carrying(player.pid) >= 0 and use.has("lift"):       # mit dem Träger im Arm auf der Draisine oder dem Aufzug mitfahren
+	if site.carrying(player.pid) >= 0 and (use.has("lift") or use.has("door")):       # mit dem Träger im Arm auf der Draisine oder dem Aufzug mitfahren
 		return false
 	if site.carrying(player.pid) >= 0:
 		var kind := site.holds(player.pid)
@@ -844,7 +846,7 @@ func _let_go_pane() -> void:
 func can_use() -> bool:
 	if site.carrying(player.pid) >= 0 or weld >= 0:
 		return true
-	return ["bench", "coffee", "lift", "zip", "rack", "pane", "weld", "cart", "end"].any(func(k: String) -> bool: return use.has(k))
+	return ["bench", "coffee", "lift", "door", "zip", "rack", "pane", "weld", "cart", "end"].any(func(k: String) -> bool: return use.has(k))
 
 
 func use_pressed() -> void:
@@ -867,6 +869,9 @@ func use_pressed() -> void:
 	elif use.has("lift"):
 		site.field.call_lift(player.pid, use.lift)
 		sounds.play("bench")
+	elif use.has("door"):
+		site.field.swing(player.pid, use.door)
+		sounds.play("take_wood", 0.7)
 	elif use.has("zip"):
 		if site.busy(player.pid):
 			sounds.play("deny")

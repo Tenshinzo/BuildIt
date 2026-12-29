@@ -33,13 +33,7 @@ static func trim(p: Plan.Part, layer := -1) -> Mesh:
 				if layer < 1:
 					_bench_arms(m, s)
 			&"skin", &"skin_low", &"skin_high": _skin(m, s, what)
-			&"gateleaf": _leaf_trim(m, s)
-			&"timetable", &"counter", &"clockpost", &"dial", &"lamp": Interior.trim(m, what, s)
-			&"flitch":           # Eisen unter und um den Torbalken, er trägt die Mauer über der breiten Öffnung
-				m.box(Vector3(0, -s.y * 0.5 - 0.008, 0), Vector3(s.x - 0.70, 0.018, s.z - 0.10), Basis(), 0.004)
-				for x: float in [-1.9, 0.0, 1.9]:
-					for z: float in [-1.0, 1.0]:
-						m.box(Vector3(x, -0.01, z * (s.z * 0.5 + 0.004)), Vector3(0.09, s.y + 0.02, 0.012), Basis(), 0.003)
+			_: Fittings.trim(m, what, s)
 		_cache[key] = m.mesh() if m._v.size() else null
 	return _cache[key]
 
@@ -89,6 +83,7 @@ static func _make(p: Plan.Part, holo: bool, flush := false, layer := -1) -> Mesh
 			_bird_wall(m, s, 0.085 if p.shape == &"birdfront" else 0.0)
 		&"arch":
 			_arch(m, s)
+			Fittings.pediment(m, s)
 		&"slates":
 			_slates(m, s, p.variant)
 		&"cap":
@@ -132,8 +127,6 @@ static func _make(p: Plan.Part, holo: bool, flush := false, layer := -1) -> Mesh
 			_rails(m, s)
 		&"archframe":
 			_arch_frame(m, s)
-		&"gateleaf":
-			_leaf(m, s)
 		&"roofing":
 			_roofing(m, s)
 		&"ridge":
@@ -145,7 +138,7 @@ static func _make(p: Plan.Part, holo: bool, flush := false, layer := -1) -> Mesh
 			for z: float in [-1.0, 1.0]:
 				m.quad(Vector3(-h.x, -h.y, z * h.z), Vector3(h.x, -h.y, z * h.z), Vector3(h.x, h.y, z * h.z), Vector3(-h.x, h.y, z * h.z), Vector3(0, 0, z))
 		_:
-			Interior.shape(m, p)
+			Fittings.shape(m, p)
 	for q in p.steps_at:
 		m.box(q.get_center(), q.size, Basis(), 0.014)
 	return m.mesh()
@@ -186,39 +179,6 @@ static func _arch_frame(m: MeshKit, s: Vector3) -> void:
 	m.box(Vector3(0, -h.y + w + tall * 0.5, 0), Vector3(0.07, tall, 0.10), Basis(), 0.008)
 	for y: float in [base, base - 1.05, base - 2.1]:
 		m.box(Vector3(0, y, 0), Vector3(s.x - w * 2.0, 0.07 if y == base else 0.05, 0.10), Basis(), 0.006, Vector2(y, 0.3))
-
-
-const LEAF_ROWS: Array[Vector2] = [Vector2(0.34, 1.05), Vector2(1.24, 2.86), Vector2(3.04, 4.10)]      ## Füllungen des Türflügels, von und bis über der Unterkante
-
-## Türflügel aus Rahmen und sechs Füllungen mit erhabenem Spiegel
-static func _leaf(m: MeshKit, s: Vector3) -> void:
-	var foot := -s.y * 0.5
-	var w := 0.17
-	for x: float in [-1.0, 0.0, 1.0]:
-		m.box(Vector3(x * (s.x - w) * 0.5, 0, 0), Vector3(w, s.y, s.z), Basis(), 0.010, Vector2(x, 0.2))
-	var y := 0.0
-	for r: Vector2 in LEAF_ROWS + [Vector2(s.y, s.y)]:
-		m.box(Vector3(0, foot + (y + r.x) * 0.5, 0), Vector3(s.x - w * 2.0 + 0.02, r.x - y, s.z - 0.004), Basis(), 0.010, Vector2(0.4, y))
-		y = r.y
-	var wide := (s.x - w * 3.0) * 0.5
-	for r: Vector2 in LEAF_ROWS:
-		for x: float in [-1.0, 1.0]:
-			var at := Vector3(x * (wide + w) * 0.5, foot + (r.x + r.y) * 0.5, 0)
-			m.box(at, Vector3(wide + 0.02, r.y - r.x + 0.02, 0.034), Basis(), 0.0, Vector2(x, r.x))
-			m.box(at, Vector3(wide - 0.14, r.y - r.x - 0.14, 0.066), Basis(), 0.016, Vector2(x * 0.7, r.y))
-
-
-## Beschläge des Türflügels: Trittblech, Stoßgriff und Bandrollen
-static func _leaf_trim(m: MeshKit, s: Vector3) -> void:
-	var foot := -s.y * 0.5
-	for z: float in [-1.0, 1.0]:
-		m.box(Vector3(0, foot + 0.17, z * (s.z * 0.5 + 0.002)), Vector3(s.x - 0.10, 0.26, 0.008), Basis(), 0.002)
-		var x := s.x * 0.5 - 0.11
-		m.tube(MeshKit.seg(Vector3(x, foot + 0.75, z * 0.115), Vector3(x, foot + 1.75, z * 0.115)), 0.018, 10)
-		for y: float in [0.85, 1.65]:
-			m.tube(MeshKit.seg(Vector3(x, foot + y, z * 0.04), Vector3(x, foot + y, z * 0.115)), 0.012, 8)
-	for y: float in [-1.55, -0.45, 0.55, 1.75]:
-		m.tube(MeshKit.seg(Vector3(-s.x * 0.5 - 0.012, y - 0.09, 0), Vector3(-s.x * 0.5 - 0.012, y + 0.09, 0)), 0.026, 10)
 
 
 ## Dachfeld: fünf überlappende Reihen Schiefer auf dünner Schalung

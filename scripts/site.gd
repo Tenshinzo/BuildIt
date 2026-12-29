@@ -130,7 +130,7 @@ func bundle(pid: int, id: int) -> int:
 ## Sägeblätter für besondere Teile: Bögen und Stein
 func _blade(pid: int, id: int) -> float:
 	var p := plan.parts[id]
-	return (1.4 if p.cut_of(step(id)).get("mode") == &"curve" and has(pid, "sb") else 1.0) * (2.5 if p.material == &"stone" and has(pid, "sd") else 1.0)
+	return (1.4 if p.cut_of(step(id)).get("mode") == &"curve" and has(pid, "sb") else 1.0) * (2.5 if p.kin() == &"stone" and has(pid, "sd") else 1.0)
 
 
 func _bits(pid: int, n: int) -> int:
@@ -1226,7 +1226,7 @@ func request(pid: int, what: StringName, a: Array) -> void:
 		&"pane_take": [TYPE_INT], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D, TYPE_FLOAT], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT], &"pane_join": [TYPE_INT], &"pane_leave": [],
 		&"weld": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT], &"spot_weld": [TYPE_INT, TYPE_INT], &"coffee": [], &"run_on": [TYPE_INT, TYPE_INT]}
 	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"stow": [TYPE_INT], &"rack_cart": [TYPE_INT, TYPE_INT], &"unstow": [TYPE_INT, TYPE_INT], &"set_crane": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
-		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}
+		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"swing": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}
 	kinds.merge(things)
 	if not kinds.has(what) or a.map(func(v: Variant) -> int: return typeof(v)) != kinds[what]:
 		return
@@ -1334,6 +1334,10 @@ func from_dict(d: Dictionary) -> bool:
 		elif int(d.plan) < 6 and plan.parts[i].held > 0.0:
 			points *= plan.parts[i].total() / plan.parts[i].held
 		done[i] = clampf(points, 0.0, plan.parts[i].total())
+	for i in range(known, plan.parts.size()):          # was zu einem schon fertigen Abschnitt dazukam, ist mit ihm fertig
+		var beside := range(known).filter(func(k: int) -> bool: return plan.parts[k].stage == plan.parts[i].stage)
+		if not beside.is_empty() and plan.parts[i].since > int(d.plan) and beside.all(func(k: int) -> bool: return is_done(k)):
+			done[i] = plan.parts[i].total()
 	turned.clear()
 	_take_turns(d.get("turns", {}))
 	money = float(d.money)

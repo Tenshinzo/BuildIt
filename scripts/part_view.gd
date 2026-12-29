@@ -248,7 +248,7 @@ func _rebuild(step: int, open: bool) -> void:
 	_solid.material_overlay = null
 	var finished := step >= part.steps.size()
 	var act: int = -1 if finished else part.steps[step].act
-	_body.collision_layer = (1 if part.solid and part.shape not in [&"frame", &"archframe", &"wicket", &"glass"] else 0) if finished else ((2 << act) if open else 0)      # beim Einsetzen von Glas ist das Yard.USE_LAYER
+	_body.collision_layer = (1 if part.solid and part.shape not in [&"frame", &"archframe", &"wicket", &"fanlight", &"glass"] else 0) if finished else ((2 << act) if open else 0)      # beim Einsetzen von Glas ist das Yard.USE_LAYER
 	_aim_box(step, open)
 	if part.shape in [&"glass", &"pane"]:
 		_solid.material_override = Mats.glass() if part.shape == &"glass" else Mats.clear()
@@ -261,7 +261,7 @@ func _rebuild(step: int, open: bool) -> void:
 		l.real.material_override = Mats.build(part.material, step <= l.step, Plan.SAW)
 		if l.trim:
 			l.trim.material_override = Mats.build(&"iron", step <= l.step, Plan.SAW)
-	if finished and part.shape == &"paving" and part.cuts.is_empty() and part.label != "Forecourt slab":
+	if finished and part.shape in [&"paving", &"tiles"] and part.cuts.is_empty() and part.label != "Forecourt slab":
 		_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF       # liegt flach zwischen anderen
 	_fronts()
 	_holo.visible = step == 0
@@ -279,6 +279,9 @@ func _rebuild(step: int, open: bool) -> void:
 			add_child(_hardware)
 		if part.shape == &"lamp" and _light == null:
 			_light = Interior.glow(part.size)
+			add_child(_light)
+		elif _light == null and Fittings.writing(part):
+			_light = Fittings.writing(part)
 			add_child(_light)
 		return
 	if _hardware:                 # in der Testwelt fangen fertige Teile wieder von vorn an

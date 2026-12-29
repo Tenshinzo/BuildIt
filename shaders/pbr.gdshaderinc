@@ -73,9 +73,29 @@ void fragment() {
 		float mid = dot(textureLod(tex_albedo, vec2(0.5), 12.0).rgb, LUM);
 		a = mix(a, base * mix(1.0, dot(a, LUM) / max(mid, 0.01), 0.45), calm);
 	}
+	// Oberfläche aus dem Modell, siehe Mats.TONE: 1 keine, darunter Beize, Lack, Marmor und Metall
+	float shine = 0.0, polish = 1.0;
+	if (COLOR.a < 0.95) {
+		const vec3 LUMA = vec3(0.30, 0.59, 0.11);
+		vec3 c = pow(COLOR.rgb, vec3(2.2));
+		float g = dot(a, LUMA) / max(dot(triplanar || calm <= 0.0 ? base : textureLod(tex_albedo, vec2(0.5), 12.0).rgb, LUMA), 0.01);
+		if (COLOR.a > 0.70) { a = c * mix(1.0, g, 0.9); polish = 0.85; }
+		else if (COLOR.a > 0.50) { a = c * mix(1.0, g, 0.12); n = normalize(mix(N, n, 0.30)); polish = 0.55; }
+		else if (COLOR.a > 0.30) {
+			vec2 vq = abs(N.y) > 0.6 ? lp.xz : (abs(N.x) > 0.6 ? lp.zy : lp.xy);
+			vq += part.xy * 5.0;
+			// weich gelesenes Rauschen, sonst werden aus den Adern lauter kleine Kringel
+			float warp = textureLod(noise_tex, vq * 0.17, 3.0).r;
+			float cloud = textureLod(noise_tex, vq * 0.05 + 0.3, 3.0).r;
+			float vein = abs(textureLod(noise_tex, vq * vec2(0.10, 0.045) + warp * 0.22, 4.0).r - 0.5);
+			a = c * (1.0 - 0.40 * smoothstep(0.030, 0.0, vein) * smoothstep(0.35, 0.65, cloud)) * (0.86 + 0.28 * cloud);
+			n = N; polish = 0.42;
+		}
+		else { a = c; n = normalize(mix(N, n, 0.25)); shine = 0.92; polish = 0.45; }
+	}
 	ALBEDO = a * tint * (1.0 + (part.x - 0.5) * 2.0 * vary) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), (part.y - 0.5) * vary * 4.0);
-	ROUGHNESS = clamp(o.g * rough_mul, 0.06, 1.0);
-	METALLIC = m * metal;
+	ROUGHNESS = clamp(o.g * rough_mul * polish, 0.06, 1.0);
+	METALLIC = max(m * metal, shine);
 	AO = o.r; AO_LIGHT_AFFECT = 0.4; SPECULAR = 0.45;
 	if (age > 0.0) {
 		vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);

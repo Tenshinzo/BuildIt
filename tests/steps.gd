@@ -21,9 +21,9 @@ func _ready() -> void:
 	f.changed.emit()
 	for way: Array in [
 			["Haupteingang", Vector3(4, 0, 17), Vector3(-4, 0, 17)],
-			["Haupteingang am Pfosten", Vector3(3, 0, 15.2), Vector3(-3, 0, 15.2)],
+			["Haupteingang am Pfosten", Vector3(3, 0, 16.0), Vector3(-3, 0, 16.0)],
 			["Hinterausgang", Vector3(-10, 0, 17), Vector3(-18, 0, 17)],
-			["Hinterausgang schräg", Vector3(-11, 0, 18.4), Vector3(-17, 0, 20.4)],
+			["Hinterausgang schräg", Vector3(-11, 0, 17.9), Vector3(-17, 0, 17.0)],
 			["hinteres Ende", Vector3(4, 0, 33), Vector3(4, 0, 39)],
 			["hinteres Ende am Gebäude", Vector3(1.2, 0, 33), Vector3(1.2, 0, 39)],
 			["vorderes Ende", Vector3(5, 0, 3), Vector3(5, 0, -2.5)],
@@ -57,12 +57,13 @@ func _ready() -> void:
 		f.things.erase(901)
 		f.changed.emit()
 		await _wait(0.2)
-	var last := s.plan.parts[-1].id           # die letzte Lampe fehlt, sonst öffnet sich die Abschlusstafel
+	await _doors()
+	var last: int = s.plan.parts.filter(func(q: Plan.Part) -> bool: return q.stage == Interior.STAGE)[-1].id           # die letzte Lampe fehlt, sonst öffnet sich die Abschlusstafel
 	_raise(func(q: Plan.Part) -> bool: return q.id != last)
 	await _wait(1.0)
 	check(s.stage == Interior.STAGE and s.stage_progress(s.stage).x == s.stage_progress(s.stage).y - 1, "Innenausbau steht")
 	for way: Array in [
-			["von Tor zu Tor", Vector3(1, 0, 18.6), Vector3(-15, 0, 18.6)],
+			["von Tor zu Tor", Vector3(1, 0, 17.9), Vector3(-15, 0, 17.9)],
 			["in den Wartesaal", Vector3(-7, 0, 13), Vector3(-7, 0, 2.2)],
 			["zwischen den Bänken", Vector3(-7, 0, 5.3), Vector3(-12.6, 0, 5.3)],
 			["hinter die Theke", Vector3(-4.2, 0, 3), Vector3(-4.2, 0, -0.2)],
@@ -79,6 +80,33 @@ func _ready() -> void:
 			check(Vector2(p.x - goal.x, p.z - goal.z).length() < 0.8, "%s %s, Rest %.2f m" % [way[0], "zurück" if back else "hin", Vector2(p.x - goal.x, p.z - goal.z).length()])
 	print("OK" if fails == 0 else "FEHLER: %d" % fails)
 	get_tree().quit(int(fails > 0))
+
+
+## Beide Tore gehen zu und auf. Zu ist zu, und wer in der Tür steht, wird nicht eingeklemmt.
+func _doors() -> void:
+	var f: Field = game.site.field
+	for nr in 2:
+		var x: float = [0.0, -14.0][nr]
+		var outside := Station.TO * Vector3(x + [3.0, -3.0][nr], 0, 17)
+		var inside := Station.TO * Vector3(x + [-3.0, 3.0][nr], 0, 17)
+		await _put(outside + Vector3.UP * (Station.deck(game.site, outside) + 0.02))
+		check(not f.doors[nr] and f.swing(1, nr) and f.doors[nr], "Tor %d schließt" % nr)
+		await _wait(2.0)
+		await walk(inside, 0.4, 3.0)
+		var left: float = (Station.TO.affine_inverse() * game.player.global_position).x - x
+		check(left * [1.0, -1.0][nr] > -0.45, "Tor %d zu: niemand geht durch, x %.2f" % [nr, left])
+		f.swing(1, nr)
+		await _wait(2.0)
+		await walk(inside, 0.4, 7.0)
+		check(Vector2(game.player.global_position.x - inside.x, game.player.global_position.z - inside.z).length() < 0.8, "Tor %d wieder offen" % nr)
+		var middle := Station.TO * Vector3(x + [-0.45, 0.45][nr], 0, 17)      # mitten im Schwenk stehen bleiben
+		await _put(middle + Vector3.UP * (Station.deck(game.site, middle) + 0.02))
+		f.swing(1, nr)
+		await _wait(2.5)
+		await walk(inside, 0.4, 7.0)
+		check(Vector2(game.player.global_position.x - inside.x, game.player.global_position.z - inside.z).length() < 0.8, "Tor %d: aus dem Türrahmen kommt man heraus" % nr)
+		f.swing(1, nr)
+		await _wait(2.0)
 
 
 ## Baut alles, was dazugehört und an der Reihe ist
