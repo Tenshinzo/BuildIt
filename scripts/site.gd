@@ -34,6 +34,10 @@ const NEXT_TO := 1.5                           ## so nah liegen Nachbarteile
 const SERIES := 3.0                            ## Sekunden bis zum Klick auf das nächste Teil beim Serienlauf
 const FRAGILE := 1.2                           ## fällt Glas tiefer, zerbricht es
 const MAX_PANES := 20                          ## so viele lose Scheiben gibt es höchstens gleichzeitig
+const MAX_STEEL := 30                          ## und so viele lose Stahlteile
+const GLASS := 0                               ## was in den Gestellen steht und einzeln getragen wird
+const BEAM := 1
+const PLATE := 2
 
 var plan: Plan
 var done := PackedFloat32Array()               ## geleistete Punkte je Bauteil
@@ -44,7 +48,7 @@ var clock := 0.42                              ## Tageszeit, 0 bis 1
 var players := {}                              ## pid -> {up: {id: true}, bag: [3], left: [3]}
 var stage := 0
 var peaceful := false                         ## niemand kann andere schubsen, stellt der Host im Menü ein
-## Lose Glasscheiben: Nummer -> {by: Spieler oder 0, at: Mitte der Unterkante, wenn sie abgestellt ist,
+## Lose Glasscheiben und Stahlteile: Nummer -> {kind: GLASS, BEAM oder PLATE, n: Stück in den Händen oder auf dem Stapel, by: Spieler oder 0, at: Mitte der Unterkante, wenn sie abgestellt ist,
 ## fall: Höhe, aus der sie gerade auf "at" fällt, t: seit wann, safe: kommt auf jeden Fall heil an}
 var panes := {}
 var _next_pane := 1
@@ -771,30 +775,79 @@ func carrying(pid: int) -> int:
 	return -1
 
 
-static func _pane(by: int, at: Transform3D, fall := 0.0, safe := false) -> Dictionary:
-	return {"by": by, "at": at, "fall": fall, "t": 0.0, "safe": safe}
+static func _pane(by: int, at: Transform3D, fall := 0.0, safe := false, kind := GLASS, n := 1) -> Dictionary:
+	return {"kind": kind, "n": n, "by": by, "at": at, "fall": fall, "t": 0.0, "safe": safe}
 
 
-## Neue Scheibe aus dem Gestell
-func pane_take(pid: int) -> bool:
-	if busy(pid) or panes.size() >= MAX_PANES:
+## Was dieser Spieler in den Händen hat: GLASS, BEAM oder PLATE, sonst -1
+func holds(pid: int) -> int:
+	var id := carrying(pid)
+	return panes[id].kind if id >= 0 else -1
+
+
+## Steckt der Spieler noch ein Stück davon dazu? Zwei auf einmal trägt nur, wer das Exoskelett hat, und nur Stahl.
+func can_hold(pid: int, kind: int, n := 1) -> bool:
+	if not busy(pid):
+		return true
+	var id := carrying(pid)
+	return id >= 0 and kind != GLASS and panes[id].kind == kind and panes[id].n + n <= 2 and has(pid, "wx")
+
+
+## Lose Stücke aus Glas oder aus Stahl
+func loose(steel: bool) -> int:
+	var sum := 0
+	for id: int in panes:
+		if (panes[id].kind != GLASS) == steel:
+			sum += panes[id].n
+	return sum
+
+
+## Geht man mit dem, was man trägt, langsamer?
+func slowed(pid: int) -> bool:
+	return holds(pid) > GLASS and not has(pid, "wm")
+
+
+## Neue Scheibe, neuer Stahlträger oder neue Stahlplatte aus dem Gestell
+func pane_take(pid: int, kind := GLASS) -> bool:
+	if kind < GLASS or kind > PLATE or not can_hold(pid, kind) or loose(kind != GLASS) >= (MAX_PANES if kind == GLASS else MAX_STEEL):
 		return false
 	if remote.is_valid():
-		remote.call(&"pane_take", [])
+		remote.call(&"pane_take", [kind])
 		return true
-	var id := _next_pane
-	_next_pane += 1
-	panes[id] = _pane(pid, Transform3D())
+	var id := carrying(pid)
+	if id >= 0:
+		panes[id].n += 1
+	else:
+		id = _add_piece(pid, kind, Transform3D())
 	pane_changed.emit(id)
 	return true
 
 
+func _add_piece(by: int, kind: int, at: Transform3D) -> int:
+	var id := _next_pane
+	_next_pane += 1
+	panes[id] = _pane(by, at, 0.0, false, kind)
+	return id
+
+
 ## Abgestellte Scheibe aufheben
 func pane_lift(pid: int, id: int) -> bool:
-	if busy(pid) or not panes.has(id) or panes[id].by != 0 or panes[id].fall > 0.0:
+	if not panes.has(id) or panes[id].by != 0 or panes[id].fall > 0.0:
+		return false
+	var take: int = panes[id].n if has(pid, "wx") and not busy(pid) else 1
+	if not can_hold(pid, panes[id].kind, take):
 		return false
 	if remote.is_valid():
 		remote.call(&"pane_lift", [id])
+		return true
+	var mine := carrying(pid)
+	if mine >= 0:
+		panes[mine].n += take
+		pane_changed.emit(mine)
+	elif take < panes[id].n:             # vom Stapel nur das oberste
+		pane_changed.emit(_add_piece(pid, panes[id].kind, panes[id].at))
+	if mine >= 0 or take < panes[id].n:
+		_use_up(id, take)
 		return true
 	panes[id].by = pid
 	pane_changed.emit(id)
@@ -809,7 +862,7 @@ func pane_drop(pid: int, at: Transform3D, fall := 0.0) -> bool:
 	if remote.is_valid():
 		remote.call(&"pane_drop", [at, fall])
 		return true
-	panes[id] = _pane(0, at.orthonormalized(), clampf(fall, 0.0, 200.0))
+	panes[id] = _pane(0, at.orthonormalized(), clampf(fall, 0.0, 200.0), false, panes[id].kind, panes[id].n)
 	pane_changed.emit(id)
 	return true
 
@@ -819,7 +872,7 @@ func pane_sink(id: int, to: Vector3) -> void:
 	var at: Transform3D = panes[id].at
 	var fall := at.origin.y - to.y
 	at.origin = to
-	panes[id] = _pane(0, at, maxf(fall, 0.0), true)
+	panes[id] = _pane(0, at, maxf(fall, 0.0), true, panes[id].kind, panes[id].n)
 	pane_changed.emit(id)
 
 
@@ -837,12 +890,12 @@ func _fall(delta: float) -> void:
 		pane.t += delta
 		if remote.is_valid() or pane_height(pane) > 0.0:
 			continue
-		if pane.fall > FRAGILE and not pane.safe:
+		if pane.fall > FRAGILE and not pane.safe and pane.kind == GLASS:
 			panes.erase(id)
 			pane_changed.emit(id)
 			pane_broken.emit(id, pane.at)
 		else:
-			panes[id] = _pane(0, pane.at)
+			panes[id] = _pane(0, pane.at, 0.0, false, pane.kind, pane.n)
 			pane_changed.emit(id)
 
 
@@ -854,14 +907,21 @@ func pane_return(pid: int) -> bool:
 	if remote.is_valid():
 		remote.call(&"pane_return", [])
 		return true
-	panes.erase(id)
-	pane_changed.emit(id)
+	_use_up(id)
 	return true
+
+
+## Ein Stück weniger, das letzte nimmt den Eintrag mit
+func _use_up(id: int, n := 1) -> void:
+	panes[id].n -= n
+	if panes[id].n <= 0:
+		panes.erase(id)
+	pane_changed.emit(id)
 
 
 func pane_break(pid: int, at: Transform3D) -> bool:
 	var id := carrying(pid)
-	if id < 0 or not at.is_finite():
+	if id < 0 or panes[id].kind != GLASS or not at.is_finite():
 		return false
 	if remote.is_valid():
 		remote.call(&"pane_break", [at])
@@ -872,17 +932,21 @@ func pane_break(pid: int, at: Transform3D) -> bool:
 	return true
 
 
-## Scheibe in den Rahmen setzen
+## Passt das, was dieser Spieler trägt, hierher?
+func fits(pid: int, part: int) -> bool:
+	return part >= 0 and part < done.size() and is_open(part) and act(part) == Plan.PLACE and holds(pid) == plan.parts[part].piece()
+
+
+## Scheibe in den Rahmen oder Stahl in die Blaupause setzen
 func pane_set(pid: int, part: int) -> bool:
 	var id := carrying(pid)
-	if id < 0 or part < 0 or part >= done.size() or not is_open(part) or act(part) != Plan.PLACE:
+	if not fits(pid, part):
 		return false
 	if remote.is_valid():
 		remote.call(&"pane_set", [part])
 		return true
-	panes.erase(id)
-	pane_changed.emit(id)
-	_apply(pid, part, 1.0)
+	_use_up(id)
+	_apply(pid, part, plan.parts[part].steps[step(part)].pts)
 	return true
 
 
@@ -901,7 +965,7 @@ func pack_panes() -> Array:
 	var out := []
 	for id: int in panes:
 		var t: Transform3D = panes[id].at
-		out.append([id, panes[id].by, t.origin.x, t.origin.y, t.origin.z, t.basis.get_euler().y, panes[id].fall, panes[id].t, panes[id].safe])
+		out.append([id, panes[id].by, t.origin.x, t.origin.y, t.origin.z, t.basis.get_euler().y, panes[id].fall, panes[id].t, panes[id].safe, panes[id].kind, panes[id].n])
 	return out
 
 
@@ -909,10 +973,13 @@ func unpack_panes(list: Array) -> void:
 	var old := panes
 	panes = {}
 	for q: Variant in list:
-		if q is Array and q.size() in [6, 9] and panes.size() < MAX_PANES:
+		if q is Array and q.size() in [6, 9, 11] and panes.size() < MAX_PANES + MAX_STEEL:
 			var id := int(q[0])
 			panes[id] = _pane(int(q[1]), Transform3D(Basis(Vector3.UP, float(q[5])), Vector3(q[2], q[3], q[4])))
-			if q.size() == 9:
+			if q.size() == 11:          # bis Version 0.3.1 gab es nur Glas
+				panes[id].kind = clampi(int(q[9]), GLASS, PLATE)
+				panes[id].n = clampi(int(q[10]), 1, 2)
+			if q.size() > 6:
 				panes[id].fall = float(q[6])
 				panes[id].t = float(q[7])
 				panes[id].safe = bool(q[8])
@@ -930,7 +997,7 @@ func unpack_panes(list: Array) -> void:
 ## Für Testläufe: den offenen Arbeitsgang eines Teils ein Stück weiterbringen
 func push(pid: int, id: int, seconds := 2.0) -> void:
 	if act(id) == Plan.PLACE:
-		pane_take(pid)
+		pane_take(pid, plan.parts[id].piece())
 		pane_set(pid, id)
 	elif act(id) >= 0:
 		players[pid].bag[act(id)] = maxi(players[pid].bag[act(id)], 5)
@@ -978,7 +1045,7 @@ func request(pid: int, what: StringName, a: Array) -> void:
 		return
 	var kinds := {&"work": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT, TYPE_INT], &"snap_screw": [TYPE_INT, TYPE_INT], &"take": [TYPE_INT, TYPE_INT],
 		&"put_back": [TYPE_INT, TYPE_INT], &"give": [TYPE_INT, TYPE_INT, TYPE_INT], &"buy": [TYPE_STRING],
-		&"pane_take": [], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D, TYPE_FLOAT], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT],
+		&"pane_take": [TYPE_INT], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D, TYPE_FLOAT], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT],
 		&"coffee": [], &"run_on": [TYPE_INT, TYPE_INT]}
 	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
 		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}

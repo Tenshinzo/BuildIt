@@ -29,7 +29,7 @@ var views: Array[PartView] = []
 var tool := Plan.HAMMER
 var target := -1                 ## Bauteil unter dem Fadenkreuz, zum Werkzeug passend
 var other := -1                  ## Bauteil, das ein anderes Werkzeug braucht
-var use := {}                    ## {"bench"}, {"coffee"}, {"supply": 0..2}, {"mate": Spieler}, {"rack"}, {"pane": Nummer} oder {"slot": Bauteil}
+var use := {}                    ## {"bench"}, {"coffee"}, {"supply": 0..2}, {"mate": Spieler}, {"rack": Art}, {"pane": Nummer} oder {"slot": Bauteil}
 var held := false                ## linke Maustaste
 var take_held := false            ## linke Maustaste nimmt gerade Material
 var back_held := false            ## rechte Maustaste legt zurück, füllt ein oder gibt weiter
@@ -364,7 +364,7 @@ func _physics_process(_delta: float) -> void:
 		use = {"mate": u.collider.get_meta("mate")}
 		_mate_at = u.position
 	elif u and u.collider.has_meta("rack"):
-		use = {"rack": true}
+		use = {"rack": u.collider.get_meta("rack")}
 	elif u and u.collider.has_meta("pane"):
 		use = {"pane": u.collider.get_meta("pane")}
 	elif u and u.collider.has_meta("part") and u.collider.collision_layer == Yard.USE_LAYER:
@@ -602,42 +602,48 @@ func _carry(delta: float) -> void:
 		fetched.emit(m)
 
 
-## F oder Klick mit einer Scheibe in den Händen, oder F am Gestell und an einer abgestellten Scheibe
+## F oder Klick mit Glas oder Stahl in den Händen, oder F am Gestell und an einem abgestellten Stück
 func _glass_pressed() -> bool:
 	if site.carrying(player.pid) >= 0:
+		var kind := site.holds(player.pid)
 		if use.has("slot"):
-			if site.pane_set(player.pid, use.slot):
-				sounds.play("screw_tight")
-		elif use.has("rack"):
-			site.pane_return(player.pid)
-			sounds.play("set_glass")
+			sounds.play("screw_tight" if site.pane_set(player.pid, use.slot) else "deny")
+		elif use.has("rack") and use.rack == kind:
+			if site.pane_take(player.pid, kind):          # mit Exoskelett ein zweites dazu
+				sounds.play(Panes.sound(kind, true))
+			elif site.pane_return(player.pid):
+				sounds.play(Panes.sound(kind, false))
+		elif use.has("pane") and site.pane_lift(player.pid, use.pane):
+			sounds.play(Panes.sound(kind, true))
 		else:
 			_let_go_pane()
 		return true
 	if use.has("rack"):
-		sounds.play("take_glass" if site.pane_take(player.pid) else "deny")
+		sounds.play(Panes.sound(use.rack, true) if site.pane_take(player.pid, use.rack) else "deny")
 	elif use.has("pane"):
-		sounds.play("take_glass" if site.pane_lift(player.pid, use.pane) else "deny")
+		var kind: int = site.panes[use.pane].kind if site.panes.has(use.pane) else Site.GLASS
+		sounds.play(Panes.sound(kind, true) if site.pane_lift(player.pid, use.pane) else "deny")
 	else:
 		return false
 	return true
 
 
-## Die Scheibe abstellen: am Fadenkreuz, sonst dicht vor den Füßen. In der Luft oder an einer Kante fällt sie.
+## Was man trägt abstellen: am Fadenkreuz, sonst dicht vor den Füßen. In der Luft oder an einer Kante fällt sie.
 func _let_go_pane() -> void:
 	var turn := Basis(Vector3.UP, player.yaw)
 	var feet := player.global_position
+	var clack := Panes.sound(site.holds(player.pid), false)
 	var h := _ray(1)
 	if h and h.normal.y > 0.7 and player.is_on_floor():
 		if site.pane_drop(player.pid, Transform3D(turn, h.position)):
-			sounds.play("set_glass")
+			sounds.play(clack)
 		return
 	var ahead := feet - turn.z * 0.7
 	var blocked := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(feet + Vector3.UP, ahead - turn.z * 0.15 + Vector3.UP, 1))
 	var land := Panes.landing(get_world_3d(), (feet if blocked else ahead) + Vector3.UP)
 	var fall := Panes.drop_height(feet.y, land.y)
 	if site.pane_drop(player.pid, Transform3D(turn, land), fall) and fall <= 0.0:
-		sounds.play("set_glass")
+		sounds.play(clack)
 
 
 ## Gibt es an der angesehenen Stelle etwas zu tun? Sonst ist F für das gewählte Gerät da.

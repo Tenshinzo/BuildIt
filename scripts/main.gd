@@ -79,7 +79,7 @@ func _ready() -> void:
 	menu.tutorial = tutorial
 	menu.sandbox = sandbox
 	add_child(world)
-	yard.glass = plan.kind == Plan.HOUSE
+	yard.glass = plan.kind != Plan.BIRDHOUSE
 	add_child(yard)
 	var house := Node3D.new()
 	house.name = "House"

@@ -55,11 +55,34 @@ static func _make(p: Plan.Part, holo: bool) -> Mesh:
 				m.box(Vector3(s.x * 0.5 - 0.13, 0, z * 0.052), Vector3(0.035, 1.10, 0.024), Basis(), 0.006)
 				for y: float in [-0.45, 0.45]:
 					m.box(Vector3(s.x * 0.5 - 0.13, y, z * 0.032), Vector3(0.022, 0.03, 0.03), Basis(), 0.003)
+		&"girder":
+			girder(m, s)
+		&"sheet":
+			sheet(m, s)
 		&"glass":
 			for z: float in [-1.0, 1.0]:
 				var h := s * 0.5
 				m.quad(Vector3(-h.x, -h.y, z * h.z), Vector3(h.x, -h.y, z * h.z), Vector3(h.x, h.y, z * h.z), Vector3(-h.x, h.y, z * h.z), Vector3(0, 0, z))
 	return m.mesh()
+
+
+## Doppel-T-Träger entlang x, um seine Mitte
+static func girder(m: MeshKit, s: Vector3) -> void:
+	var t := 0.018
+	for y: float in [-1.0, 1.0]:
+		m.box(Vector3(0, y * (s.y - t) * 0.5, 0), Vector3(s.x, t, s.z), Basis(), 0.003)
+	m.box(Vector3(), Vector3(s.x, s.y - t * 2.0, 0.014), Basis(), 0.002)
+	for x: float in [-1.0, 1.0]:                # Kopfplatten
+		m.box(Vector3(x * (s.x * 0.5 - 0.007), 0, 0), Vector3(0.014, s.y, s.z), Basis(), 0.002)
+
+
+## Stahlplatte in der xy-Ebene mit gekantetem Rand und zwei Sicken
+static func sheet(m: MeshKit, s: Vector3) -> void:
+	m.box(Vector3(), Vector3(s.x - 0.01, s.y - 0.01, 0.010), Basis(), 0.002)
+	for q: float in [-1.0, 1.0]:
+		m.box(Vector3(q * (s.x * 0.5 - 0.014), 0, 0), Vector3(0.028, s.y, s.z), Basis(), 0.005)
+		m.box(Vector3(0, q * (s.y * 0.5 - 0.014), 0), Vector3(s.x - 0.05, 0.028, s.z), Basis(), 0.005)
+		m.box(Vector3(q * s.x * 0.17, 0, 0), Vector3(0.05, s.y - 0.16, s.z * 0.75), Basis(), 0.008)
 
 
 ## Brett oder Steinplatte mit gewölbter Oberkante. In der Mitte s.y hoch, an den Enden halb so hoch

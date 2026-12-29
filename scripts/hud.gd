@@ -421,6 +421,9 @@ func _measure(delta: float) -> void:
 		_times.clear()
 
 
+const PIECE: Array[String] = ["glass pane", "steel beam", "steel plate"]
+
+
 func _hint() -> String:
 	if not player.active:
 		return ""
@@ -429,9 +432,15 @@ func _hint() -> String:
 	if player.rifle:
 		return ""
 	if site.carrying(player.pid) >= 0:
+		var kind := site.holds(player.pid)
 		if worker.use.has("slot"):
-			return "[F]  Fit the pane"
-		return "[F]  Put it back" if worker.use.has("rack") else "[F]  Set the pane down"
+			var part: Plan.Part = site.plan.parts[worker.use.slot]
+			return "[F]  Fit the %s" % PIECE[kind] if site.fits(player.pid, part.id) else "%s     needs a %s" % [part.label, PIECE[part.piece()]]
+		if worker.use.get("rack", -1) == kind:
+			return "[F]  Take a second one" if site.can_hold(player.pid, kind) else "[F]  Put it back"
+		if worker.use.has("pane") and site.panes.has(worker.use.pane) and site.can_hold(player.pid, site.panes[worker.use.pane].kind):
+			return "[F]  Take a second one"
+		return "[F]  Set the %s down" % PIECE[kind]
 	if worker.use.has("thing") and site.field.things.has(worker.use.thing):
 		return _thing_hint(worker.use.thing)
 	if player.hauling:
@@ -446,11 +455,14 @@ func _hint() -> String:
 	if worker.use.has("zip"):
 		return "[F]  Ride the zip line"
 	if worker.use.has("rack"):
-		return "[F]  Take a glass pane" if site.panes.size() < Site.MAX_PANES else "%d loose panes are enough. Use those first" % Site.MAX_PANES
-	if worker.use.has("pane"):
-		return "[F]  Pick up the pane"
+		var steel: bool = worker.use.rack != Site.GLASS
+		var most := Site.MAX_STEEL if steel else Site.MAX_PANES
+		return "[F]  Take a %s" % PIECE[worker.use.rack] if site.loose(steel) < most else "%d loose %s are enough. Use those first" % [most, "steel parts" if steel else "panes"]
+	if worker.use.has("pane") and site.panes.has(worker.use.pane):
+		return "[F]  Pick up the %s" % PIECE[site.panes[worker.use.pane].kind]
 	if worker.use.has("slot"):
-		return "%s     needs a pane from the glass rack" % site.plan.parts[worker.use.slot].label
+		var part: Plan.Part = site.plan.parts[worker.use.slot]
+		return "%s     needs a %s from the %s rack" % [part.label, PIECE[part.piece()], "glass" if part.piece() == Site.GLASS else "steel"]
 	if worker.use.has("bench"):
 		return "[F]  Open workbench"
 	if worker.use.has("coffee"):

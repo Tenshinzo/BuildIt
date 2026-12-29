@@ -35,7 +35,8 @@ var tier := 0
 var action := -1                 ## -1 nichts, sonst das arbeitende Werkzeug
 var talking := false
 var swing := 9.0                 ## Zeit seit dem letzten Hammerschlag
-var carry := false               ## hält eine Glasscheibe, setzt panes.gd
+var carry := false               ## hält Glas oder Stahl, setzt panes.gd
+var load_kind := Site.GLASS      ## was davon
 var pane := Transform3D()        ## wo sie gerade ist, im Raum der Figur
 var hold := Transform3D(Basis(), Vector3(0, 0.22, -0.42))       ## wo sie beim Tragen hingehört
 var grip_at := Vector3.INF       ## fester Platz der rechten Hand (im Raum der Figur), für den eigenen Schatten
@@ -571,9 +572,11 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	free = free.lerp(Vector3(-0.07, -0.44, 0.22), _crouch).lerp(Vector3(0.10, -0.50, -0.16), _land)
 	free = free.lerp(Vector3(-0.34, 0.10 + 0.08 * sin(_time * 14.0), -0.12).lerp(Vector3(-0.36, -0.10, 0.06).lerp(Vector3(-0.15, -0.46, 0.14), _rise), _soar), _air).lerp(Vector3(0.09, 0.22, -0.06), _sit).lerp(Vector3(0.02, 0.18, -0.42), _climb)
 	hold = Transform3D(Basis(Vector3.RIGHT, -0.06), Vector3(0, hip.y - HIP + 0.24, -0.42 + minf(0.0, body.z.y) * 0.3))
+	if load_kind != Site.GLASS:
+		hold = Panes.before(load_kind, Vector3(0, hip.y - HIP + 1.02, -0.36))
 	var goal := from + free
 	if carry:
-		goal = pane * (Panes.GRIP * Vector3(-1, 1, 1))
+		goal = pane * (Panes.GRIPS[load_kind] * Vector3(-1, 1, 1))
 	var gun := _prop("Schubsgewehr", rifle)
 	if rifle:
 		_gun = Transform3D(Basis(Vector3.RIGHT, pitch), hip + body * SHOULDER + Vector3(-0.085, 0.045, 0) + aim * 0.30)
@@ -649,8 +652,8 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		_started = true
 		return
 	if carry:
-		_hand[1] = pane * Panes.GRIP
-		_arm.pose(from, _hand[1], pane.basis.y, pole)
+		_hand[1] = pane * Panes.GRIPS[load_kind]
+		_arm.pose(from, _hand[1], pane.basis * Panes.AXES[load_kind], pole)
 		_started = true
 		return
 	_tool.transform = x

@@ -9,8 +9,11 @@ const VERSION := 3          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3
 const HAMMER := 0
 const SAW := 1
 const SCREW := 2
-const PLACE := 3            ## eine Glasscheibe einsetzen, ohne Werkzeug
+const PLACE := 3            ## eine Glasscheibe oder ein Stahlteil einsetzen, ohne Werkzeug
+const WELD := 4             ## Nähte schweißen, mit dem Set, das neben dem eingesetzten Teil steht
 const PANE := Vector3(0.75, 1.76, 0.02)      ## Maße einer Scheibe
+const GIRDER := Vector3(2.60, 0.16, 0.12)    ## Maße eines Stahlträgers
+const SHEET := Vector3(1.30, 1.30, 0.03)     ## Maße einer Stahlplatte
 
 const HOUSE := &"house"
 const BIRDHOUSE := &"birdhouse"
@@ -42,6 +45,7 @@ class Part:
 	var cuts: Array[Dictionary] = []       ## Sägelinien in lokalen Koordinaten, je Sägegang eine
 	var was := 0.0                         ## Punkte vor Version 3, für alte Spielstände. 0 heißt unverändert
 	var screws: Array[Transform3D] = []    ## Schraubenkopf zeigt nach +Y
+	var seams: Array[Dictionary] = []      ## Schweißnähte {a, b, n}: Anfang, Ende und Normale in lokalen Koordinaten. Gegenüberliegende stehen nebeneinander
 	var plates: Array = []                 ## [Transform3D, Größe] der Beschläge
 	var solid := true                      ## Spieler stößt dagegen
 	var area := 0                          ## Bereich auf der Karte, siehe Plan.areas
@@ -53,6 +57,10 @@ class Part:
 		for s in steps:
 			sum += s.pts
 		return sum
+
+	## Was hier eingesetzt wird: Site.GLASS, BEAM oder PLATE
+	func piece() -> int:
+		return Site.BEAM if shape == &"girder" else (Site.PLATE if shape == &"sheet" else Site.GLASS)
 
 	## Die Sägelinie zu diesem Arbeitsgang, leer wenn hier nicht gesägt wird
 	func cut_of(step: int) -> Dictionary:
