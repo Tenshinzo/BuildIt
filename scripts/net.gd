@@ -7,6 +7,7 @@ extends Node
 signal changed                          ## Status oder Mitspieler geändert
 signal notice(text: String)
 signal welcomed(world: Dictionary)      ## Gast: Baustelle des Hosts mit Spielstand
+signal shoved(kind: int, from: int, to: int, dir: Vector3, end: Vector3)     ## Schuss oder Hammer-Schubs, to ist 0 ohne Treffer
 signal ended(why: String)               ## Verbindung weg oder abgelehnt
 
 enum { SOLO, JOINING, GUEST, HOST }
@@ -20,6 +21,7 @@ const FLUSH := 0.033                    ## Bau, höchstens 30 mal je Sekunde
 const REACH := 6.0                      ## so nah muss man zum Weitergeben sein, ohne "Zuwerfen"
 const VOICE_FULL := 4.0                 ## bis hier hört man Stimmen in voller Lautstärke
 const VOICE_END := 40.0                 ## ab hier gar nicht mehr
+const RADIO_FROM := 10.0                ## näher hört man sich auch beim Funken direkt
 
 ## Was nach dem Neuladen der Szene passieren soll: {"load": Kennung}, {"new": Name}, {"code": …} oder {"address": …, "port": …}
 static var next := {}
@@ -47,6 +49,8 @@ var _broken := []
 var _field := false              ## Kisten, Lampen, Robos oder Drohnen haben sich geändert
 var _owned := []
 var _purse := false
+var _shots := {}                        ## Host: [Spieler, Art] -> Zeit des letzten Schusses oder Schubsers
+var _hits := {}                         ## Host: Spieler -> Zeit, zu der er zuletzt getroffen wurde
 var _send_wait := 0.0
 var _flush_wait := 0.0
 var _clock_wait := 0.0
@@ -380,6 +384,86 @@ func _time(clock: float) -> void:
 		site.set_time(clock)
 
 
+# --- Schubsen ---
+
+## Ich habe geschossen oder mit dem Hammer geschubst. Anzeigen darf ich das gleich, ob es trifft, sagt der Host.
+func shove(kind: int, dir: Vector3, to: int, end: Vector3) -> void:
+	if state == GUEST:
+		_shove.rpc_id(1, kind, dir, to, end)
+	elif state == HOST:
+		_judge(player.pid, kind, dir, to, end)
+
+
+@rpc("any_peer", "reliable")
+func _shove(kind: int, dir: Vector3, to: int, end: Vector3) -> void:
+	var pid: int = _pids.get(multiplayer.get_remote_sender_id(), 0)
+	if state == HOST and mates.has(pid):
+		_judge(pid, kind, dir, to, end)
+
+
+func _judge(from: int, kind: int, dir: Vector3, to: int, end: Vector3) -> void:
+	var gun := kind == Prank.RIFLE
+	if site.peaceful or not dir.is_finite() or not end.is_finite() or absf(dir.length() - 1.0) > 0.01 or kind != Prank.HAMMER and not gun:
+		return
+	if gun and not site.has(from, "sn") or site.busy(from) or end.distance_to(_place(from)) > Prank.RANGE + 5.0:
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	if now - _shots.get([from, kind], -100.0) < (Prank.RELOAD if gun else Prank.WHACK_WAIT) - 0.3:      # etwas Luft für schwankende Laufzeit
+		return
+	_shots[[from, kind]] = now
+	if not _fair(from, gun, dir, to) or now - _hits.get(to, -100.0) < Prank.SAFE:
+		to = 0
+	if to != 0:
+		_hits[to] = now
+	for id: int in _pids:
+		_shoved.rpc_id(id, kind, from, to, dir, end)
+	shoved.emit(kind, from, to, dir, end)
+
+
+## Stimmt der gemeldete Treffer mit dem überein, was der Host sieht? Beide Figuren sind hier etwas veraltet.
+func _fair(from: int, gun: bool, dir: Vector3, to: int) -> bool:
+	if to == from or not people.has(to) or to != player.pid and (not mates.has(to) or mates[to].silent() > 1.5):
+		return false
+	var eye := _place(from) + Vector3(0, Player.EYE, 0)
+	var goal := _place(to) + Vector3(0, 0.95, 0)
+	var far := eye.distance_to(goal)
+	if far > (Prank.RANGE + 3.0 if gun else Prank.WHACK_REACH + 1.8):
+		return false
+	var speed: float = (player.velocity if to == player.pid else mates[to].robot.velocity).length()
+	var miss := goal.distance_to(eye + dir * maxf(0.0, (goal - eye).dot(dir)))
+	if miss > 1.6 + 0.35 * speed:
+		return false
+	var space := player.get_world_3d().direct_space_state
+	for up: float in [0.7, 0.0, -0.6]:       # freie Sicht auf Kopf, Bauch oder Beine
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, goal + Vector3(0, up, 0), 1)).is_empty():
+			return true
+	return false
+
+
+@rpc("authority", "reliable")
+func _shoved(kind: int, from: int, to: int, dir: Vector3, end: Vector3) -> void:
+	if state == GUEST and dir.is_finite() and end.is_finite():
+		shoved.emit(kind, from, to, dir, end)
+
+
+## Nur der Host stellt ein, ob geschubst werden darf.
+func set_peaceful(on: bool) -> void:
+	if state != SOLO and state != HOST:
+		return
+	site.peaceful = on
+	for id: int in _pids:
+		_peace.rpc_id(id, on)
+	changed.emit()
+
+
+@rpc("authority", "reliable")
+func _peace(on: bool) -> void:
+	if state == GUEST and on != site.peaceful:
+		site.peaceful = on
+		notice.emit("The host turned peaceful %s" % ("on" if on else "off"))
+		changed.emit()
+
+
 # --- Bewegung ---
 
 func _process(delta: float) -> void:
@@ -450,37 +534,47 @@ static func loudness(away: float) -> float:
 	return pow(1.0 - clampf((away - VOICE_FULL) / (VOICE_END - VOICE_FULL), 0.0, 1.0), 2.0)
 
 
-## Eigenes Sprachpaket verschicken. Es geht nur an die, die nah genug stehen.
-func speak(data: PackedByteArray) -> void:
+## Eigenes Sprachpaket verschicken. Es geht an die, die nah genug stehen, und mit gedrückter Funktaste an alle mit Funkgerät.
+func speak(data: PackedByteArray, radio := false) -> void:
 	if state == GUEST:
-		_voice.rpc_id(1, data)
+		_voice.rpc_id(1, data, radio)
 	elif state == HOST:
-		_spread_voice(player.pid, data)
+		_spread_voice(player.pid, data, radio)
 
 
 @rpc("any_peer", "unreliable", "call_remote", 2)
-func _voice(data: PackedByteArray) -> void:
+func _voice(data: PackedByteArray, radio: bool) -> void:
 	var pid: int = _pids.get(multiplayer.get_remote_sender_id(), 0)
 	if state != HOST or not mates.has(pid) or data.size() != VoiceCodec.BYTES:
 		return
-	_spread_voice(pid, data)
-	if _place(pid).distance_to(player.global_position) < VOICE_END:
-		_hear(pid, data)
+	_spread_voice(pid, data, radio)
+	var way := _way(pid, player.pid, radio)
+	if way >= 0:
+		_hear(pid, data, way == 1)
 
 
-func _spread_voice(from: int, data: PackedByteArray) -> void:
+## Wie eine Stimme ankommt: 0 direkt, 1 über Funk, -1 gar nicht
+func _way(from: int, to: int, radio: bool) -> int:
+	var far := _place(from).distance_to(_place(to))
+	if radio and far > RADIO_FROM and site.has(from, "wt") and site.has(to, "wt"):
+		return 1
+	return 0 if far < VOICE_END else -1
+
+
+func _spread_voice(from: int, data: PackedByteArray, radio: bool) -> void:
 	for id: int in _pids:
 		var to: int = _pids[id]
-		if to != from and _place(from).distance_to(_place(to)) < VOICE_END:
-			_voice_of.rpc_id(id, from, data)
+		var way := _way(from, to, radio) if to != from else -1
+		if way >= 0:
+			_voice_of.rpc_id(id, from, data, way == 1)
 
 
 @rpc("authority", "unreliable", "call_remote", 2)
-func _voice_of(from: int, data: PackedByteArray) -> void:
+func _voice_of(from: int, data: PackedByteArray, radio: bool) -> void:
 	if state == GUEST:
-		_hear(from, data)
+		_hear(from, data, radio)
 
 
-func _hear(from: int, data: PackedByteArray) -> void:
+func _hear(from: int, data: PackedByteArray, radio: bool) -> void:
 	if mates.has(from) and not muted.has(from):
-		mates[from].voice.push(data)
+		(mates[from].radio if radio else mates[from].voice).push(data)

@@ -67,7 +67,7 @@ func _draw() -> void:
 	modulate.a = _show
 	var n := _all.size()
 	var step := TAU / n
-	var gap := 0.018 if n > 1 else 0.0
+	var gap := 0.018 if n > 1 else 0.002      # ganz geschlossen ließe sich der Ring nicht füllen
 	for i in n:
 		var mid := i * step - PI * 0.5
 		var on := i == pick
@@ -184,3 +184,11 @@ func _icon(id: String, at: Vector2, ink: Color) -> void:
 		"if":        # Farbfilter
 			for q: Array in [[0, -10], [-11, 9], [11, 9]]:
 				ring.call(q[0], q[1], 15.0)
+		"sn":        # Schubsgewehr
+			line.call([[-34, 2], [-18, -2], [14, -2]])
+			line.call([[14, -2], [36, -2]], 5.0)
+			line.call([[-34, 2], [-34, 14], [-16, 6], [8, 6], [8, -2]])
+			line.call([[-10, 6], [-14, 20]])
+			line.call([[-14, -12], [8, -12]], 5.0)
+			line.call([[-8, -12], [-8, -2]], 2.5)
+			line.call([[2, -12], [2, -2]], 2.5)

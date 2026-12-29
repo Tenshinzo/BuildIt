@@ -15,6 +15,7 @@ const HOLD := REACH + 0.4                   ## angefangene Schnitte und Schraube
 const NAMES: Array[String] = ["Hammer", "Saw", "Screwdriver"]
 
 signal struck(perfect: bool)
+signal whacked(to: int)          ## Mitspieler mit dem Hammer geschubst
 signal fetched(material: int)
 signal bench_used
 signal coffee_used
@@ -41,6 +42,11 @@ var zone := Vector2(0.80, ZONE_END)          ## goldener Bereich der aktuellen S
 var too_far := false
 var cut := {}
 var swapping := 0.0              ## 1 bis 0, während das Werkzeug gewechselt wird
+var rough := false               ## Mitspieler schubsen ist erlaubt, setzt prank.gd
+var whack := 9.0                 ## Zeit seit dem letzten Schubs
+var whack_at := Vector3.ZERO
+var _whack_to := Vector3.UP
+var _mate_at := Vector3.INF      ## angesehene Stelle am Mitspieler
 var strikes := 0                 ## zählt die Schläge, damit Mitspieler sie sehen
 
 # Zahlen für die Auswertung am Ende
@@ -198,6 +204,12 @@ func press() -> void:
 		if use.has("slot"):
 			_glass_pressed()
 		return
+	if can_whack():
+		whack = 0.0
+		whack_at = _mate_at
+		_whack_to = player.cam.global_basis.z
+		whacked.emit(use.mate)
+		return
 	held = true
 	_press = 0.0
 	_grab = target
@@ -219,6 +231,12 @@ func press() -> void:
 			sounds.play("early")
 	if target >= 0 and not site.supplied(player.pid, tool):
 		_complain()
+
+
+## Der Hammer schubst nur, wenn hier gerade gar nichts zu bauen ist und der letzte Schlag eine Weile her ist.
+func can_whack() -> bool:
+	return rough and tool == Plan.HAMMER and swapping <= 0.0 and target < 0 and other < 0 and use.has("mate") and beat > 1.5 and whack > Prank.WHACK_WAIT \
+		and not player.rifle and not site.busy(player.pid) and player.cam.global_position.distance_to(_mate_at) < Prank.WHACK_REACH
 
 
 func release() -> void:
@@ -335,13 +353,14 @@ func _physics_process(_delta: float) -> void:
 		use = {"supply": u.collider.get_meta("supply")}
 	elif u and u.collider.has_meta("mate"):
 		use = {"mate": u.collider.get_meta("mate")}
+		_mate_at = u.position
 	elif u and u.collider.has_meta("rack"):
 		use = {"rack": true}
 	elif u and u.collider.has_meta("pane"):
 		use = {"pane": u.collider.get_meta("pane")}
 	elif u and u.collider.has_meta("part") and u.collider.collision_layer == Yard.USE_LAYER:
 		use = {"slot": u.collider.get_meta("part")}
-	if site.busy(player.pid):      # beide Hände voll
+	if site.busy(player.pid) or player.rifle:      # beide Hände voll
 		_set_target(-1)
 		_chain = false
 		return
@@ -382,6 +401,7 @@ func _process(delta: float) -> void:
 	stats.time += delta
 	beat += delta
 	_swing += delta
+	whack += delta
 	_press += delta
 	_by_hand -= delta
 	too_far = false
@@ -605,6 +625,8 @@ func use_pressed() -> void:
 ## Was die Figur gerade sichtbar tut, für Mitspieler: -1 oder das arbeitende Werkzeug
 func action() -> int:
 	if tool == Plan.HAMMER:
+		if whack < 0.7:
+			return tool
 		return tool if target >= 0 and _swing < BEAT * 1.6 else -1
 	return tool if working else -1
 
@@ -615,6 +637,8 @@ func tier(i := tool) -> int:
 
 ## Wo gearbeitet wird: Stelle, Normale und Richtung, damit Mitspieler das Werkzeug genau dort sehen
 func spot() -> Array[Vector3]:
+	if whack < 0.7 and tool == Plan.HAMMER:
+		return [whack_at, _whack_to, _up_basis(_whack_to).x]
 	if action() < 0 or target < 0:
 		return []
 	match tool:
@@ -659,6 +683,11 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 		size = 1.12 + 0.18 * away       # weiter weg etwas größer, damit man es noch gut sieht
 		quick = 40.0
 		goal = ToolPose.hammer(tier(), _hit, _normal, eye, side, _swing, size)
+	elif tool == Plan.HAMMER and whack < 0.55:
+		away = eye.distance_to(whack_at)
+		size = 1.12 + 0.18 * away
+		quick = 40.0
+		goal = ToolPose.hammer(tier(), whack_at, _whack_to, eye, side, whack, size)
 	elif sawing:
 		away = eye.distance_to(cut.pos)
 		size = 1.12 + 0.18 * away
@@ -690,7 +719,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
 	_size = lerpf(_size, size, k)
-	var full := player.loaded or player.pushing or player.hauling or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
+	var full := player.rifle or player.loaded or player.pushing or player.hauling or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
 	if full:
 		_swap = 1.0
 	for i in 3:
