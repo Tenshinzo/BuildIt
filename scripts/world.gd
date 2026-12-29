@@ -290,6 +290,7 @@ func apply_time(clock: float, all := true) -> void:
 	var top := Color(0.030, 0.050, 0.115).lerp(Color(0.10, 0.13, 0.30), dusk).lerp(Color(0.20, 0.38, 0.66).lerp(Color(0.16, 0.24, 0.50), warm), light)
 	var horizon := Color(0.085, 0.120, 0.215).lerp(Color(0.42, 0.33, 0.42), dusk).lerp(Color(0.74, 0.82, 0.90).lerp(Color(1.0, 0.62, 0.42), warm), light)
 	clouds.paint(top, horizon, Color(0.05, 0.06, 0.08).lerp(Color(0.16, 0.15, 0.11), light), sun.light_color.srgb_to_linear() * sun.light_energy, light)
+	clouds.sky.set_shader_parameter("moon", smoothstep(0.0, 0.03, minf(absf(clock - RISE), absf(clock - SET))) if night else -1.0)
 	env.ambient_light_energy = 1.0 + 0.8 * dusk * (1.0 - light)
 	_bounce.light_energy = 0.65 * light
 	_bounce.visible = quality == 2 and _dust.visible and light > 0.01
