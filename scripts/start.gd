@@ -6,6 +6,7 @@ extends PanelContainer
 signal play(what: Dictionary)      ## {"load": id}, {"new": Name}, {"code": …} oder {"address": …, "port": …}
 signal profile_changed
 signal settings
+signal voice                       ## Einstellungen zum Sprachchat
 signal invite                      ## Baustelle für Freunde öffnen
 signal close_site                  ## nicht mehr für Freunde offen
 signal kick(pid: int)
@@ -34,7 +35,6 @@ var _rows := VBoxContainer.new()
 var _status := UiKit.wrap("", 18, UiKit.BRASS, 520)
 var _near: VBoxContainer
 var _sure := ""
-var _meter: ProgressBar
 var _echo := VoiceOut.new()        ## Mikrofontest: sich selbst hören
 
 
@@ -78,7 +78,7 @@ func setup(n: Net, o: Online, l: Lan, m: Mic) -> void:
 			_echo.push(data))
 	if device in AudioServer.get_input_device_list():
 		AudioServer.input_device = device
-	_apply_voice()
+	apply_voice()
 	net = n
 	online = o
 	lan = l
@@ -118,8 +118,6 @@ func show_page(which: String) -> void:
 		_rows.remove_child(c)
 		c.queue_free()
 	lan.search(which == "join")
-	if mic.testing:
-		mic.set_testing(false)
 	call("_" + which)
 	_shrink.call_deferred()
 
@@ -133,8 +131,6 @@ func close() -> void:
 	visible = false
 	page = ""
 	lan.search(false)
-	if mic.testing:
-		mic.set_testing(false)
 
 
 # --- Bausteine ---
@@ -392,72 +388,13 @@ func _friends() -> void:
 				h.add_child(b)
 		if net.state == Net.HOST:
 			_button("Close for friends", func() -> void: close_site.emit())
-	_button("Voice chat", show_page.bind("voice"))
+	_button("Voice chat", func() -> void: voice.emit())
 	_button("Back to the site", func() -> void: back.emit())
 
 
 # --- Sprachchat ---
 
-func _apply_voice() -> void:
+func apply_voice() -> void:
 	mic.threshold = lerpf(0.12, 0.003, sqrt(sense))
 	mic.gain = pow(boost * 2.0, 1.5)
 	Sounds.set_voices(voices)
-
-
-func _voice() -> void:
-	_title("Voice chat", "Players near you hear you best, beyond %d m nobody does. The microphone is always off after starting the game. Press V on the site to switch it." % int(Net.VOICE_END))
-	var b := _button("", func() -> void: pass)
-	var text := func() -> void: b.text = "Microphone: %s" % ("On" if mic.enabled else "Off")
-	text.call()
-	b.disabled = not net.active()
-	b.pressed.connect(func() -> void:
-		mic.set_enabled(not mic.enabled)
-		text.call())
-	if b.disabled:
-		_rows.add_child(UiKit.label("It can be switched on once your site is open for friends.", 16, UiKit.MUTED))
-	var all := AudioServer.get_input_device_list()
-	var d := _button("Device: %s" % AudioServer.input_device, func() -> void: pass)
-	d.clip_text = true
-	d.pressed.connect(func() -> void:
-		device = all[(all.find(AudioServer.input_device) + 1) % all.size()]
-		AudioServer.input_device = device
-		d.text = "Device: %s" % device
-		save_profile())
-	d.disabled = all.size() < 2
-	for q in [["sense", "Sensitivity"], ["boost", "Microphone gain"], ["voices", "Other voices"]]:
-		var h := _line()
-		var l := UiKit.label(q[1], 19)
-		l.custom_minimum_size.x = 170
-		h.add_child(l)
-		var s := HSlider.new()
-		s.max_value = 1.0
-		s.step = 0.05
-		s.value = get(q[0])
-		s.focus_mode = Control.FOCUS_NONE
-		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		s.value_changed.connect(func(v: float) -> void:
-			set(q[0], v)
-			_apply_voice()
-			save_profile())
-		h.add_child(s)
-	var h := _line()
-	var t := UiKit.button("Test: hear myself", 18)
-	t.toggle_mode = true
-	t.toggled.connect(mic.set_testing)
-	h.add_child(t)
-	_meter = ProgressBar.new()
-	_meter.max_value = 1.0
-	_meter.step = 0.0
-	_meter.show_percentage = false
-	_meter.custom_minimum_size.y = 14
-	_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(_meter)
-	_rows.add_child(UiKit.label("Headphones prevent an echo.", 16, UiKit.MUTED))
-	_button("Back", show_page.bind("friends"))
-
-
-func _process(_delta: float) -> void:
-	if visible and page == "voice" and is_instance_valid(_meter):
-		_meter.value = mic.level

@@ -10,14 +10,15 @@ const HANDBOOK := [
 	["Saw", 1, "For beams, floorboards and planks. Uses wood. Hold the button and follow the bright dot with the crosshair. Staying close saws up to 50% faster."],
 	["Screwdriver", 2, "For brackets, boards and glass. Uses screws. Hold to turn, let go in the golden zone: the screw sits at once and the next one starts by itself. Click or let go in its golden zone to keep the streak going. Miss it and you have to press again for every screw."],
 	["Material", -1, "The hammer uses stone, the saw uses wood and the screwdriver uses screws. Sawing a part that is already in place is free. Supplies cost nothing and never run out, you only have to fetch them. With better tools you need fewer trips."],
-	["Glass", 3, "Panes come from the glass rack, one at a time. Carrying one fills both hands. Take it to the frame and press F, then screw it in. It breaks if you drop more than 1.2 metres. You can set panes down for later, up to 20 at once."],
-	["Steel", 4, "Beams and plates come from the steel rack. Carry them with both hands and press F to fit them, or to set them down. Steel never breaks. Upright posts go into the ground with the hammer, which needs no stone. Everything else is welded on: once a piece sits right, a welding set stands next to it: press F to pick it up, then hold the left mouse button and follow the red line with the crosshair. Stay right at the glowing tip and you weld up to 50% faster. If you walk away, your progress stays. The cart carries six pieces, and the crane brings more to a spot you mark."],
-	["Gadgets", -1, "Crates, lamps, the grappling hook and other devices share one slot. Hold the middle mouse button or press B to choose one, F uses it. When you look at something you can use, F is for that instead. Unequip in the wheel leaves F free of gadgets. At a crate, hold the left mouse button to take material for the tool in your hand and the right one to put it in. G picks up a crate and sets it down again. With a crate in your hands you can fill and empty it right at a supply pile, with the same mouse buttons."],
-	["Blueprint map", -1, "Press M on flat ground to roll it out, press M again or walk away to pack it up. Coloured parts can be worked on now, the colour shows the tool. Pale parts are finished."],
-	["Jetpack", -1, "Jump, let go of Space, then press and hold it again. The tank refills on the ground. With hover jets you stay in the air when you let go, and Ctrl brings you down. Shift gives a push forward with the afterburner."],
+	["Glass", 3, "Panes come from the glass rack, one at a time. Carrying one fills both hands. Take it to the frame and press {use}, then screw it in. It breaks if you drop more than 1.2 metres. You can set panes down for later, up to 20 at once."],
+	["Steel", 4, "Beams and plates come from the steel rack. Carry them with both hands and press {use} to fit them, or to set them down. A teammate can take the other end with {use}: then you both walk at normal speed. Steel never breaks. Upright posts go into the ground with the hammer, which needs no stone. Everything else is welded on: once a piece sits right, a welding set stands next to it: press {use} to pick it up, then hold the left mouse button and follow the red line with the crosshair. Stay right at the glowing tip and you weld up to 50% faster. If you walk away, your progress stays. The cart carries six pieces, and the crane brings more to a spot you mark."],
+	["Gadgets", -1, "Crates, lamps, the grappling hook and other devices share one slot. Hold {wheel} or press {next} to choose one, {use} uses it. When you look at something you can use, {use} is for that instead. Unequip in the wheel leaves {use} free of gadgets. At a crate, hold the left mouse button to take material for the tool in your hand and the right one to put it in. {carry} picks up a crate and sets it down again. With a crate in your hands you can fill and empty it right at a supply pile, with the same mouse buttons."],
+	["Blueprint map", -1, "Press {map} on flat ground to roll it out, press {map} again or walk away to pack it up. Coloured parts can be worked on now, the colour shows the tool. Pale parts are finished."],
+	["Jetpack", -1, "Jump, let go of {jump}, then press and hold it again. The tank refills on the ground. With hover jets you stay in the air when you let go, and {down} brings you down. {sprint} gives a push forward with the afterburner."],
 	["Robots", -1, "Every robot does one job and belongs to the player who bought it. It fetches its own material, stays out of the way of parts you are working on and earns for the shared purse. Without climbing feet it only reaches what can be done from the ground or the floor."],
-	["Talking", -1, "Press V to switch your microphone on or off. Players near you hear you. With a walkie-talkie, hold Q and everybody else who has one hears you across the whole site."],
-	["Chat", -1, "Press Enter to write to everybody on the site, no matter how far away they are. Enter sends the message, Esc closes the line."],
+	["Talking", -1, "Press {mic} to switch your microphone on or off. Players near you hear you. With a walkie-talkie, hold {radio} and everybody else who has one hears you across the whole site."],
+	["Chat", -1, "Press {chat} to write to everybody on the site, no matter how far away they are. Enter sends the message, Esc closes the line."],
+	["Markers", -1, "Look at a spot and press {mark}: everybody sees a sign there in your helmet colour, even through walls. On a blueprint map it works too, the sign then stands at the real place. Markers fade after a few seconds."],
 	["Shoving", -1, "Hold the hammer, stand close to a teammate and click: a harmless shove. It only works when you are not aiming at a part. The sniper rifle does the same from far away. Falling after a shove never hurts, and carried glass stays whole. The host can switch all of this off with Peaceful in the menu."],
 	["Money", -1, "You are paid in nuts for everything you build. Later sections pay better: the last one pays ten times as much as the first. In multiplayer all players earn into one shared purse. Most upgrades belong to the player who buys them, those marked \"for everybody\" work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
 ]
@@ -27,6 +28,8 @@ var pid := 1
 var _money := Purse.new(38)
 var _rank := UiKit.label("", 16, UiKit.MUTED)      ## Ausbaustufe der Werkbank
 var crew: Array = []             ## wer gerade mitbaut, für den Durchschnitt
+var _close := UiKit.button("", 17)
+var _pages: Array[Label] = []    ## Texte im Handbuch
 var _list := VBoxContainer.new()
 var _book := VBoxContainer.new()
 var _side := VBoxContainer.new()
@@ -55,7 +58,7 @@ func setup(s: Site, p: int) -> void:
 	_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	head.add_child(_rank)
 	head.add_child(_money)
-	var x := UiKit.button("Close  [F]", 17)
+	var x := _close
 	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x.pressed.connect(func() -> void: closed.emit())
 	head.add_child(x)
@@ -78,7 +81,10 @@ func setup(s: Site, p: int) -> void:
 	for h in HANDBOOK:
 		var v := VBoxContainer.new()
 		v.add_child(UiKit.sign_label(h[0], 24, Mats.TONES[h[1]].lerp(Color.WHITE, 0.25) if h[1] >= 0 else UiKit.BRASS))
-		v.add_child(UiKit.wrap(h[2], 19, UiKit.PAPER, 730))
+		var l := UiKit.wrap("", 19, UiKit.PAPER, 730)
+		l.set_meta("raw", h[2])
+		_pages.append(l)
+		v.add_child(l)
 		_book.add_child(v)
 	site.money_changed.connect(func(_m: float) -> void:
 		if visible:
@@ -90,6 +96,9 @@ func setup(s: Site, p: int) -> void:
 
 func open() -> void:
 	visible = true
+	_close.text = "Close  [%s]" % Keys.label("use")
+	for l in _pages:
+		l.text = Keys.text(l.get_meta("raw"))
 	_show_tab(_group != "")
 
 
@@ -169,7 +178,7 @@ func _effect(id: String) -> String:
 	var text: String = Upgrades.find(id).text
 	if id == "eg":
 		text += " You have it %d times." % site.players[pid].gold
-	return text
+	return Keys.text(text)
 
 
 func _fill() -> void:

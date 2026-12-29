@@ -100,13 +100,13 @@ func hint() -> String:
 	var site: Site = game.site
 	var p: Player = game.player
 	if site.field.hauling(p.pid) >= 0:
-		return "[G]  Set the crate down"
+		return "[{carry}]  Set the crate down"
 	if site.field.pushing(p.pid) >= 0:
-		return "[G]  Let go of the cart"
+		return "[{carry}]  Let go of the cart"
 	if game.prank.out:
 		return game.prank.hint()
 	if current == NONE:
-		return "No gadget selected      [Hold middle mouse]  Choose"
+		return "No gadget selected      [Hold {wheel}]  Choose"
 	var text: String = LIST[current]
 	match current:
 		"vk":
@@ -130,7 +130,7 @@ func hint() -> String:
 				text = "Recall to the workbench"
 		"if":
 			text = "Colour filter: %s" % ("on" if filter else "off")
-	return "%s%s%s" % ["" if game.worker.can_use() else "[F]  ", text, "      [Hold middle mouse]  Choose"]
+	return "%s%s%s" % ["" if game.worker.can_use() else "[{use}]  ", text, "      [Hold {wheel}]  Choose"]
 
 
 func _process(delta: float) -> void:
@@ -227,9 +227,9 @@ func _do(id: String) -> bool:
 			if ok:
 				game.sounds.play("set_steel" if id == "wl" else "take_wood")
 			elif id == "wl":
-				game.hud.toast("The cart is loaded or in use. Look at it and press G to push it")
+				game.hud.toast(Keys.text("The cart is loaded or in use. Look at it and press {carry} to push it"))
 			elif id == "vk":
-				game.hud.toast("All crates are in use. Look at one and press G to carry it")
+				game.hud.toast(Keys.text("All crates are in use. Look at one and press {carry} to carry it"))
 			return ok
 		"wk":
 			var h := _aim(40.0)

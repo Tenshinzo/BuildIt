@@ -164,7 +164,7 @@ func _build_belt() -> void:
 		cell.add_child(name_label)
 		row.add_child(pc)
 		_tools.append(pc)
-		_slots.append([name_label, n, icon])
+		_slots.append([name_label, n, icon, key])
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 12)
 	low.add_child(line)
@@ -306,7 +306,7 @@ func _remaining() -> String:
 func _process(delta: float) -> void:
 	if site == null:
 		return
-	var hint: String = gadgets.hint() if gadgets and player.active else ""
+	var hint: String = Keys.text(gadgets.hint()) if gadgets and player.active else ""
 	_gadget.show_gadget(gadgets.icon() if hint else "", hint)
 	if guide:
 		guide.lift(_gadget.height())
@@ -348,11 +348,12 @@ func _process(delta: float) -> void:
 		_slots[i][2].show_tool(i, site.tier(pid, i))
 		var bag: int = site.players[pid].bag[i]
 		_slots[i][0].text = tool_name(i)
+		_slots[i][3].text = Keys.label(["hammer", "saw", "screw"][i])
 		_slots[i][1].text = str(bag)
 		_slots[i][1].add_theme_color_override("font_color", UiKit.PAPER if site.supplied(pid, i) else UiKit.BAD)
 	_cap.text = "Bag  %d / %d" % [site.carried(pid), site.capacity(pid)]
 	_bag.queue_redraw()
-	_prompt.text = _hint()
+	_prompt.text = Keys.text(_hint())
 	if worker.can_whack():
 		_prompt.text += "     [Click]  Shove"
 	_pop = move_toward(_pop, 0.0, delta * 3.0)
@@ -366,10 +367,11 @@ func _voices() -> void:
 	_mic.visible = net != null and mic != null and net.active()
 	if not _mic.visible:
 		return
-	_mic.text = "[V]  Microphone off" if not mic.enabled else ("[V]  Microphone on   •))" if mic.sending else "[V]  Microphone on")
+	_mic.text = "[{mic}]  Microphone off" if not mic.enabled else ("[{mic}]  Microphone on   •))" if mic.sending else "[{mic}]  Microphone on")
 	if site.has(player.pid, "wt"):
-		_mic.text += "\n[Q]  On the radio" + ("   •))" if mic.sending else "") if player.on_air else "\n[Q]  Hold to use the radio"
-	_mic.text += "\n[Enter]  Chat"
+		_mic.text += "\n[{radio}]  On the radio" + ("   •))" if mic.sending else "") if player.on_air else "\n[{radio}]  Hold to use the radio"
+	_mic.text += "\n[{chat}]  Chat     [{mark}]  Marker"
+	_mic.text = Keys.text(_mic.text)
 	_mic.add_theme_color_override("font_color", UiKit.GOOD if player.on_air else UiKit.MUTED if not mic.enabled else (UiKit.GOOD if mic.sending else UiKit.PAPER))
 	for pid: int in _names:
 		if net.people.has(pid):
@@ -434,20 +436,22 @@ func _hint() -> String:
 		return ""
 	if worker.weld >= 0:
 		if worker.too_far and worker.weld_at.get("seam", -1) >= 0:
-			return "Step closer     [F]  Put the welding set back"
-		return "[Hold left mouse]  Follow the red line     [F]  Put the welding set back" if not player.arc else ""
+			return "Step closer     [{use}]  Put the welding set back"
+		return "[Hold left mouse]  Follow the red line     [{use}]  Put the welding set back" if not player.arc else ""
 	if site.carrying(player.pid) >= 0:
 		var kind := site.holds(player.pid)
 		if worker.use.has("cart"):
-			return "The cart is full" if site.field.load_of(worker.use.cart) >= Field.CART_ROOM else ("[F]  Put it on the cart" if kind != Site.GLASS else "The cart is for steel only")
+			return "The cart is full" if site.field.load_of(worker.use.cart) >= Field.CART_ROOM else ("[{use}]  Put it on the cart" if kind != Site.GLASS else "The cart is for steel only")
 		if worker.use.has("slot"):
 			var part: Plan.Part = site.plan.parts[worker.use.slot]
-			return "[F]  Fit the %s" % PIECE[kind] if site.fits(player.pid, part.id) else "%s     needs a %s" % [part.label, PIECE[part.piece()]]
+			return "[{use}]  Fit the %s" % PIECE[kind] if site.fits(player.pid, part.id) else "%s     needs a %s" % [part.label, PIECE[part.piece()]]
 		if worker.use.get("rack", -1) == kind:
-			return "[F]  Take a second one" if site.can_hold(player.pid, kind) else "[F]  Put it back"
+			return "[{use}]  Take a second one" if site.can_hold(player.pid, kind) else "[{use}]  Put it back"
 		if worker.use.has("pane") and site.panes.has(worker.use.pane) and site.can_hold(player.pid, site.panes[worker.use.pane].kind):
-			return "[F]  Take a second one"
-		return "[F]  Set the %s down" % PIECE[kind]
+			return "[{use}]  Take a second one"
+		if site.paired(player.pid):
+			return "[{use}]  Let go of your end"
+		return "[{use}]  Set the %s down%s" % [PIECE[kind], "     Slow alone. A teammate can take the other end" if site.slowed(player.pid) and net and net.mates else ""]
 	if worker.use.has("thing") and site.field.things.has(worker.use.thing):
 		return _thing_hint(worker.use.thing)
 	if player.hauling:
@@ -460,31 +464,33 @@ func _hint() -> String:
 	if worker.use.has("cart") and site.field.things.has(worker.use.cart):
 		var bag: Array = site.field.things[worker.use.cart].bag
 		var kind := site.field.on_cart(worker.use.cart, worker.use.kind)
-		return "Steel cart   %d beams, %d plates\n%s[G]  Push it" % [bag[0], bag[1], "[F]  Take a %s     " % PIECE[kind] if kind >= 0 else ""]
+		return "Steel cart   %d beams, %d plates\n%s[{carry}]  Push it" % [bag[0], bag[1], "[{use}]  Take a %s     " % PIECE[kind] if kind >= 0 else ""]
 	if worker.use.has("weld"):
-		return "%s     [F]  Take the welding set" % site.plan.parts[worker.use.weld].label
+		return "%s     [{use}]  Take the welding set" % site.plan.parts[worker.use.weld].label
 	if worker.use.has("lift"):
-		return "[F]  Move the lift"
+		return "[{use}]  Move the lift"
 	if worker.use.has("zip"):
-		return "[F]  Ride the zip line"
+		return "[{use}]  Ride the zip line"
 	if worker.use.has("rack"):
 		var steel: bool = worker.use.rack != Site.GLASS
 		var most := Site.MAX_STEEL if steel else Site.MAX_PANES
-		return "[F]  Take a %s" % PIECE[worker.use.rack] if site.loose(steel) < most else "%d loose %s are enough. Use those first" % [most, "steel parts" if steel else "panes"]
+		return "[{use}]  Take a %s" % PIECE[worker.use.rack] if site.loose(steel) < most else "%d loose %s are enough. Use those first" % [most, "steel parts" if steel else "panes"]
 	if worker.use.has("pane") and site.panes.has(worker.use.pane):
-		return "[F]  Pick up the %s" % PIECE[site.panes[worker.use.pane].kind]
+		return "[{use}]  Pick up the %s" % PIECE[site.panes[worker.use.pane].kind]
 	if worker.use.has("slot"):
 		var part: Plan.Part = site.plan.parts[worker.use.slot]
 		return "%s     needs a %s from the %s rack" % [part.label, PIECE[part.piece()], "glass" if part.piece() == Site.GLASS else "steel"]
 	if worker.use.has("bench"):
-		return "[F]  Open workbench"
+		return "[{use}]  Open workbench"
 	if worker.use.has("coffee"):
-		return "[F]  Have a coffee"
+		return "[{use}]  Have a coffee"
 	if worker.use.has("supply"):
 		var m: String = Yard.NAMES[worker.use.supply].to_lower()
 		if site.carried(player.pid) >= site.capacity(player.pid):
 			return "Bag is full     [Hold right mouse]  Put %s back" % m
 		return "[Hold left mouse]  Take %s     [Hold right mouse]  Put back" % m
+	if worker.use.has("end") and net and net.people.has(worker.use.end) and site.holds(worker.use.end) >= 0:
+		return "[{use}]  Help %s carry the %s" % [net.people[worker.use.end].name, PIECE[site.holds(worker.use.end)]]
 	if worker.use.has("mate") and net and net.people.has(worker.use.mate):
 		var to: int = worker.use.mate
 		var m: String = Yard.NAMES[worker.tool].to_lower()
@@ -507,7 +513,7 @@ func _hint() -> String:
 	if worker.other >= 0:
 		var a := site.act(worker.other)
 		if a >= 0:
-			return "%s     needs the %s  [%d]" % [site.plan.parts[worker.other].label, tool_name(a).to_lower(), a + 1]
+			return "%s     needs the %s  [%s]" % [site.plan.parts[worker.other].label, tool_name(a).to_lower(), Keys.label(["hammer", "saw", "screw"][a])]
 	return ""
 
 
@@ -522,9 +528,9 @@ func _thing_hint(id: int) -> String:
 	if player.hauling:           # von Kiste zu Kiste
 		return inside + "\n[Hold left mouse]  Load     [Hold right mouse]  Unload"
 	inside += "\n" + ("" if worker.target >= 0 else "[Hold left mouse]  Take %s     " % m) + "[Hold right mouse]  Put %s in" % m
-	inside += "     [G]  Carry"
+	inside += "     [{carry}]  Carry"
 	if site.shared.has("vx"):
-		inside += "\n[R]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")
+		inside += "\n[{drone}]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")
 	return inside
 
 

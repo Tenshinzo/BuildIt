@@ -105,7 +105,10 @@ func _ready() -> void:
 		await get_tree().process_frame
 	check(s.finished(), "Alles lässt sich fertig bauen")
 	await _wait(12.0)
-	check(not s.finished() and s.stage == 0 and s.has(1, "sb"), "Nach zehn Sekunden fängt es von vorn an, Upgrades bleiben")
+	check(game.board.visible and s.finished(), "Die Tafel wartet, bis man sie schließt")
+	game.board.closed.emit()
+	await _wait(1.0)
+	check(not s.finished() and s.stage == 0 and s.has(1, "sb"), "Danach fängt es von vorn an, Upgrades bleiben")
 	var again := first(Plan.SAW, "Arch")
 	check(again >= 0 and game.views[again]._extra != null, "Bogen ist wieder offen")
 	check(game.net.world_id == "" , "Die Testwelt wird nicht gespeichert")

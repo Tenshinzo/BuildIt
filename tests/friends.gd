@@ -75,8 +75,10 @@ func _ready() -> void:
 	p.active = false
 	s.show_page("friends")
 	await shot("friends")
-	s.show_page("voice")
+	s.close()
+	game.menu.open(true, "Audio")
 	await shot("voice")
+	game.menu.visible = false
 	s.close()
 	p.active = true
 	p.global_position = Vector3(3.0, 5.0, 27)

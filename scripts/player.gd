@@ -20,6 +20,10 @@ var lamp := SpotLight3D.new()
 var shade := BodyShadow.new()
 var active := true            ## false, solange ein Fenster offen ist
 var sensitivity := 1.0
+var invert := false
+var jumps := 0
+var tied := Vector3.INF        ## der Mitspieler am anderen Ende des Stahlteils, setzt panes.gd
+var tie := 0.0                 ## so weit steht man dabei auseinander
 var yaw := 0.0
 var pitch := 0.0
 var walked := 0.0
@@ -121,7 +125,7 @@ func _ready() -> void:
 func look(relative: Vector2) -> void:
 	relative *= lerpf(1.0, Prank.ZOOM / 74.0, zoom)
 	yaw -= relative.x * 0.0022 * sensitivity
-	pitch = clampf(pitch - relative.y * 0.0022 * sensitivity, -1.52, 1.52)
+	pitch = clampf(pitch - relative.y * 0.0022 * sensitivity * (-1.0 if invert else 1.0), -1.52, 1.52)
 
 
 ## Darf gerade etwas tun: kein Fenster offen und nicht benommen
@@ -148,10 +152,12 @@ func shake(amount: float) -> void:
 
 func speed() -> float:
 	var v := WALK * (1.1 if site.has(pid, "m0") else 1.0)
-	if site.has(pid, "m1") and Input.is_physical_key_pressed(KEY_SHIFT):
+	if site.has(pid, "m1") and Keys.down("sprint"):
 		v *= 1.5
 	if hauling or pushing:
 		v = minf(v, WALK) * 0.75
+	elif site.paired(pid):         # im Gleichschritt mit dem anderen
+		v = WALK
 	elif site.slowed(pid):         # Stahl ohne Magnetgriffe
 		v = minf(v, WALK) * 0.70
 	return v
@@ -159,7 +165,7 @@ func speed() -> float:
 
 func _physics_process(delta: float) -> void:
 	if settling:
-		settling = [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE, KEY_SHIFT, KEY_CTRL].any(func(k: Key) -> bool: return Input.is_physical_key_pressed(k))
+		settling = ["forward", "left", "back", "right", "jump", "sprint", "down"].any(Keys.down)
 	stun = maxf(stun - delta, 0.0)
 	sip = maxf(sip - delta, 0.0)
 	toss = maxf(toss - delta, 0.0)
@@ -172,13 +178,15 @@ func _physics_process(delta: float) -> void:
 		_free()
 	var dir := auto_move if stun <= 0.0 else Vector2.ZERO
 	if can_act():
-		dir += Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+		dir += Vector2(float(Keys.down("right")) - float(Keys.down("left")), float(Keys.down("back")) - float(Keys.down("forward")))
 	dir = dir.limit_length(1.0)
 	var want := Basis(Vector3.UP, yaw) * Vector3(dir.x, 0, dir.y) * speed()
+	if tied != Vector3.INF:
+		want = _keep_pace(want)
 	var flat := Vector3(velocity.x, 0, velocity.z).lerp(want, 1.0 - exp(-delta * (14.0 if is_on_floor() else 4.0)))
 	velocity.x = flat.x
 	velocity.z = flat.z
-	var jump := can_act() and Input.is_physical_key_pressed(KEY_SPACE) or auto_jump and stun <= 0.0
+	var jump := can_act() and Keys.down("jump") or auto_jump and stun <= 0.0
 	if not _ledge.is_empty():
 		_pull_up(delta)
 		return
@@ -192,11 +200,12 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		if jump:
 			velocity.y = JUMP
+			jumps += 1
 	else:
 		if jet > 0.0:
 			velocity.y = move_toward(velocity.y, 4.3, 24.0 * delta)
 		elif hovering:
-			velocity.y = move_toward(velocity.y, -3.0 if Input.is_physical_key_pressed(KEY_CTRL) else 0.0, 22.0 * delta)
+			velocity.y = move_toward(velocity.y, -3.0 if Keys.down("down") else 0.0, 22.0 * delta)
 		else:
 			velocity.y -= GRAVITY * delta
 		if jump and want.length() > 0.5 and _grab(want.normalized()):
@@ -238,6 +247,23 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < -5.0:
 		global_position = World.DEPOT
 		_top = global_position.y
+
+
+## Zu zweit tragen: Wer wegläuft, wird gebremst, und beide rücken sanft auf den richtigen Abstand.
+## Beide Seiten rechnen mit dem, was sie vom anderen sehen. Die Kraft ist so schwach, dass sich auch mit Verzögerung nichts aufschaukelt.
+func _keep_pace(want: Vector3) -> Vector3:
+	var to := Vector3(tied.x - global_position.x, 0, tied.z - global_position.z)
+	var far := to.length()
+	if far < 0.1:
+		return want
+	var n := to / far
+	var over := far - tie
+	var along := want.dot(n)
+	if along * over < 0.0:       # läuft in die falsche Richtung
+		want -= n * along * clampf(absf(over) / 1.4, 0.0, 1.0)
+	if absf(over) > 0.12:
+		want += n * clampf(over - signf(over) * 0.12, -0.9, 1.2) * 1.2
+	return want
 
 
 ## Im Sprung nach einer Kante greifen: Mauer, Balken, Dach oder Geländer
@@ -293,14 +319,14 @@ func _fly(delta: float, space: bool, want: Vector3) -> void:
 		elif flown and site.has(pid, "mh"):
 			hovering = true
 			fuel -= delta / tank * 0.08
-		var shift := Input.is_physical_key_pressed(KEY_SHIFT)
+		var shift := Keys.down("sprint")
 		if shift and not _shift and site.has(pid, "mn") and _dash <= 0.0 and want.length() > 0.5:
 			_dash = 0.45
 			_dash_dir = want.normalized()
 			flown = true
 			fuel -= 0.25
 			jetted.emit(true)
-	_shift = Input.is_physical_key_pressed(KEY_SHIFT)
+	_shift = Keys.down("sprint")
 	fuel = clampf(fuel, 0.0, 1.0)
 	if _dash > 0.0:
 		velocity.x = _dash_dir.x * 14.0

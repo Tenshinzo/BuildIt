@@ -9,6 +9,7 @@ const MOST_LEVELS := 2           ## so viele Ebenen passen nebeneinander, gezeig
 const LINE := Color(0.72, 0.89, 1.0)
 
 var game: Node
+var _cells: Array = []           ## gezeichnete Ebenen: {level, box, k, o}, um von der Karte in die Welt zu rechnen
 var _shapes: Array = []          ## je Bauteil die vier Ecken im Grundriss
 
 
@@ -57,6 +58,7 @@ func _draw() -> void:
 		total += d
 	_text(Vector2(LIST_X, 92), "%d %% built" % floori(100.0 * total / plan.total_points() + 0.001), 50, LINE)
 
+	_cells.clear()
 	var levels := _levels()
 	# Nebeneinander oder übereinander, je nachdem, wie die Zeichnung größer wird
 	var n := levels.size()
@@ -71,6 +73,48 @@ func _draw() -> void:
 		var cell := beside if a >= b else above
 		_level(levels[i], Rect2(Vector2(45, 115) + cell * (Vector2(i, 0) if a >= b else Vector2(0, i)), cell - Vector2(20, 20)))
 	_list(site, plan)
+	_draw_marks()
+
+
+## Die Stelle in der Welt zu einem Punkt auf der Zeichnung, null außerhalb der Grundrisse.
+## Auf einem Bauteil ist es dieses Bauteil, sonst der Boden der Ebene.
+func spot(at: Vector2, space: World3D) -> Variant:
+	for c: Dictionary in _cells:
+		if not c.box.has_point(at):
+			continue
+		var flat: Vector2 = (at - c.o) / c.k
+		var best: Plan.Part = null
+		for p: Plan.Part in game.plan.parts:
+			var y := p.xform.origin.y
+			if y >= c.level.from and y < c.level.to and _shapes[p.id].grow(0.05).has_point(flat) and (best == null or _shapes[p.id].get_area() < _shapes[best.id].get_area()):
+				best = p
+		if best:
+			return best.xform.origin
+		var top := Vector3(flat.x, minf(c.level.to, 12.0), flat.y)
+		var h := space.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top, Vector3(flat.x, -3.0, flat.y), 1))
+		return h.position if h else Vector3(flat.x, 0.0, flat.y)
+	return null
+
+
+## Markierungen der Spieler. Was außerhalb liegt, rutscht an den Rand der passenden Ebene.
+func _draw_marks() -> void:
+	for m: Dictionary in game.marks.list.values():
+		var cell := {}
+		for c: Dictionary in _cells:
+			if cell.is_empty() or m.at.y >= c.level.from - 0.05:
+				cell = c
+		if cell.is_empty():
+			continue
+		var at: Vector2 = cell.o + Vector2(m.at.x, m.at.z) * cell.k
+		at = at.clamp(cell.box.position + Vector2(20, 60), cell.box.end - Vector2(20, 10))
+		var a := Marks.shown(m)
+		var wave := fposmod(m.age, 1.1) / 1.1
+		draw_arc(at, 14.0 + 46.0 * wave, 0, TAU, 40, Color(m.color, a * (1.0 - wave)), 6.0, true)
+		var c := at - Vector2(0, 42)
+		for q: Array in [[Color(0, 0, 0, a), 27.0, 0.0], [Color(m.color, a), 21.0, 7.0]]:
+			draw_circle(c, q[1], q[0])
+			draw_colored_polygon(PackedVector2Array([at - Vector2(0, q[2]), c + Vector2(q[1] * 0.84, 10), c + Vector2(-q[1] * 0.84, 10)]), q[0])
+		draw_circle(c, 8, Color(0, 0, 0, a))
 
 
 ## Der Ausschnitt einer Ebene: alle ihre Bauteile mit etwas Rand
@@ -100,6 +144,7 @@ func _level(level: Dictionary, room: Rect2) -> void:
 	var bounds := _around(level)
 	var k := _scale(bounds, box.size)
 	var o := box.get_center() - bounds.get_center() * k
+	_cells.append({"level": level, "box": box, "k": k, "o": o})
 	for p: Plan.Part in game.plan.parts:
 		var y := p.xform.origin.y
 		if y < level.from or y >= level.to:

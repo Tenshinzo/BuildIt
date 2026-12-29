@@ -45,6 +45,7 @@ func _ready() -> void:
 func _show(n: String) -> void:
 	game.shop.visible = false
 	game.menu.visible = false
+	game.board.visible = false
 	game.start.visible = false
 	game.menu.tips = n == "guide"
 	game.guide.enabled = n == "guide"
@@ -65,8 +66,21 @@ func _show(n: String) -> void:
 		"first":
 			game.start.trained = false
 			game.start.show_page("main")
-		"worlds", "friends", "join", "voice", "graduate":
+		"game", "controls", "video", "audio", "team":
+			game.menu.open(true, n.capitalize())
+		"worlds", "friends", "join", "graduate":
 			game.start.trained = true
 			game.start.show_page(n)
+		"board", "board1":
+			var t: Tally = game.site.tally
+			t.clear()
+			t.time = 2843.0
+			var names := ["Tristan", "Mia", "Tom", "Lena", "Paul", "Ida", "Ben", "Zoe"]
+			var odd := ["falls", "idle", "shoves", "glass", "coffee", "marks", "jumps", "misses"]
+			for i in (1 if n == "board1" else 8):
+				t.named(100 + i, names[i], i)
+				for q: Array in [["parts", 40.0 - i * 4], ["nuts", 900.0 - i * 90], ["walk", 1200.0 + i * 130], ["perfect", 60.0 + i * 5], ["trips", 9.0 + i], ["idle", 70.0], ["falls", 1.0], [odd[i], [9.0, 610.0, 14.0, 4.0, 5.0, 17.0, 220.0, 90.0][i]]]:
+					t.add(100 + i, q[0], q[1])
+			game.board.open()
 		"banner":
 			game.hud.announce("Walls finished", "Next: Roof")

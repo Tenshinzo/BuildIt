@@ -21,7 +21,7 @@ Gebaut wird danach ein kleines Testhaus mit einem Raum. Jede Baustelle wird auto
 
 Mit Freunden (bis zu 8): Einer öffnet im Menü unter **Friends** seine Baustelle, die anderen wählen im Startbildschirm **Join friends**. Im selben Netz erscheint sie dort von selbst. Übers Internet geht es mit dem Einladungscode, der unter **Friends** steht (Vermittlung: `server/README.md`).
 
-Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspieler in voller Lautstärke, danach immer leiser, ab 40 m gar nicht mehr. Gerät, Empfindlichkeit, Lautstärke und ein Mikrofontest stehen unter **Friends → Voice chat**, einzelne Spieler lassen sich unter **Friends** nur für einen selbst stummschalten.
+Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspieler in voller Lautstärke, danach immer leiser, ab 40 m gar nicht mehr. Gerät, Empfindlichkeit, Lautstärke und ein Mikrofontest stehen im Menü unter **Audio**, einzelne Spieler lassen sich unter **Friends** nur für einen selbst stummschalten.
 
 | Taste | Wirkung |
 | --- | --- |
@@ -32,6 +32,8 @@ Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspiele
 | Linke / rechte Maustaste halten | Material nehmen / zurücklegen, in eine Kiste füllen oder einem Mitspieler geben. Mit einer Kiste in den Händen füllt und leert man diese |
 | F | Werkbank, Glas, Lift, Seilrutsche, Kaffee. Ist nichts davon da, das gewählte Gerät |
 | Mausradtaste halten | Gerät im Auswahlrad wählen, oben „Unequip“ (B wechselt der Reihe nach) |
+| X | Markierung setzen, auch auf der ausgerollten Karte. Alle sehen sie ein paar Sekunden lang |
+| F am Stahl eines Mitspielers | Das andere Ende nehmen, zu zweit geht es normal schnell. Noch einmal F lässt los |
 | G an einer Kiste | Kiste samt Inhalt tragen und wieder abstellen |
 | R an einer Kiste | Lieferungen der Drohnen für diese Kiste an oder aus |
 | Umschalt, C, E | Sprint, Scanner, Stirnlampe, wenn gekauft |
@@ -40,7 +42,9 @@ Sprachchat: Mit **V** schaltet man das Mikrofon ein. Bis 4 m hört man Mitspiele
 | V | Mikrofon an oder aus, nach jedem Start aus |
 | T | Zeit zwei Stunden vorstellen, nur in der Testwelt |
 | M | Blaupausen-Karte ausrollen und einrollen (Upgrade) |
-| Esc, F11 | Menü mit Grafikstufe und Tutorial, Vollbild |
+| Esc, F11 | Menü mit Tastenbelegung, Bild, Ton und Team, Vollbild |
+
+Alle Tasten außer Esc lassen sich im Menü unter **Controls** ändern.
 
 ## Technik
 
@@ -52,6 +56,8 @@ Godot 4.8, GDScript.
 - `scripts/net.gd` überträgt Bau, Kasse und Bewegung, `scripts/online.gd` verbindet über Einladungscode und WebRTC, `scripts/lan.gd` findet Baustellen im selben Netz. `scripts/mate.gd` zeigt einen Mitspieler, `scripts/robot.gd` ist die Figur.
 - `scripts/mic.gd` nimmt auf und blendet Stille aus, `scripts/voice_codec.gd` packt die Sprache (8 kB pro Sekunde), `scripts/voice_out.gd` spielt sie ab. Alle drei stammen aus Speed Game. Gesprochenes geht über den Host und nur an Spieler, die in Hörweite stehen. Aufgezeichnet wird nichts.
 - `scripts/reporter.gd` macht aus **Report a bug** im Menü ein Ticket auf GitHub, der Zugang dafür liegt nur in der Vermittlung (`server/README.md`).
+- `scripts/keys.gd` kennt alle Tasten. Texte schreiben sie als `{use}` oder `{carry}` und laufen vor der Anzeige durch `Keys.text()`, feste Buchstaben gehören in keinen Text.
+- `scripts/marks.gd` zeigt die Markierungen, `scripts/tally.gd` sammelt die Zahlen für die Tafel am Ende (`scripts/board.gd`).
 - `scripts/saves.gd` legt Spielstände unter `user://worlds` ab. Auch Gäste behalten eine Kopie, so kann jeder aus der Gruppe die Baustelle wieder öffnen.
 - Fertige Teile verlieren ihr Hologramm ganz, fertige Seitenwände verdecken beim Zeichnen, was dahinter liegt. Es gibt drei Grafikstufen.
 - `sounds/` enthält alle Geräusche. Wie sie entstehen, steht in `tools/sound/README.md`, Quellen und Lizenzen in `sounds/QUELLEN.md`.
@@ -70,6 +76,7 @@ godot --headless --path . -- run=climb                 klettern auf Mauer, Balke
 godot --headless --path . -- run=glass                 Glasscheiben tragen, abstellen, einsetzen, zerbrechen
 godot --headless --path . -- run=fixes           Feststecken, Schrauben an jedem Ende, fallendes Glas, Gerüst-Abbau
 godot --headless --path . -- run=prank user=host  Schubsen, Peaceful und Funkgerät, gleichzeitig mit user=mia und user=tom starten
+godot --headless --path . -- run=round user=host  Tasten, Markierungen, Tafel, Stahl zu zweit, gleichzeitig mit user=mia und user=tom starten
 godot --headless --path . -- run=play            Testspieler durch Tutorial, Lager und Werkbank
 godot --headless --path . -- run=sound           Geräusche, Untergrund, Raumklang
 godot --headless --path . -- run=report          Fehler melden, gegen einen Server auf dem eigenen PC

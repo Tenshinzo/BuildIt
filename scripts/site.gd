@@ -51,6 +51,7 @@ var peaceful := false                         ## niemand kann andere schubsen, s
 ## Lose Glasscheiben und Stahlteile: Nummer -> {kind: GLASS, BEAM oder PLATE, n: Stück in den Händen oder auf dem Stapel, by: Spieler oder 0, at: Mitte der Unterkante, wenn sie abgestellt ist,
 ## fall: Höhe, aus der sie gerade auf "at" fällt, t: seit wann, safe: kommt auf jeden Fall heil an}
 var panes := {}
+var tally := Tally.new()                       ## Werte für die Tafel am Ende
 var _next_pane := 1
 var shared := {}                               ## Upgrades, die auf der Baustelle stehen und für alle gelten
 var field := Field.new(self)                   ## Kisten, Lampen, Robos und alles andere, was herumsteht
@@ -500,6 +501,7 @@ func start_over() -> void:
 	turned.clear()
 	stage = 0
 	_hands.clear()
+	tally.clear()
 	for i in done.size():
 		part_changed.emit(i)
 
@@ -757,6 +759,7 @@ func _apply(pid: int, id: int, points: float, quality := 0.0, bot := false, scre
 	money += wage
 	if not bot:
 		earned += wage
+		tally.add(pid, "nuts", wage)
 	money_changed.emit(money)
 	part_changed.emit(id)
 	if is_done(id):
@@ -769,6 +772,8 @@ func _apply(pid: int, id: int, points: float, quality := 0.0, bot := false, scre
 		if has(pid, "tb") and not bot and done[id] >= BIG:
 			players[pid].double = BUILDER
 			_boost(pid)
+		if not bot:
+			tally.add(pid, "parts")
 		part_done.emit(id)
 		if tool == Plan.HAMMER and has(pid, "hk") and not _chain:
 			_chain = true            # ein Nachbar, der dadurch fertig wird, stößt nicht noch weitere an
@@ -850,16 +855,18 @@ func give(pid: int, to: int, material: int, count := 1) -> int:
 
 # --- Glas ---
 
-## Die Scheibe in den Händen dieses Spielers, sonst -1
+## Die Scheibe oder das Stahlteil in den Händen dieses Spielers, auch am anderen Ende, sonst -1
 func carrying(pid: int) -> int:
+	if pid == 0:
+		return -1
 	for id: int in panes:
-		if panes[id].by == pid:
+		if panes[id].by == pid or panes[id].with == pid:
 			return id
 	return -1
 
 
 static func _pane(by: int, at: Transform3D, fall := 0.0, safe := false, kind := GLASS, n := 1) -> Dictionary:
-	return {"kind": kind, "n": n, "by": by, "at": at, "fall": fall, "t": 0.0, "safe": safe}
+	return {"kind": kind, "n": n, "by": by, "with": 0, "at": at, "fall": fall, "t": 0.0, "safe": safe}
 
 
 ## Was dieser Spieler in den Händen hat: GLASS, BEAM oder PLATE, sonst -1
@@ -885,9 +892,47 @@ func loose(steel: bool) -> int:
 	return sum
 
 
+## Wer das andere Ende hält, 0 ohne
+func partner(pid: int) -> int:
+	var id := carrying(pid)
+	return 0 if id < 0 or panes[id].with == 0 else (panes[id].with if panes[id].by == pid else panes[id].by)
+
+
+func paired(pid: int) -> bool:
+	return partner(pid) != 0
+
+
+## Das freie Ende eines Stahlteils nehmen, das ein Mitspieler trägt. Beide sind dann gleichberechtigt.
+func pane_join(pid: int, to: int) -> bool:
+	var id := carrying(to)
+	if to == pid or busy(pid) or id < 0 or panes[id].kind == GLASS or panes[id].with != 0:
+		return false
+	if remote.is_valid():
+		remote.call(&"pane_join", [to])
+		return true
+	panes[id].with = pid
+	pane_changed.emit(id)
+	return true
+
+
+## Das eigene Ende loslassen, der andere trägt allein weiter. Wer schon allein trägt, behält das Teil.
+func pane_leave(pid: int) -> bool:
+	if not paired(pid):
+		return false
+	if remote.is_valid():
+		remote.call(&"pane_leave", [])
+		return true
+	var id := carrying(pid)
+	if panes[id].by == pid:
+		panes[id].by = panes[id].with
+	panes[id].with = 0
+	pane_changed.emit(id)
+	return true
+
+
 ## Geht man mit dem, was man trägt, langsamer?
 func slowed(pid: int) -> bool:
-	return holds(pid) > GLASS and not has(pid, "wm")
+	return holds(pid) > GLASS and not has(pid, "wm") and not paired(pid)
 
 
 ## Neue Scheibe, neuer Stahlträger oder neue Stahlplatte aus dem Gestell
@@ -950,6 +995,8 @@ func pane_drop(pid: int, at: Transform3D, fall := 0.0) -> bool:
 	if remote.is_valid():
 		remote.call(&"pane_drop", [at, fall])
 		return true
+	if panes[id].with != 0:
+		return pane_leave(pid)
 	panes[id] = _pane(0, at.orthonormalized(), clampf(fall, 0.0, 200.0), false, panes[id].kind, panes[id].n)
 	pane_changed.emit(id)
 	return true
@@ -1015,6 +1062,7 @@ func pane_break(pid: int, at: Transform3D) -> bool:
 		remote.call(&"pane_break", [at])
 		return true
 	panes.erase(id)
+	tally.add(pid, "glass")
 	pane_changed.emit(id)
 	pane_broken.emit(id, at)
 	return true
@@ -1053,7 +1101,7 @@ func pack_panes() -> Array:
 	var out := []
 	for id: int in panes:
 		var t: Transform3D = panes[id].at
-		out.append([id, panes[id].by, t.origin.x, t.origin.y, t.origin.z, t.basis.get_euler().y, panes[id].fall, panes[id].t, panes[id].safe, panes[id].kind, panes[id].n])
+		out.append([id, panes[id].by, t.origin.x, t.origin.y, t.origin.z, t.basis.get_euler().y, panes[id].fall, panes[id].t, panes[id].safe, panes[id].kind, panes[id].n, panes[id].with])
 	return out
 
 
@@ -1061,12 +1109,14 @@ func unpack_panes(list: Array) -> void:
 	var old := panes
 	panes = {}
 	for q: Variant in list:
-		if q is Array and q.size() in [6, 9, 11] and panes.size() < MAX_PANES + MAX_STEEL:
+		if q is Array and q.size() in [6, 9, 11, 12] and panes.size() < MAX_PANES + MAX_STEEL:
 			var id := int(q[0])
 			panes[id] = _pane(int(q[1]), Transform3D(Basis(Vector3.UP, float(q[5])), Vector3(q[2], q[3], q[4])))
-			if q.size() == 11:          # bis Version 0.3.1 gab es nur Glas
+			if q.size() >= 11:          # bis Version 0.3.1 gab es nur Glas
 				panes[id].kind = clampi(int(q[9]), GLASS, PLATE)
 				panes[id].n = clampi(int(q[10]), 1, 2)
+			if q.size() > 11 and panes[id].by != 0:
+				panes[id].with = int(q[11])
 			if q.size() > 6:
 				panes[id].fall = float(q[6])
 				panes[id].t = float(q[7])
@@ -1135,7 +1185,7 @@ func request(pid: int, what: StringName, a: Array) -> void:
 		return
 	var kinds := {&"work": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT, TYPE_INT], &"snap_screw": [TYPE_INT, TYPE_INT], &"take": [TYPE_INT, TYPE_INT],
 		&"put_back": [TYPE_INT, TYPE_INT], &"give": [TYPE_INT, TYPE_INT, TYPE_INT], &"buy": [TYPE_STRING],
-		&"pane_take": [TYPE_INT], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D, TYPE_FLOAT], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT],
+		&"pane_take": [TYPE_INT], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D, TYPE_FLOAT], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT], &"pane_join": [TYPE_INT], &"pane_leave": [],
 		&"weld": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT], &"spot_weld": [TYPE_INT, TYPE_INT], &"coffee": [], &"run_on": [TYPE_INT, TYPE_INT]}
 	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"stow": [TYPE_INT], &"unstow": [TYPE_INT, TYPE_INT], &"set_crane": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
 		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}
@@ -1216,7 +1266,7 @@ func to_dict() -> Dictionary:
 	for pid: int in players:
 		var p: Dictionary = players[pid]
 		who[str(pid)] = {"up": p.up.keys(), "bag": p.bag.duplicate(), "left": p.left.duplicate(), "gold": p.gold}
-	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "turns": _named(pack_turns(turned.keys())), "money": money, "clock": clock, "shared": shared.keys(), "panes": pack_panes(), "field": field.pack(), "wage": [earned, busy_for], "peaceful": peaceful, "players": who}
+	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "turns": _named(pack_turns(turned.keys())), "money": money, "clock": clock, "shared": shared.keys(), "panes": pack_panes(), "field": field.pack(), "wage": [earned, busy_for], "peaceful": peaceful, "players": who, "tally": tally.pack()}
 
 
 ## Schlüssel als Text, wie sie auch aus dem JSON zurückkommen
@@ -1276,4 +1326,5 @@ func from_dict(d: Dictionary) -> bool:
 		money += 200.0
 	field.retire_barrow()
 	_clear_scaffold()
+	tally.unpack(d.get("tally"), Array(done).any(func(v: float) -> bool: return v > 0.0))
 	return true

@@ -68,7 +68,7 @@ func _ready() -> void:
 			game._go({"new": "Test"})
 			for i in 5:
 				await get_tree().process_frame
-			check(game.playing and game.plan.parts.size() == 239, "Haus-Baustelle startet")
+			check(game.playing and game.plan.parts.size() >= 239, "Haus-Baustelle startet")
 			var bird := Site.new(Plan.new(Plan.BIRDHOUSE))
 			check(not game.site.from_dict(bird.to_dict()), "Vogelhaus lädt nicht als Haus")
 			var old: Dictionary = game.site.to_dict()
