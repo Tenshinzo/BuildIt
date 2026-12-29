@@ -18,6 +18,8 @@ const SHEET := Vector3(1.30, 1.30, 0.03)     ## Maße einer Stahlplatte
 const HOUSE := &"house"
 const BIRDHOUSE := &"birdhouse"
 const TEST := &"test"
+const STATION := &"station"
+const SITES: Array[StringName] = [HOUSE, STATION]          ## die Baustellen zur Auswahl, alle anderen Pläne sind Tutorial und Testwelt
 const TEST_WORLD := "res://scripts/dev/test_world.gd"      ## fehlt in jedem Export, siehe export_presets.cfg
 
 # Maße in Metern. Boden oben bei FLOOR, Mauerkrone bei STONE_TOP, Balkenlage bei PLATE.
@@ -52,6 +54,7 @@ class Part:
 	var high := -1                         ## 1: Robos brauchen Kletterfüße, 2: Schwebemodul, -1: nach der Höhe im Haus
 	var since := 1                         ## Version, seit der es das Teil gibt
 	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
+	var shy := false                       ## Hologramm erst zeigen, wenn man an dem Teil arbeiten kann
 
 	func total() -> float:
 		var sum := 0.0
@@ -81,6 +84,13 @@ var center := Vector3()                    ## Mitte der Baustelle
 var parts: Array[Part] = []
 ## Lohn in diesem Projekt, 1.0 ist das Tempo des Hauses. Für ein etwa zehnmal so großes Bauwerk ist rund 0.15 vorgesehen.
 var pay := 1.0
+var wages: Array[float] = Site.PAY         ## Muttern pro Punkt je Abschnitt
+var title := "house"                       ## wie das Bauwerk in Texten heißt
+# Das Gelände: Mitte und Radius der ebenen Fläche, dazu der festgetretene Bauplatz (Mitte und halbe Größe)
+var middle := Vector2(0, 10)
+var radius := 46.0
+var spot := Vector4(0, 0, 3.0, 3.6)
+var _firsts := {}
 
 
 ## Die Testwelt gibt es nur beim Start aus dem Projektordner.
@@ -91,12 +101,19 @@ static func has_test_world() -> bool:
 func _init(what := HOUSE) -> void:
 	kind = what
 	if kind == TEST:
+		title = "test block"
+		spot = Vector4(7.5, 5.0, 11.0, 10.0)      # um den Block in der Mitte und die Teile rechts daneben
 		load(TEST_WORLD).fill(self)
+		return
+	if kind == STATION:
+		Station.fill(self)
 		return
 	levels = [{"name": "Ground floor", "from": -1.0, "to": PLATE + 0.25}, {"name": "Roof", "from": PLATE + 0.25, "to": 30.0}]
 	if kind == BIRDHOUSE:
 		stages = ["Stand", "Walls", "Roof"]
 		center = Vector3(0, 0, 13.5)
+		title = "birdhouse"
+		spot = Vector4(center.x, center.z, 0.0, 0.0)
 		_birdhouse()
 		_areas_by_stage()
 		return
@@ -115,6 +132,18 @@ func _areas_by_stage() -> void:
 	areas = stages
 	for p in parts:
 		p.area = p.stage
+
+
+## Nummer des ersten Teils mit diesem Namen in diesem Abschnitt
+func first(label: String, stage: int) -> int:
+	var key := "%s%d" % [label, stage]
+	if not _firsts.has(key):
+		_firsts[key] = -1
+		for p in parts:
+			if p.label == label and p.stage == stage:
+				_firsts[key] = p.id
+				break
+	return _firsts[key]
 
 
 func total_points() -> float:
@@ -155,9 +184,9 @@ func _cross_cut(p: Part, dir: Vector3, stub := 0.22) -> void:
 	p.cuts.append({"mode": &"cross", "dir": dir, "stub": stub})
 
 
-## Sägen längs an der Kante, für Dielen und Bretter
-func _long_cut(p: Part, a: Vector3, b: Vector3, stub_dir: Vector3) -> void:
-	p.cuts.append({"mode": &"long", "a": a, "b": b, "dir": stub_dir})
+## Sägen längs an der Kante, für Dielen und Bretter. "face" ist die Seite, auf der die Linie liegt.
+func _long_cut(p: Part, a: Vector3, b: Vector3, stub_dir: Vector3, face := Vector3.UP) -> void:
+	p.cuts.append({"mode": &"long", "a": a, "b": b, "dir": stub_dir, "face": face})
 
 
 ## Sägen im Bogen, für die Form "arch": der Schnitt folgt der gewölbten Oberkante

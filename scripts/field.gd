@@ -12,6 +12,7 @@ const LAMP := 2
 const MAST := 3
 const CART := 4                ## Stahlwagen, bag ist hier [Träger, Platten, Scheiben]
 const CART_ROOM := 6
+const CAR := 5                 ## Kiste auf der Draisine am Bahnhof, fährt auf Gleis 1 hin und her
 const CRANE := Vector3(-9.0, 0, 25.0)          ## Fuß des Krans, neben dem Lager
 const CRANE_FAR := 38.0        ## so weit reicht er
 const CRANE_PILE := 4          ## so viele Stücke dürfen an der Stelle warten
@@ -63,6 +64,11 @@ func count(kind: int) -> int:
 	return n
 
 
+## Der Bauplan wurde ausgetauscht.
+func forget_plan() -> void:
+	_waits.clear()
+
+
 func most(kind: int) -> int:
 	match kind:
 		CRATE: return 0 if not site.shared.has("vk") else (3 if site.shared.has("vb") else 1)
@@ -72,6 +78,8 @@ func most(kind: int) -> int:
 
 
 func room(id: int) -> int:
+	if things[id].kind == CAR:
+		return 90
 	return 100 if site.shared.has("vb") else 60
 
 
@@ -323,9 +331,14 @@ func set_auto(_pid: int, id: int, on: bool) -> bool:
 	return true
 
 
+## Kisten und die Ladefläche der Draisine
+func holds_stock(id: int) -> bool:
+	return things.has(id) and things[id].kind in [CRATE, CAR]
+
+
 ## Aus einer Kiste in die Tasche. Wer selbst eine Kiste trägt, lädt in diese um.
 func unload(pid: int, id: int, material: int, many := 1) -> int:
-	if not things.has(id) or things[id].kind != CRATE or hauling(pid) == id or site.carrying(pid) >= 0 or pushing(pid) >= 0:
+	if not holds_stock(id) or hauling(pid) == id or site.carrying(pid) >= 0 or pushing(pid) >= 0:
 		return 0
 	var n := mini(mini(many, things[id].bag[material]), site.space(pid))
 	if n <= 0:
@@ -340,7 +353,7 @@ func unload(pid: int, id: int, material: int, many := 1) -> int:
 
 
 func fill(pid: int, id: int, material: int, many := 1) -> int:
-	if not things.has(id) or things[id].kind != CRATE or hauling(pid) == id:
+	if not holds_stock(id) or hauling(pid) == id:
 		return 0
 	var n := mini(mini(many, site.stock(pid)[material]), room(id) - load_of(id))
 	if n <= 0:
@@ -400,7 +413,7 @@ func clear_scaffold() -> void:
 
 
 func call_lift(_pid: int, side: int) -> bool:
-	if not lift_ready() or side < 0 or side > 1:
+	if side < 0 or side > 1 or not lift_ready() and not (side == 0 and has_car()):
 		return false
 	if site.remote.is_valid():
 		site.remote.call(&"call_lift", [side])
@@ -408,6 +421,18 @@ func call_lift(_pid: int, side: int) -> bool:
 	lifts[side] = not lifts[side]
 	changed.emit()
 	return true
+
+
+## Steht die Draisine schon auf Gleis 1?
+func has_car() -> bool:
+	return count(CAR) > 0
+
+
+## Sie kommt von selbst, sobald das Gleis fertig ist.
+func _roll_out() -> void:
+	if not has_car() and Station.car_ready(site):
+		_put(CAR, Transform3D(Basis(), Station.car_at(false)))
+		changed.emit()
 
 
 func order(pid: int, at: Vector3) -> bool:
@@ -486,6 +511,7 @@ func tick(delta: float) -> void:
 	_roster -= delta
 	if _roster <= 0.0:
 		_roster = 1.0
+		_roll_out()
 		_enlist()
 	for key: String in bots:
 		_run(bots[key], delta)
@@ -743,6 +769,8 @@ func _inside(p: Plan.Part) -> bool:
 ## Wo der Robo steht, wenn er an diesem Teil arbeitet
 func spot(p: Plan.Part) -> Vector3:
 	var o := p.xform.origin
+	if site.plan.kind == Plan.STATION:
+		return Station.spot(site, p)
 	if site.plan.kind != Plan.HOUSE:
 		return Vector3(o.x, 0.0 if p.high < 0 else floorf(o.y), o.z + 0.9)
 	if aside(p):         # steht oder schwebt unter dem Dach des Unterstands
@@ -778,12 +806,12 @@ static func _roof_spot(p: Plan.Part) -> Vector3:
 
 ## Nur am Firstbalken gibt es noch nichts, worauf er stehen könnte.
 static func stands(p: Plan.Part) -> bool:
-	return p.label != "Ridge beam" and not (aside(p) and p.high == 2)
+	return p.label not in ["Ridge beam", "Roof board"] and not (aside(p) and p.high == 2)
 
 
 ## An der Wand hält er sich mit den Kletterfüßen fest. In der Testwelt steht er auf den Plattformen.
 static func hangs(p: Plan.Part, kind: StringName) -> bool:
-	return kind == Plan.HOUSE and height(p) == 1
+	return kind in Plan.SITES and height(p) == 1
 
 
 static func _outward(o: Vector3) -> Vector3:
@@ -841,6 +869,8 @@ func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 		return PackedVector3Array([from, to])
 	if site.plan.kind == Plan.TEST:
 		return _across(from, to)
+	if site.plan.kind == Plan.STATION:
+		return Station.route(site, from, to)
 	if minf(from.y, to.y) > ROOF:
 		if from.x * to.x < -0.05:                # über den First auf die andere Seite
 			return PackedVector3Array([from, Vector3(0, RIDGE + 0.05, (from.z + to.z) * 0.5), to])
@@ -954,7 +984,7 @@ func unpack(a: Array, moving: Array = []) -> void:
 		crane = {"at": Transform3D(Basis(Vector3.UP, float(a[3][3])), Vector3(a[3][0], a[3][1], a[3][2])), "t": clampf(float(a[3][4]), 0.0, 30.0), "kind": clampi(int(a[3][5]), -1, Site.PLATE)}
 	if a.size() in [3, 4] and a[0] is Array and a[1] is Array and a[2] is Array:
 		for q: Variant in a[0]:
-			if q is Array and q.size() in [10, 11] and int(q[1]) >= 0 and int(q[1]) <= CART and things.size() < 40:
+			if q is Array and q.size() in [10, 11] and int(q[1]) >= 0 and int(q[1]) <= CAR and things.size() < 40:
 				var at := Vector3(q[3], q[4], q[5])
 				if _sane(at):
 					things[int(q[0])] = {"kind": int(q[1]), "by": int(q[2]), "at": Transform3D(Basis(Vector3.UP, float(q[6])), at), "bag": [maxi(0, int(q[7])), maxi(0, int(q[8])), maxi(0, int(q[9]))], "auto": q.size() < 11 or bool(q[10])}

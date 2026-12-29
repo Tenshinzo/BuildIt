@@ -6,6 +6,7 @@ extends Node3D
 const BOT_SIZE := 0.55
 const LIFT_SPEED := 1.5
 const VISITORS := 3
+const CAR_LAYER := 64            ## nur Spieler stoßen an die Draisine. Abgestelltes landet nie darauf, es bliebe sonst in der Luft stehen
 
 var game: Node
 var site: Site
@@ -176,6 +177,11 @@ func _refresh() -> void:
 			_views[id].node.queue_free()
 			_views.erase(id)
 	for id: int in f.things:
+		if f.things[id].kind == Field.CAR:
+			if _car.is_empty():
+				_build_car(id)
+			_fill(_car, f.things[id].bag, f.room(id))
+			continue
 		if not _views.has(id):
 			_views[id] = _build(id, f.things[id])
 		var v: Dictionary = _views[id]
@@ -358,7 +364,94 @@ func _sink_lifts() -> void:
 	_lifts.clear()
 
 
+# --- Draisine ---
+
+var _car := {}                   ## {deck, lever, wheels, fill, sound, x}, x: Weg ab dem Kopf von Bahnsteig 1
+
+func _build_car(id: int) -> void:
+	var deck := AnimatableBody3D.new()
+	deck.collision_layer = CAR_LAYER
+	deck.collision_mask = 0
+	deck.sync_to_physics = false
+	deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	var c := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(3.4, 0.30, 2.7)
+	c.shape = b
+	c.position.y = Station.CAR_DECK - 0.15
+	deck.add_child(c)
+	_show(deck, _mesh("car_wood", func(k: MeshKit) -> void:
+		for i in 9:
+			k.box(Vector3(-1.51 + i * 0.3775, Station.CAR_DECK - 0.03, 0), Vector3(0.366, 0.06, 2.7), Basis(), 0.006, Vector2(i * 0.4, i * 0.9))
+		for z: float in [-0.62, 0.62]:
+			k.box(Vector3(0, Station.CAR_DECK - 0.15, z), Vector3(3.2, 0.18, 0.14), Basis(), 0.01)
+		for x: float in [0.75, 1.55]:              # Ladekasten
+			k.box(Vector3(x, Station.CAR_DECK + 0.19, 0), Vector3(0.04, 0.38, 1.5), Basis(), 0.006)
+		for z: float in [-0.75, 0.75]:
+			k.box(Vector3(1.15, Station.CAR_DECK + 0.19, z), Vector3(0.84, 0.38, 0.04), Basis(), 0.006)), Mats.build(&"offcut"))
+	_show(deck, _mesh("car_steel", func(k: MeshKit) -> void:
+		for x: float in [-1.05, 1.05]:
+			k.tube(PackedVector3Array([Vector3(x, 0.70, -0.78), Vector3(x, 0.70, 0.78)]), 0.035, 10)
+			for z: float in [-0.62, 0.62]:
+				k.box(Vector3(x, 0.70, z), Vector3(0.20, 0.16, 0.16), Basis(), 0.01)
+		for z: float in [-0.16, 0.16]:             # Bock für den Pumphebel
+			k.box(Vector3(-0.45, Station.CAR_DECK + 0.42, z), Vector3(0.10, 0.84, 0.05), Basis(), 0.008)
+		k.box(Vector3(-0.45, Station.CAR_DECK + 0.02, 0), Vector3(0.50, 0.04, 0.50), Basis(), 0.006)), Mats.graphite())
+	var wheels := []
+	for x: float in [-1.05, 1.05]:
+		for z: float in [-0.74, 0.74]:
+			wheels.append(_show(deck, _mesh("car_wheel", func(k: MeshKit) -> void:
+				k.lathe(Vector3.ZERO, [Vector2(0.0, -0.05), Vector2(0.155, -0.05), Vector2(0.17, -0.04), Vector2(0.17, 0.03), Vector2(0.0, 0.03)], 28)
+				for i in 5:
+					k.box(Basis(Vector3.UP, TAU * i / 5.0) * Vector3(0.09, 0.035, 0), Vector3(0.11, 0.02, 0.035), Basis(Vector3.UP, TAU * i / 5.0), 0.004)), Mats.dark(), Transform3D(Basis(Vector3.RIGHT, PI * 0.5 * signf(z)), Vector3(x, 0.70, z))))
+	var lever := Node3D.new()
+	lever.position = Vector3(-0.45, Station.CAR_DECK + 0.80, 0)
+	deck.add_child(lever)
+	_show(lever, _mesh("car_lever", func(k: MeshKit) -> void:
+		k.tube(PackedVector3Array([Vector3(-0.80, 0.04, 0), Vector3(0, 0.0, 0), Vector3(0.80, 0.04, 0)]), 0.032, 10)
+		for x: float in [-0.80, 0.80]:
+			k.tube(PackedVector3Array([Vector3(x, 0.04, -0.42), Vector3(x, 0.04, 0.42)]), 0.024, 10)), Mats.safety())
+	_body(deck, Vector3(-0.45, Station.CAR_DECK + 0.45, 0), Vector3(1.7, 0.95, 0.9), Yard.USE_LAYER, "lift", 0)
+	_body(deck, Vector3(1.15, Station.CAR_DECK + 0.20, 0), Vector3(0.84, 0.42, 1.54), Yard.USE_LAYER | CAR_LAYER, "thing", id)
+	_car = {"deck": deck, "lever": lever, "wheels": wheels, "x": 1.0 if site.field.lifts[0] else 0.0}
+	var box := Node3D.new()
+	box.position = Vector3(1.15, Station.CAR_DECK, 0)
+	box.rotation.y = PI * 0.5
+	deck.add_child(box)
+	_car.fill = _heaps(box, Vector3(1.40, 0.40, 0.70), 0.02)
+	_car.sound = MoveSound.new()
+	deck.add_child(_car.sound)
+	_car.sound.setup(game.sounds, "cart_loop")
+	deck.position = Station.car_at(false).lerp(Station.car_at(true), _car.x)
+	add_child(deck)
+
+
+## Fährt mit sanftem Anfahren und Bremsen zum anderen Ende. Bei jedem Mitspieler rechnet das eigene Bild, das Ziel kommt vom Host.
+func _roll(delta: float) -> void:
+	var from := Station.car_at(false)
+	var to := Station.car_at(true)
+	var far := from.distance_to(to)
+	var at: float = _car.x * far
+	var goal := far if site.field.lifts[0] else 0.0
+	var speed: float = _car.get("speed", 0.0)
+	var left := goal - at
+	var most := minf(Station.CAR_SPEED, sqrt(2.0 * 5.0 * absf(left))) * signf(left)
+	speed = move_toward(speed, most, 5.0 * delta) if absf(left) > 0.02 else 0.0
+	if absf(left) <= 0.02:
+		at = goal
+	at = clampf(at + speed * delta, 0.0, far)
+	_car.speed = speed
+	_car.x = at / far
+	(_car.deck as Node3D).position = from.lerp(to, _car.x)
+	_car.sound.move(absf(speed) / Station.CAR_SPEED)
+	for w: Node3D in _car.wheels:
+		w.global_rotate(Vector3.BACK, speed * delta / 0.17 * (1.0 if to.x < from.x else -1.0))
+	(_car.lever as Node3D).rotation.z = 0.28 * sin(at * 1.4)
+
+
 func _physics_process(delta: float) -> void:
+	if not _car.is_empty():
+		_roll(delta)
 	for i in _lifts.size():
 		var goal := Field.DECK - 0.04 if site.field.lifts[i] else 0.08
 		if absf(_lifts[i].position.y - goal) > 0.001:
@@ -844,11 +937,13 @@ func _move_guests(delta: float) -> void:
 	for g: Dictionary in _guests:
 		var r: Robot = g.robot
 		var before := r.global_position
-		var look := Vector3(0, 1.8, 0) - before
+		var look := (site.plan.center if site.plan.kind == Plan.STATION else Vector3.ZERO) + Vector3(0, 1.8, 0) - before
 		if g.rest > 0.0:
 			g.rest -= delta
 			if g.rest <= 0.0:
 				var spots := [Vector3(-4.9, 0, 6.2), Vector3(4.9, 0, 6.2), Vector3(5.0, 0, -5.2), Vector3(-5.0, 0, -5.2), Vector3(1.5, 0, 18.0), Vector3(-0.6, 0, 19.0)]
+				if site.plan.kind == Plan.STATION:
+					spots = Station.views()
 				if site.stage >= 3 and site.plan.kind == Plan.HOUSE:
 					spots.append_array([Vector3(0.0, Plan.FLOOR, 0.8), Vector3(-1.2, Plan.FLOOR, -1.6)])
 				g.path = site.field.route(before, spots[randi() % spots.size()] + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)))

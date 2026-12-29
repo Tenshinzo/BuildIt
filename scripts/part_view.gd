@@ -92,7 +92,7 @@ func _stub(cut: Dictionary, mat: Material = null) -> MeshInstance3D:
 func refresh() -> void:
 	var step := site.step(part.id)
 	var open := site.is_open(part.id)
-	visible = not part.late or part.stage <= site.stage
+	visible = (not part.late or part.stage <= site.stage) and (not part.shy or open or step > 0 or preview)
 	if preview and step < part.steps.size():
 		_solid.visible = true
 		_holo.visible = false
@@ -319,7 +319,7 @@ func cut_spot(eye: Vector3) -> Dictionary:
 	var cut := part.cut_of(step)
 	var t := site.step_progress(part.id, step)
 	if cut.mode != &"cross":
-		var n := Vector3.BACK if part.shape in [&"arch", &"door", &"frame", &"birdfront", &"birdback"] else Vector3.UP
+		var n: Vector3 = Vector3.BACK if part.shape in [&"arch", &"door", &"frame", &"birdfront", &"birdback"] else cut.get("face", Vector3.UP)
 		if n == Vector3.BACK and to_local(eye).z < 0.0:
 			n = Vector3.FORWARD
 		var at := _on_line(cut, t)

@@ -98,7 +98,7 @@ func _ready() -> void:
 	c.position.y = 0.89
 	add_child(c)
 	collision_layer = 0
-	collision_mask = 1
+	collision_mask = 1 | Gear.CAR_LAYER
 	floor_max_angle = deg_to_rad(50)
 	floor_snap_length = 0.25
 	cam.top_level = true
@@ -232,21 +232,27 @@ func _physics_process(delta: float) -> void:
 	if air and is_on_floor() and _top - global_position.y > FALL:
 		stun = clampf(1.6 + (_top - global_position.y) * 0.35, 2.4, 4.0)
 		crashed.emit(_top - global_position.y)
-	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	var moved := Vector2(global_position.x - before.x, global_position.z - before.z)
+	if is_on_floor():                # auf der Draisine zählt nur, was man selbst geht
+		moved -= Vector2(get_platform_velocity().x, get_platform_velocity().z) * delta
+	_walk(moved.length())
+	# Auf der Baustelle bleiben
+	var c := Vector2(global_position.x, global_position.z) - World.middle
+	if c.length() > World.radius - 8.0:
+		c = c.limit_length(World.radius - 8.0) + World.middle
+		global_position = Vector3(c.x, global_position.y, c.y)
+	if global_position.y < -5.0:
+		global_position = World.DEPOT
+		_top = global_position.y
+
+
+func _walk(moved: float) -> void:
 	walked += moved
 	if is_on_floor():
 		_stride += moved
 		if _stride > 1.9:
 			_stride = 0.0
 			stepped.emit()
-	# Auf der Baustelle bleiben
-	var c := Vector2(global_position.x, global_position.z - 10.0)
-	if c.length() > World.RADIUS - 8.0:
-		c = c.limit_length(World.RADIUS - 8.0)
-		global_position = Vector3(c.x, global_position.y, c.y + 10.0)
-	if global_position.y < -5.0:
-		global_position = World.DEPOT
-		_top = global_position.y
 
 
 ## Zu zweit tragen: Wer wegläuft, wird gebremst, und beide rücken sanft auf den richtigen Abstand.

@@ -22,7 +22,7 @@ signal paid(kind: String, amount: float)       ## Geld, das nicht direkt aus der
 const FORMAT := 1
 const RATE := [[1.0, 1.7, 2.8, 4.5, 7.0], [0.65, 1.0, 1.5, 2.2, 3.4], [0.65, 1.0, 1.5, 2.2, 3.4], [], [1.0, 1.5, 2.3]]     ## Punkte pro Sekunde je Tätigkeit und Stufe
 const TOOL_UPGRADE := [["h2", "h3", "h4", "h5"], ["s2", "s3", "s4", "s5"], ["d2", "d3", "d4", "d5"]]
-const PAY: Array[float] = [0.7, 1.6, 3.5, 7.0, 9.0] ## Muttern pro Punkt, spätere Abschnitte zahlen besser
+const PAY: Array[float] = [0.7, 1.6, 3.5, 7.0, 9.0] ## Muttern pro Punkt am Haus, spätere Abschnitte zahlen besser. Andere Baupläne haben eigene Löhne in wages
 const HEAD_START := 0.35                       ## so weit ist die nächste Schraube nach perfektem Timing schon drin
 const UNIT_SECONDS := 5.0                      ## So lange reicht ein Stück Material
 const BONUS := 0.5                             ## Bestes Timing: 50 % mehr Tempo
@@ -69,6 +69,17 @@ var remote := Callable()                       ## nur bei Gästen: remote.call(N
 func _init(p: Plan) -> void:
 	plan = p
 	done.resize(p.parts.size())
+
+
+## Andere Baustelle, noch ohne Arbeit. Alles, was mit diesem Site-Objekt verbunden ist, bleibt es.
+func replan(p: Plan) -> void:
+	plan = p
+	done.clear()
+	done.resize(p.parts.size())
+	turned.clear()
+	_hands.clear()
+	stage = 0
+	field.forget_plan()
 
 
 func join(pid: int) -> void:
@@ -137,7 +148,7 @@ func tier(pid: int, act: int) -> int:
 
 ## Muttern pro Punkt an diesem Bauteil
 func pay(pid: int, id: int) -> float:
-	return PAY[plan.parts[id].stage] * plan.pay * (1.0 + Upgrades.sum(self, pid, {"e1": 0.10, "e2": 0.15, "e3": 0.25, "e4": 0.25, "e5": 0.30}) + 0.05 * gold)
+	return plan.wages[plan.parts[id].stage] * plan.pay * (1.0 + Upgrades.sum(self, pid, {"e1": 0.10, "e2": 0.15, "e3": 0.25, "e4": 0.25, "e5": 0.30}) + 0.05 * gold)
 
 
 ## Zuschläge, die von der Arbeit selbst abhängen

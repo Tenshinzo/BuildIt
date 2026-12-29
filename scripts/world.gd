@@ -4,7 +4,8 @@ extends Node3D
 
 const DAY_SECONDS := 900.0
 const DEPOT := Vector3(0, 0, 22.0)      ## Weg zum Lager: hin, holen und zurück etwa 20 Sekunden
-const RADIUS := 46.0
+static var middle := Vector2(0, 10)     ## Mitte und Radius des ebenen Geländes, aus dem Bauplan
+static var radius := 46.0
 
 var env := Environment.new()
 var sun := DirectionalLight3D.new()
@@ -16,7 +17,8 @@ var quality := 2
 var _sky := ProceduralSkyMaterial.new()
 var _bounce := OmniLight3D.new()
 var _dust := FogVolume.new()
-var grass := Meadow.new()
+var grass: Meadow
+var _land: Node3D                       ## Boden, Gras und Wald dieser Baustelle
 
 
 func _ready() -> void:
@@ -92,14 +94,34 @@ func _ready() -> void:
 	_bounce.visible = false
 	add_child(_bounce)
 
+	lay()
+
+
+## Gelände für einen Bauplan. Kann später mit einem anderen neu angelegt werden.
+func survey(plan: Plan) -> void:
+	middle = plan.middle
+	radius = plan.radius
+	spot = plan.spot
+	path = Vector4(plan.spot.x if plan.kind == Plan.BIRDHOUSE else 0.0, {Plan.BIRDHOUSE: plan.spot.y, Plan.STATION: 10.0}.get(plan.kind, 3.6), DEPOT.x, DEPOT.z)
+	if is_inside_tree():
+		lay()
+		grass.set_quality(quality)
+
+
+func lay() -> void:
+	if _land:
+		_land.queue_free()
+	_land = Node3D.new()
+	add_child(_land)
+	grass = Meadow.new()
 	_ground()
 	_forest()
 
 
 ## Höhe des Geländes: flach auf der Baustelle, Hügel ringsum
 static func height(x: float, z: float, nz: FastNoiseLite) -> float:
-	var d := Vector2(x, z - 10.0).length()
-	var out := smoothstep(RADIUS - 6.0, RADIUS + 70.0, d)
+	var d := Vector2(x - middle.x, z - middle.y).length()
+	var out := smoothstep(radius - 6.0, radius + 70.0, d)
 	return out * (9.0 + nz.get_noise_2d(x, z) * 16.0 + nz.get_noise_2d(x * 3.0, z * 3.0) * 3.0)
 
 
@@ -109,6 +131,8 @@ func _ground() -> void:
 	nz.seed = 4
 	var m := MeshKit.new()
 	var ring := [0.0, 8.0, 18.0, 30.0, 42.0, 52.0, 62.0, 74.0, 88.0, 104.0, 124.0, 150.0, 190.0, 250.0]
+	for i in ring.size():              # der flache Teil wächst mit
+		ring[i] *= radius / 46.0
 	var sides := 72
 	for i in ring.size() - 1:
 		for s in sides:
@@ -116,8 +140,8 @@ func _ground() -> void:
 			var n := []
 			for q in [[0, 0], [1, 0], [1, 1], [0, 1]]:
 				var a: float = TAU * (s + q[1]) / sides
-				var x: float = cos(a) * ring[i + q[0]]
-				var z: float = sin(a) * ring[i + q[0]] + 10.0
+				var x: float = cos(a) * ring[i + q[0]] + middle.x
+				var z: float = sin(a) * ring[i + q[0]] + middle.y
 				var h := height(x, z, nz)
 				p.append(Vector3(x, h, z))
 				n.append(Vector3(h - height(x + 1.0, z, nz), 1.0, h - height(x, z + 1.0, nz)).normalized())
@@ -131,15 +155,15 @@ func _ground() -> void:
 	mat.set_shader_parameter("spot", spot)
 	mat.set_shader_parameter("path", path)
 	g.material_override = mat
-	add_child(g)
+	_land.add_child(g)
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	shape.shape = WorldBoundaryShape3D.new()
 	body.add_child(shape)
-	add_child(body)
+	_land.add_child(body)
 
 	grass.setup(nz, spot, path)
-	add_child(grass)
+	_land.add_child(grass)
 
 
 func _forest() -> void:
@@ -170,9 +194,9 @@ func _forest() -> void:
 	mm.instance_count = 520
 	for i in mm.instance_count:
 		var a := r.randf() * TAU
-		var d := r.randf_range(RADIUS + 14.0, 175.0)
-		var x := cos(a) * d
-		var z := sin(a) * d + 10.0
+		var d := r.randf_range(radius + 14.0, radius + 129.0)
+		var x := cos(a) * d + middle.x
+		var z := sin(a) * d + middle.y
 		var s := r.randf_range(0.7, 1.7)
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.9, 1.3), s)), Vector3(x, height(x, z, nz) - 0.2, z)))
 		var v := r.randf()
@@ -186,7 +210,7 @@ func _forest() -> void:
 	t.material_override = mat
 	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	t.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(t)
+	_land.add_child(t)
 
 
 ## clock: 0 Mitternacht, 0,25 Sonnenaufgang, 0,5 Mittag, 0,75 Sonnenuntergang
