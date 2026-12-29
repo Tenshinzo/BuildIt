@@ -54,14 +54,14 @@ func _build(stage: int, extra: int) -> void:
 func _works() -> void:
 	var s: Site = game.site
 	for p in s.plan.parts:
-		if p.stage > 0:
+		if p.id >= Station.SECOND:
 			break
-		if p.label in ["Edge stone", "Paving slab", "Step", "Bench frame"]:
+		if p.stage == 0 or p.label in ["Edge stone", "Paving slab", "Step", "Bench frame"]:
 			s.done[p.id] = p.total()
 	for p in s.plan.parts:
-		if p.label == "Railing" and p.stage == 0:
+		if p.label == "Railing":
 			s.done[p.id] = p.steps[0].pts + p.steps[1].pts * (0.5 if p.id % 2 else 0.0)
-		elif p.label == "Bench seat" and p.stage == 0:
+		elif p.label == "Bench seat" and p.id < Station.SECOND:
 			s.done[p.id] = p.steps[0].pts * 2.5
 	for v: PartView in game.views:
 		v.refresh()
@@ -152,6 +152,14 @@ func _shot(name: String, fast: bool) -> void:
 		"slants":             # Fenster mit Schrägen von außen, eine Bank noch ohne
 			_build(3, 0)
 			_view(Vector3(5.0, 2.6, 6.2), Vector3(0, 3.1, 3.0))
+		"railhead":           # Gleisbau mit Draisine und kleinem Lager
+			_build(0, 74)
+			for p: Plan.Part in game.site.plan.parts:
+				if p.label == "Track section" and p.id < game.site.plan.first("Track section", 0) + 7:
+					while not game.site.is_done(p.id):
+						game.site.push(game.site.players.keys()[0], p.id)
+			game.site.field._roll_out()
+			_view(Vector3(14.5, 3.0, 0.5), Vector3(8.2, 0.4, 8.6))
 		"works":              # Zaun und Bank mitten in der Arbeit
 			_build(0, 0)
 			_works()

@@ -79,7 +79,7 @@ func most(kind: int) -> int:
 
 func room(id: int) -> int:
 	if things[id].kind == CAR:
-		return 90
+		return 180
 	return 100 if site.shared.has("vb") else 60
 
 
@@ -448,10 +448,10 @@ func has_car() -> bool:
 	return count(CAR) > 0
 
 
-## Sie kommt von selbst, sobald das Gleis fertig ist.
+## Sie kommt von selbst, sobald das erste Stück Gleis liegt.
 func _roll_out() -> void:
 	if not has_car() and Station.car_ready(site):
-		_put(CAR, Transform3D(Basis(), Station.car_at(false)))
+		_put(CAR, Transform3D(Basis(), Station.car_at(false, site)))
 		changed.emit()
 
 

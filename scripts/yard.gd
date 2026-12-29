@@ -23,6 +23,8 @@ var bench: StaticBody3D
 var station: Bench               ## das Modell der Werkbank, wird mit den Investitionen schöner
 var glass := true               ## Gestelle mit Scheiben und Stahl, nicht beim Vogelhaus
 var lantern: OmniLight3D
+var branch := false              ## nur das kleine Materiallager am Anfang von Gleis 1
+var _branch: Yard
 var _scaffold: Node3D
 var _tall := false               ## das hohe Gerüst am Bahnhof
 var _coffee: Node3D              ## Kaffeetisch neben der Werkbank, sobald ihn jemand gekauft hat
@@ -30,6 +32,13 @@ var _ends: Node3D                ## Geländer am hinteren Ende, weicht den Aufz�
 
 
 func _ready() -> void:
+	if branch:
+		position = Station.TO * Station.STORE
+		_stones(Vector3(0, 0, -2.7))
+		_wood(Vector3(0, 0, 0.2))
+		_screw_crate(Vector3(0, 0, 2.6))
+		_steel_rack(Vector3(-1.9, 0, -5.4), false)
+		return
 	position = World.DEPOT
 	_bench(Transform3D(Basis(Vector3.UP, -PI * 0.5 + 0.35), Vector3(-2.9, 0, 0.0)))
 	_stones(Vector3(2.5, 0, -2.2))
@@ -38,6 +47,20 @@ func _ready() -> void:
 	if glass:
 		_glass_rack(Vector3(-2.7, 0, 3.0))
 		_steel_rack(STEEL)
+
+
+## Neben dem Gleisanfang liegt Material, damit man die Draisine ohne weite Wege belädt. Es weicht dem Empfangsgebäude.
+func set_branch(on: bool) -> void:
+	if on == (_branch != null):
+		return
+	if not on:
+		_branch.queue_free()
+		_branch = null
+		return
+	_branch = Yard.new()
+	_branch.branch = true
+	_branch.top_level = true
+	add_child(_branch)
 
 
 func _put(m: Mesh, mat: Material, at := Transform3D(), parent: Node3D = self) -> MeshInstance3D:
@@ -150,7 +173,7 @@ func _glass_rack(at: Vector3) -> void:
 
 
 ## Regal mit Stahlträgern und dahinter ein Ständer mit Stahlplatten
-func _steel_rack(at: Vector3) -> void:
+func _steel_rack(at: Vector3, plates := true) -> void:
 	var frame := MeshKit.new()
 	var feet := MeshKit.new()
 	for z: float in [-0.95, 0.0, 0.95]:            # Kragarme
@@ -165,6 +188,11 @@ func _steel_rack(at: Vector3) -> void:
 	for q: Array in [[0.43, -0.17], [0.43, 0.0], [0.43, 0.17], [0.89, -0.09], [0.89, 0.09], [1.05, 0.0]]:
 		_put(Panes.mesh(Site.BEAM), Panes.material(Site.BEAM), Transform3D(turn, at + Vector3(q[1], q[0], 0)))
 	_usable(Transform3D(Basis(), at + Vector3(0, 0.65, 0)), Vector3(0.85, 1.30, 2.64), "rack", Site.BEAM)
+	if not plates:
+		_put(frame.mesh(), Mats.safety())
+		_put(feet.mesh(), Mats.graphite())
+		_sign(at + Vector3(-0.15, 0, -1.50), "Steel", STEEL_TONE, PI * 0.5)
+		return
 	var p := at + Vector3(0.05, 0, 2.35)
 	for z: float in [-0.45, 0.45]:
 		feet.box(p + Vector3(0, 0.05, z), Vector3(0.70, 0.10, 0.10), Basis(), 0.01)

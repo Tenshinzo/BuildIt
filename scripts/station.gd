@@ -1,6 +1,7 @@
 class_name Station
 extends RefCounted
-## Der Hauptbahnhof als Bauplan. Bisher gibt es die ersten drei Abschnitte: Bahnsteig 1, dann Gleis 1 und Bahnsteig 2, dann das Empfangsgebäude.
+## Der Hauptbahnhof als Bauplan. Bisher gibt es die ersten drei Abschnitte: Gleis 1 mit der Draisine, dann die beiden Bahnsteige, dann das Empfangsgebäude.
+## Die Teile stehen in der Reihenfolge, in der sie dazukamen: Bahnsteig 1, Gleis 1, Bahnsteig 2, Gebäude. Gebaut wird nach stage, so passen alte Spielstände.
 ## Maße wie im Levelplan: x läuft an den Gleisen entlang, z quer dazu vom Lager weg, y nach oben.
 ## put() dreht das in die Welt, dort liegt das Lager am Kopf von Bahnsteig 1.
 
@@ -12,21 +13,26 @@ const TOP := 0.53                    ## und der Bodenplatten
 const PLATFORMS: Array[float] = [0.0, 14.0]      ## vordere Kante, jeder ist WIDE breit
 const WIDE := 6.0
 const EDGES := 80                    ## so viele Kantensteine kommen je Bahnsteig vor den Bodenplatten
+const SECOND := 352                  ## erster Kantenstein von Bahnsteig 2
 const TRACK := 8.0                   ## Mitte von Gleis 1
 const GAP := Vector2(11.0, 17.0)     ## hier fehlt das Geländer, davor liegen die Stufen
 const RAIL := 2.6                    ## Länge eines Gleisstücks, so lang wie ein Stahlträger aus dem Regal
 const SLEEPERS := 69
-const EFFORT: Array[float] = [0.55, 0.80, 1.15]        ## Arbeit je Abschnitt, mit WAGES zusammen aus der Zeitrechnung im Levelplan
-const WAGES: Array[float] = [0.20, 0.26, 0.26]
+## Arbeit je Bauwerk, mit WAGES zusammen aus der Zeitrechnung im Levelplan. Das Gleis geht leicht von der Hand, damit die Draisine bald fährt.
+const EFFORT := {"track": 0.45, "platform 1": 0.55, "platform 2": 0.80, "building": 1.15}
+const WAGES: Array[float] = [0.35, 0.25, 0.26]
 const STONE_CUT := 40.0             ## Stein wird nur für Schrägen gesägt. Das dauert lange, dafür gibt es das Diamantblatt
 
-const CAR_FROM := 10.2               ## Mitte der Draisine an den beiden Enden von Gleis 1
-const CAR_TO := 65.8
+const CAR_FROM := 10.2               ## Mitte der Draisine am Anfang von Gleis 1
+const CAR_END := 2.2                 ## so weit vor dem Ende des letzten Gleisstücks hält sie
+const CAR_FIRST := 5                 ## so viele Gleisstücke braucht sie, danach fährt sie immer so weit, wie das Gleis reicht
+const STORE := Vector3(4.4, 0, 8.0)  ## kleines Materiallager am Anfang von Gleis 1, bis der Bau des Empfangsgebäudes beginnt
 const CAR_DECK := 0.94
 const CAR_SPEED := 8.0
 
 var plan: Plan
 var _stage := 0
+var _effort := 1.0
 var _bays := 0                       ## erste Nummer der Bereiche dieses Abschnitts
 var _tops: Array = []
 
@@ -35,8 +41,8 @@ static func fill(p: Plan) -> void:
 	var s := Station.new()
 	s.plan = p
 	p.title = "station"
-	p.stages = ["Platform 1", "Track 1 & platform 2", "Station building"]
-	p.areas = ["Platform 1", "Railing, roofs & benches", "Track 1", "Platform 2", "Roofs & benches", "Floors", "Walls & windows", "Roof"]
+	p.stages = ["Track 1", "Platforms 1 & 2", "Station building"]
+	p.areas = ["Track 1", "Platform 1", "Railing, roofs & benches", "Platform 2", "Roofs & benches", "Floors", "Walls & windows", "Roof"]
 	p.levels = [{"name": "Station", "from": -1.0, "to": EAVE}, {"name": "Roof", "from": EAVE, "to": 30.0}]
 	p.wages = WAGES
 	p.center = TO * Vector3(38, 0, 10)
@@ -46,24 +52,30 @@ static func fill(p: Plan) -> void:
 	p.middle = Vector2(-14, 1)
 	p.radius = 64.0
 	p.spot = Vector4(-13, -7, 43, 19)
-	s._platform(0, 0)
+	s._stage = 1
+	s._effort = EFFORT["platform 1"]
+	s._platform(0, 1)
 	s._railing()
 	for x: float in [14.0, 44.0]:
-		s._canopy(x, 2.2, 3, 1, 1.0)
-	s._benches(1.3, [20.0, 32.0, 38.0, 58.0], 1)
+		s._canopy(x, 2.2, 3, 2, 1.0)
+	s._benches(1.3, [20.0, 32.0, 38.0, 58.0], 2)
+	s._stage = 0
+	s._effort = EFFORT.track
+	s._track(0)
 	s._stage = 1
-	s._track(2)
+	s._effort = EFFORT["platform 2"]
 	s._platform(1, 3)
 	for x: float in [14.0, 42.0]:
 		s._canopy(x, 17.0, 4, 4, -1.0)
 	s._benches(17.0, [34.0, 38.0, 63.0], 4)
 	s._stage = 2
+	s._effort = EFFORT.building
 	s._ground_floor(5)
 	s._building()
 
 
 func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector3, material: StringName, steps: Array, need: Array = [], turn := Basis()) -> Plan.Part:
-	var work := steps.map(func(s: Array) -> Array: return [s[0], s[1] * EFFORT[_stage] if s[0] != Plan.PLACE else s[1]])
+	var work := steps.map(func(s: Array) -> Array: return [s[0], s[1] * _effort if s[0] != Plan.PLACE else s[1]])
 	var p := plan._add(label, _stage, shape, size, TO * at, material, work, need, TO.basis * turn)
 	p.area = area
 	p.high = 0
@@ -91,7 +103,7 @@ func _platform(nr: int, area: int) -> void:
 				need = edges.filter(func(e: Plan.Part) -> bool: return e.id % 2 == (edges[0].id + r / 2) % 2 and absf((TO.affine_inverse() * e.xform.origin).x - x) < 1.6)
 			var p := _put("Paving slab", area, &"paving", Vector3(1.985, TOP, 1.585), Vector3(x, TOP * 0.5, z + 1.4 + r * 1.6), &"stone", [[Plan.HAMMER, 16]], need)
 			if k % 3 == 0:
-				p.prior = 24.0 * EFFORT[_stage]
+				p.prior = 24.0 * _effort
 			row.append(p)
 		row[2].need = PackedInt32Array([row[0].id, row[1].id])
 		_tops.append(row)
@@ -110,7 +122,7 @@ func _under(at: Vector3, half: float) -> Array:
 
 func _railing() -> void:
 	for k in 4:
-		_put("Step", 0, &"stone", Vector3(1.48, 0.28, 0.55), Vector3(GAP.x + 0.75 + k * 1.5, 0.14, -0.29), &"stone", [[Plan.HAMMER, 12]])
+		_put("Step", 1, &"stone", Vector3(1.48, 0.28, 0.55), Vector3(GAP.x + 0.75 + k * 1.5, 0.14, -0.29), &"stone", [[Plan.HAMMER, 12]])
 	for k in 20:
 		var x := FROM + 1.5 + k * 3.0
 		if x > GAP.x and x < GAP.y:
@@ -118,8 +130,8 @@ func _railing() -> void:
 		var on := plan.parts.filter(func(e: Plan.Part) -> bool:
 			var q := TO.affine_inverse() * e.xform.origin
 			return e.label == "Edge stone" and q.z < 1.0 and absf(q.x - x) < 2.0)
-		var p := _put("Railing", 1, &"railing", Vector3(2.72, 1.0, 0.10), Vector3(x, HIGH + 0.5, 0.14), &"oak", [[Plan.SAW, 8], [Plan.SAW, 8], [Plan.SCREW, 16]], on)
-		p.prior = 30.0 * EFFORT[_stage]
+		var p := _put("Railing", 2, &"railing", Vector3(2.72, 1.0, 0.10), Vector3(x, HIGH + 0.5, 0.14), &"oak", [[Plan.SAW, 8], [Plan.SAW, 8], [Plan.SCREW, 16]], on)
+		p.prior = 30.0 * _effort
 		plan._cross_cut(p, Vector3.RIGHT, 0.13)          # erst der Rahmen, seine Holme stehen am Ende über
 		plan._brace_cut(p, 1, Shapes.brace_ends())       # dann die Kreuze darin
 		for e: float in [-1.28, 0.0, 1.28]:
@@ -273,7 +285,7 @@ func _masonry(from: Vector3, dir: Vector3, out: Vector3, unit: float, count: int
 				var p := _put(("Window sill" if r == 0 else "Lintel") if slant else "Wall stone", 6, &"stone", size, at, &"stone", [[Plan.HAMMER, 16], [Plan.SAW, STONE_CUT]] if slant else [[Plan.HAMMER, 16]], under)
 				if slant:
 					plan._chamfer(p, out, Vector3.UP if r == 0 else Vector3.DOWN, Vector2(0.15, 0.23 if r == 0 else 0.16))
-					p.held = 16.0 * EFFORT[_stage]
+					p.held = 16.0 * _effort
 				p.high = int(r >= 2)
 				here.append([ta, tb, p])
 		if r in [0, 1, 2, 3, 4, 5]:          # über einer Öffnung zählt noch die Reihe darunter
@@ -340,7 +352,7 @@ func _roof(tops: Array) -> void:
 		for s: float in [-1.0, 1.0]:
 			var g := _put("Gable", 7, &"gablewall", Vector3(6.85, 4.26, 0.40), Vector3(-7, EAVE, z), &"stone", [[Plan.HAMMER, 60], [Plan.SAW, STONE_CUT * 2.0]], tops.filter(func(t: Array) -> bool: return t[0] == Vector3.RIGHT and absf(t[1].z - z) < 1.0).map(func(t: Array) -> Plan.Part: return t[4]), Basis() if s > 0.0 else Basis(Vector3.UP, PI))
 			g.high = 2
-			g.held = 60.0 * EFFORT[_stage]
+			g.held = 60.0 * _effort
 			# Der Block ist rechteckig und wird in der Dachneigung durchgesägt.
 			var low := g.size.y - g.size.x * tan(PITCH)
 			var top := Vector3(g.size.x, g.size.y, 0)
@@ -471,13 +483,13 @@ static func deck(site: Site, at: Vector3) -> float:
 		var z: float = q.z - PLATFORMS[nr]
 		if z < 0.0 or z > WIDE:
 			continue
-		var id: int = [0, site.plan.first("Edge stone", 1)][nr]
+		var id: int = [0, SECOND][nr]
 		if z < 0.6 or z > WIDE - 0.6:
 			id += int((q.x - FROM) / 1.5) * 2 + int(z > 3.0)
 			return HIGH if site.is_done(id) else 0.0
 		id += EDGES + int((q.x - FROM) / 2.0) * 3 + [0, 2, 1][clampi(int((z - 0.6) / 1.6), 0, 2)]
 		return TOP if site.is_done(id) else 0.0
-	return 0.20 if absf(q.z - TRACK) < 1.6 and site.is_done(site.plan.first("Ballast bed", 1) + int((q.x - FROM) / 3.0)) else 0.0
+	return 0.20 if absf(q.z - TRACK) < 1.6 and site.is_done(site.plan.first("Ballast bed", 0) + int((q.x - FROM) / 3.0)) else 0.0
 
 
 ## Wo ein Robo steht, wenn er an diesem Teil arbeitet
@@ -585,24 +597,25 @@ static func route(site: Site, from: Vector3, to: Vector3) -> PackedVector3Array:
 	return out
 
 
-## Ist Gleis 1 fertig, fährt die Draisine.
+## So viele Gleisstücke liegen lückenlos ab dem Anfang von Gleis 1.
+static func rails(site: Site) -> int:
+	var first := site.plan.first("Track section", 0)
+	var n := 0
+	while n < SLEEPERS / 3 and site.is_done(first + n):
+		n += 1
+	return n
+
+
+## Schon auf dem ersten Stück Gleis fährt die Draisine und hilft beim Rest.
 static func car_ready(site: Site) -> bool:
-	if site.plan.kind != Plan.STATION:
-		return false
-	if site.stage > 1:
-		return true
-	var first := site.plan.first("Track section", 1)
-	for i in SLEEPERS / 3:
-		if not site.is_done(first + i):
-			return false
-	return true
+	return site.plan.kind == Plan.STATION and (site.stage > 0 or rails(site) >= CAR_FIRST)
 
 
-## Mitte der Draisine auf Schienenhöhe
-static func car_at(far: bool) -> Vector3:
-	return TO * Vector3(CAR_TO if far else CAR_FROM, 0, TRACK)
+## Mitte der Draisine auf Schienenhöhe: am Lager oder am Ende des Gleises, das schon liegt
+static func car_at(far: bool, site: Site) -> Vector3:
+	return TO * Vector3(FROM + maxi(rails(site), CAR_FIRST) * RAIL - CAR_END if far else CAR_FROM, 0, TRACK)
 
 
 ## Wo Besucher gern stehen
 static func views() -> Array:
-	return [TO * Vector3(5, 0, 3), TO * Vector3(5.5, 0, 10), TO * Vector3(20, 0, -2.2), TO * Vector3(11.5, 0, -4.5), TO * Vector3(30, 0, -3.0), TO * Vector3(4.6, 0, 17), TO * Vector3(4.0, 0, 28), TO * Vector3(3.4, 0, -4.6)]
+	return [TO * Vector3(5, 0, 3), TO * Vector3(6.6, 0, 9.4), TO * Vector3(20, 0, -2.2), TO * Vector3(11.5, 0, -4.5), TO * Vector3(30, 0, -3.0), TO * Vector3(4.6, 0, 17), TO * Vector3(4.0, 0, 28), TO * Vector3(3.4, 0, -4.6)]

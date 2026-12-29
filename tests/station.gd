@@ -35,7 +35,7 @@ func _init() -> void:
 
 	var s := Site.new(plan)
 	s.join(1)
-	check(is_equal_approx(s.pay(1, 0), Station.WAGES[0]), "eigener Lohn")
+	check(is_equal_approx(s.pay(1, 0), Station.WAGES[1]) and is_equal_approx(s.pay(1, 240), Station.WAGES[0]), "eigener Lohn")
 	var f := s.field
 	check(is_zero_approx(Station.deck(s, Station.TO * Vector3(20, 0, 3))), "noch kein Boden")
 	var rolled := -1
@@ -108,9 +108,42 @@ func _init() -> void:
 	house.replan(Plan.new(Plan.STATION))
 	check(house.from_dict(copy.to_dict()), "Nach dem Wechsel lädt der Bahnhof")
 	check(is_equal_approx(Site.new(Plan.new()).done.size(), 249), "Haus unverändert")
+	_track_first()
 	_crew()
 	print("OK" if failed == 0 else "%d Fehler" % failed)
 	quit(int(failed > 0))
+
+
+## Erst das Gleis: Die Draisine kommt nach den ersten Stücken und fährt so weit, wie es lückenlos reicht.
+func _track_first() -> void:
+	var plan := Plan.new(Plan.STATION)
+	check(plan.parts[Station.SECOND].label == "Edge stone" and plan.parts[Station.SECOND - 1].label == "Track section", "Nummer von Bahnsteig 2")
+	var s := Site.new(plan)
+	s.join(1)
+	var first := plan.first("Track section", 0)
+	check(not s.is_open(0) and s.is_open(plan.first("Ballast bed", 0)), "Zuerst das Gleis")
+	for i: int in [0, 1, 2, 3, 6]:
+		s.done[first + i] = plan.parts[first + i].total()
+	s.field._roll_out()
+	check(not s.field.has_car(), "Mit Lücke noch keine Draisine")
+	s.done[first + 4] = plan.parts[first + 4].total()
+	s.field._roll_out()
+	var short := Station.car_at(false, s).distance_to(Station.car_at(true, s))
+	check(s.field.has_car() and absf(short - 8.6) < 0.01, "Draisine fährt %.1f m" % short)
+	s.done[first + 5] = plan.parts[first + 5].total()
+	check(absf(Station.car_at(false, s).distance_to(Station.car_at(true, s)) - 13.8) < 0.01, "und mit jedem Stück weiter")
+	# Spielstand aus der alten Reihenfolge: Bahnsteig 1 fertig, vom Gleis nur der Anfang
+	var old := s.to_dict()
+	old.plan = 5
+	for i in Station.SECOND:
+		old.done[i] = plan.parts[i].total() * (1.7 if i >= 240 else 1.0) if i < 270 else 0.0
+	old.field = []
+	var t := Site.new(Plan.new(Plan.STATION))
+	check(t.from_dict(JSON.parse_string(JSON.stringify(old))) and t.stage == 0 and t.is_done(0) and t.is_done(239) and t.is_done(269) and not t.field.has_car(), "Alter Spielstand: Bahnsteig 1 bleibt, das Gleis fehlt noch")
+	for i in range(240, Station.SECOND):
+		while not t.is_done(i):
+			t.push(1, i, 2.0)
+	check(t.stage == 1 and t.stage_progress(1).x == 240 and t.is_open(Station.SECOND), "danach geht es mit Bahnsteig 2 weiter")
 
 
 ## Robos allein müssen bauen können, auch oben am Dach.
@@ -119,9 +152,13 @@ func _crew() -> void:
 	s.join(1)
 	for u: String in ["r1", "rs", "rd", "rk", "rh", "rc", "rz", "h5", "s5", "d5", "h2", "s2", "d2"]:
 		s.players[1].up[u] = true
+	for p in s.plan.parts:           # Gleisstücke setzt nur der Spieler ein
+		if p.stage == 0:
+			s.done[p.id] = p.total()
+	s._check_stage()
 	for i in 60 * 60 * 4:
 		s.tick(0.25)
-		if s.stage > 0:
-			print("Robos schaffen Bahnsteig 1 in %d min" % (i / 240))
+		if s.stage > 1:
+			print("Robos schaffen beide Bahnsteige in %d min" % (i / 240))
 			return
-	check(false, "Robos bleiben stecken bei %s" % s.stage_progress(0))
+	check(false, "Robos bleiben stecken bei %s" % s.stage_progress(1))

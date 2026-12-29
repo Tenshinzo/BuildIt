@@ -450,16 +450,17 @@ func _build_car(id: int) -> void:
 	_car.sound = MoveSound.new()
 	deck.add_child(_car.sound)
 	_car.sound.setup(game.sounds, "cart_loop")
-	deck.position = Station.car_at(false).lerp(Station.car_at(true), _car.x)
+	deck.position = Station.car_at(false, site).lerp(Station.car_at(true, site), _car.x)
 	add_child(deck)
 
 
 ## Fährt mit sanftem Anfahren und Bremsen zum anderen Ende. Bei jedem Mitspieler rechnet das eigene Bild, das Ziel kommt vom Host.
 func _roll(delta: float) -> void:
-	var from := Station.car_at(false)
-	var to := Station.car_at(true)
+	var from := Station.car_at(false, site)
+	var to := Station.car_at(true, site)
 	var far := from.distance_to(to)
-	var at: float = _car.x * far
+	var at: float = _car.x * float(_car.get("far", far))          # das Gleis kann inzwischen länger sein
+	_car.far = far
 	var goal := far if site.field.lifts[0] else 0.0
 	var speed: float = _car.get("speed", 0.0)
 	var left := goal - at

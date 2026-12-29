@@ -767,6 +767,8 @@ func _free_end(pid: int) -> bool:
 
 ## F, oder links an der Einbaustelle. Mit einem Stück in den Händen setzt F es ein oder legt es ab, mit leeren Händen nimmt es eines.
 func _glass_pressed() -> bool:
+	if site.carrying(player.pid) >= 0 and use.has("lift"):       # mit dem Träger im Arm auf der Draisine oder dem Aufzug mitfahren
+		return false
 	if site.carrying(player.pid) >= 0:
 		var kind := site.holds(player.pid)
 		if use.has("slot"):

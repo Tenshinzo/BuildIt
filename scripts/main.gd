@@ -427,6 +427,7 @@ func _enter(at: Vector3) -> void:
 	_light()
 	gear.reset()
 	site.crew = net.people.keys()
+	yard.set_branch(plan.kind == Plan.STATION and site.stage < 2)
 	for s in site.stage:
 		_stage_look(s)
 	world.apply_time(site.clock)
@@ -743,6 +744,8 @@ func _stage_look(stage: int) -> void:
 	if sandbox:
 		return
 	if plan.kind == Plan.STATION:
+		if stage == 1:
+			yard.set_branch(false)
 		if stage == 1 and site.scaffold():
 			yard.raise_scaffold(true)
 		elif stage == 2:
