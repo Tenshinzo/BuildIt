@@ -11,7 +11,7 @@ signal ended(why: String)               ## Verbindung weg oder abgelehnt
 
 enum { SOLO, JOINING, GUEST, HOST }
 
-const PROTOCOL := 5                     ## Hochzählen, sobald alte Versionen nicht mehr mitspielen können
+const PROTOCOL := 6                     ## Hochzählen, sobald alte Versionen nicht mehr mitspielen können
 const MAX_PLAYERS := 8
 const PORT := 47810
 const NAME_LENGTH := 18
@@ -275,10 +275,12 @@ func _everyone(all: Dictionary) -> void:
 
 
 func _drop(pid: int) -> void:
-	if state == HOST and mates.has(pid) and site.carrying(pid) >= 0:      # wer geht, stellt sein Glas ab
-		site.pane_drop(pid, Transform3D(Basis(), mates[pid].global_position))
-	if state == HOST and mates.has(pid):
-		site.field.drop_of(pid, mates[pid].global_position)
+	if state == HOST and mates.has(pid):      # wer geht, lässt Glas und Kiste los, auch mitten in der Luft
+		var at: Vector3 = mates[pid].global_position
+		var land := Panes.landing(player.get_world_3d(), at + Vector3.UP * 0.5)
+		if site.carrying(pid) >= 0:
+			site.pane_drop(pid, Transform3D(Basis(), land), Panes.drop_height(at.y, land.y))
+		site.field.drop_of(pid, land)
 	if mates.has(pid):
 		mates[pid].queue_free()
 		mates.erase(pid)
@@ -330,7 +332,7 @@ func _flush() -> void:
 		for pid: int in _bags:
 			bags[pid] = site.pockets(pid)
 		for id: int in _pids:
-			_news.rpc_id(id, ids, values, site.money, bags, _owned)
+			_news.rpc_id(id, ids, values, site.money, bags, _owned, site.pack_turns(_parts.keys()))
 	if state == HOST and _glass:
 		for id: int in _pids:
 			_panes.rpc_id(id, site.pack_panes(), _broken)
@@ -347,9 +349,9 @@ func _flush() -> void:
 
 
 @rpc("authority", "reliable")
-func _news(ids: PackedInt32Array, values: PackedFloat32Array, purse: float, bags: Dictionary, owned: Array) -> void:
+func _news(ids: PackedInt32Array, values: PackedFloat32Array, purse: float, bags: Dictionary, owned: Array, turns: Dictionary) -> void:
 	if state == GUEST:
-		site.apply(ids, values, purse, bags, owned)
+		site.apply(ids, values, purse, bags, owned, turns)
 
 
 @rpc("authority", "reliable")

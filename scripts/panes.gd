@@ -3,7 +3,7 @@ extends Node3D
 ## Zeigt die losen Glasscheiben: abgestellt mit Kollision zum Aufheben, sonst in beiden Händen des Trägers.
 ## Beim Aufheben und Abstellen wandert die Scheibe sichtbar, die Arme bleiben so lange dran. Zerbricht sie, fliegen Scherben.
 
-const FRAGILE := 1.2           ## fällt man tiefer, zerbricht die Scheibe
+const FRAGILE := Site.FRAGILE  ## fällt man tiefer, zerbricht die Scheibe
 
 var game: Node
 var _views := {}               ## Nummer -> StaticBody3D
@@ -36,6 +36,18 @@ static func material() -> ShaderMaterial:
 		_mat = ShaderMaterial.new()
 		_mat.shader = load("res://shaders/pane.gdshader")
 	return _mat
+
+
+## Fester Boden senkrecht unter dieser Stelle, egal wie tief
+static func landing(world: World3D, from: Vector3) -> Vector3:
+	var h := world.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 300.0, 1))
+	return h.position if h else Vector3(from.x, 0, from.z)
+
+
+## So tief fällt eine Scheibe, die jemand mit den Füßen auf dieser Höhe loslässt. Kleine Stufen zählen als Abstellen.
+static func drop_height(feet: float, ground: float) -> float:
+	var fall := feet + 0.16 - ground
+	return fall if fall > 0.35 else 0.0
 
 
 func _ready() -> void:
@@ -99,12 +111,20 @@ func _refresh(id: int) -> void:
 	var carrier: int = pane.by if pane.by != 0 else _views[id].get_meta("by", 0)
 	if carrier != 0 and from != Transform3D():
 		_move[id] = {"from": from, "k": 0.0, "by": carrier}
-		if carrier != game.player.pid:      # die eigenen Griffe spielt Worker
+		if carrier != game.player.pid and pane.fall <= 0.0:      # die eigenen Griffe spielt Worker
 			_sound("take_glass" if pane.by != 0 else "set_glass", from.origin if pane.by != 0 else pane.at.origin)
+	if _views[id].get_meta("fell", false) and pane.fall <= 0.0 and pane.by == 0:      # heil unten angekommen
+		_sound("set_glass", pane.at.origin)
+	_views[id].set_meta("fell", pane.fall > 0.0)
 	_views[id].set_meta("by", pane.by)
-	_views[id].collision_layer = Yard.USE_LAYER if pane.by == 0 else 0
+	_views[id].collision_layer = Yard.USE_LAYER if pane.by == 0 and pane.fall <= 0.0 else 0
 	if pane.by == 0 and not _move.has(id):
-		_views[id].global_transform = pane.at
+		_views[id].global_transform = _resting(pane)
+
+
+## Wo eine losgelassene Scheibe gerade ist, am Boden oder noch in der Luft
+static func _resting(pane: Dictionary) -> Transform3D:
+	return Transform3D(pane.at.basis, pane.at.origin + Vector3.UP * Site.pane_height(pane))
 
 
 ## Ton an der Stelle, wo er entsteht
@@ -145,14 +165,15 @@ func _process(delta: float) -> void:
 		var known: bool = pane.by == game.player.pid or game.net.mates.has(pane.by)
 		if pane.by != 0 and not known:
 			continue
-		var goal: Transform3D = pane.at if pane.by == 0 else _held(pane.by)
+		var goal: Transform3D = _resting(pane) if pane.by == 0 else _held(pane.by)
 		if _move.has(id):
 			var m: Dictionary = _move[id]
 			m.k = minf(m.k + delta / MOVE, 1.0)
 			var u := smoothstep(0.0, 1.0, m.k)
 			goal = (m.from as Transform3D).interpolate_with(goal, u)
 			goal.origin.y += sin(u * PI) * 0.06
-			busy[m.by] = goal
+			if pane.fall <= 0.0:       # beim Fallen lassen die Hände gleich los
+				busy[m.by] = goal
 			if m.k >= 1.0:
 				_move.erase(id)
 		if pane.by != 0:

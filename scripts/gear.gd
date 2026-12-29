@@ -13,6 +13,7 @@ var _views := {}                 ## Nummer -> {node, kind, light, fill, at}
 var _bots := {}                  ## Kennung -> {robot, own}
 var _drones := {}                ## Nummer -> Node3D
 var _lifts: Array[AnimatableBody3D] = []
+var _frames: Array[Node3D] = []
 var _zip: Node3D
 var _zip_ends: Array[Vector3] = []
 var _marks := {}                 ## Spieler -> Node3D
@@ -170,6 +171,8 @@ func _refresh() -> void:
 	_refresh_zip()
 	if f.lift_ready() and _lifts.is_empty():
 		_build_lifts()
+	elif not f.lift_ready() and not _lifts.is_empty():
+		_sink_lifts()
 	if site.shared.has("es") and _box == null:
 		_build_box()
 	for pid: int in _marks.keys():
@@ -283,6 +286,7 @@ func _build_lifts() -> void:
 		var s := i * 2.0 - 1.0
 		var at := Vector3(s * Field.LIFT_X, 0, Field.LIFT_Z)
 		var frame := Node3D.new()
+		_frames.append(frame)
 		frame.position = at
 		add_child(frame)
 		Blend.put(Blend.SITE, "Aufzug_Rahmen", frame)
@@ -301,6 +305,16 @@ func _build_lifts() -> void:
 		deck.position = at + Vector3(0, Field.DECK - 0.04 if site.field.lifts[i] else 0.08, 0)
 		add_child(deck)
 		_lifts.append(deck)
+
+
+## Mit dem Gerüst verschwinden auch die Aufzüge. Wer noch daraufsteht, fährt mit nach unten.
+func _sink_lifts() -> void:
+	for n: Node3D in _frames + _lifts:
+		var t := n.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		t.tween_property(n, "position:y", n.position.y - 3.3 if n in _frames else -0.1, Yard.SINK)
+		t.tween_callback(n.queue_free)
+	_frames.clear()
+	_lifts.clear()
 
 
 func _physics_process(delta: float) -> void:
@@ -506,7 +520,7 @@ func _move_bot(b: Dictionary, v: Dictionary, delta: float) -> void:
 				r.spot = [c.pos, c.normal, c.along]
 				r.through = c.through
 			elif act == Plan.SCREW:
-				var s := view.screw_spot()
+				var s := view.screw_spot(site.field.bot_screw(b))
 				r.spot = [s.origin, s.basis.y, s.basis.x]
 			else:
 				var part := view.part

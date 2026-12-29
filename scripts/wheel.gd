@@ -72,10 +72,18 @@ func _draw() -> void:
 		var mid := i * step - PI * 0.5
 		var on := i == pick
 		var out := OUTER + (12.0 if on else 0.0)
-		var shape := _ring(mid - step * 0.5 + gap, mid + step * 0.5 - gap, INNER, out)
-		draw_colored_polygon(shape, Color(UiKit.SAFETY, 0.94) if on else Color(UiKit.INK, 0.84))
-		shape.append(shape[0])
-		draw_polyline(shape, Color(0.10, 0.075, 0.02) if on else Color(Sheet.LINE, 0.65), 2.5 if on else 1.5, true)
+		var tint := Color(UiKit.SAFETY, 0.94) if on else Color(UiKit.INK, 0.84)
+		var edge := Color(0.10, 0.075, 0.02) if on else Color(Sheet.LINE, 0.65)
+		if n == 1:               # ein ganzer Ring ist kein gültiges Vieleck, zwei halbe schon
+			for half: float in [0.0, PI]:
+				draw_colored_polygon(_ring(half, half + PI, INNER, out), tint)
+			for r: float in [INNER, out]:
+				draw_arc(Vector2.ZERO, r, 0, TAU, 96, edge, 2.5, true)
+		else:
+			var shape := _ring(mid - step * 0.5 + gap, mid + step * 0.5 - gap, INNER, out)
+			draw_colored_polygon(shape, tint)
+			shape.append(shape[0])
+			draw_polyline(shape, edge, 2.5 if on else 1.5, true)
 		_icon(_all[i], Vector2.from_angle(mid) * (INNER + out) * 0.5, Color(0.10, 0.075, 0.02) if on else UiKit.PAPER)
 	draw_circle(Vector2.ZERO, INNER - 10.0, Color(UiKit.INK, 0.90))
 	draw_arc(Vector2.ZERO, INNER - 10.0, 0, TAU, 72, Color(Sheet.LINE, 0.65), 1.5, true)

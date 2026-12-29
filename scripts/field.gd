@@ -92,7 +92,7 @@ func _held(pid: int, kind: int) -> int:
 
 
 func lift_ready() -> bool:
-	return site.shared.has("ma") and (site.stage >= 2 and site.plan.kind == Plan.HOUSE or site.plan.kind == Plan.TEST)
+	return site.shared.has("ma") and site.scaffold()
 
 
 # --- Hinstellen und beladen ---
@@ -224,6 +224,22 @@ func set_zip(_pid: int, a: Vector3, b: Vector3) -> bool:
 	zip = [a, b]
 	changed.emit()
 	return true
+
+
+## Auf dem Gerüst oder seiner Treppe
+static func on_scaffold(at: Vector3) -> bool:
+	return at.y > 0.05 and at.y < DECK + 0.6 and absf(at.x) > 2.95 and absf(at.x) < 4.40 and at.z > -4.5 and at.z < 6.0
+
+
+## Das Gerüst wird abgebaut: Kisten und Lampen darauf stehen dann am Boden, eine Seilrutsche daran verschwindet.
+func clear_scaffold() -> void:
+	lifts = [false, false]
+	for id: int in things:
+		if things[id].by == 0 and on_scaffold(things[id].at.origin):
+			things[id].at.origin.y = 0.0
+	if zip.any(on_scaffold):
+		zip.clear()
+	changed.emit()
 
 
 func call_lift(_pid: int, side: int) -> bool:
@@ -420,10 +436,18 @@ func _run(b: Dictionary, delta: float) -> void:
 				if not _wanted(b, b.part):
 					_choose(b)
 					return
-				b.load -= secs
-				site.bot_work(b.own, b.part, b.act, secs)
-				if b.load <= 0.0:
+				if site.costs(b.part):
+					b.load -= secs
+				site.bot_work(b.own, b.part, b.act, secs, bot_screw(b))
+				if not _wanted(b, b.part):
+					_choose(b)
+				elif b.load <= 0.0 and site.costs(b.part):
 					_fetch(b, site.plan.parts[b.part])
+
+
+## Ein Schraub-Robo nimmt immer die offene Schraube, die seinem Platz am nächsten ist.
+func bot_screw(b: Dictionary) -> int:
+	return site.near_screw(b.part, b.path[-1] + Vector3(0, 0.6, 0)) if b.act == Plan.SCREW else -1
 
 
 func _state(b: Dictionary, state: int, path: PackedVector3Array) -> void:
@@ -513,7 +537,7 @@ func _choose(b: Dictionary) -> void:
 			else:
 				_state(b, IDLE, PackedVector3Array([here]))
 		return
-	if b.load <= 0.0:
+	if b.load <= 0.0 and site.costs(best):
 		_fetch(b, site.plan.parts[best])
 		return
 	b.part = best

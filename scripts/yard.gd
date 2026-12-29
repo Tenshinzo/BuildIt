@@ -5,6 +5,7 @@ extends Node3D
 
 const NAMES: Array[String] = ["Stone", "Wood", "Screws"]
 const USE_LAYER := 16
+const SINK := 2.6                ## so lange fährt das Gerüst bis zum Boden hinunter
 const SIGNS := {"Workbench": "Schild_Werkbank", "Stone": "Schild_Stein", "Wood": "Schild_Holz", "Screws": "Schild_Schrauben", "Glass": "Schild_Glas"}
 
 var bench: StaticBody3D
@@ -179,6 +180,18 @@ func raise_scaffold() -> void:
 	_put(wood.mesh(), Mats.build(&"oak"), Transform3D(), _scaffold)
 	_put(steel.mesh(), Mats.bright(), Transform3D(), _scaffold)
 	_put(rail.mesh(), Mats.bright(), Transform3D(), _ends)
+
+
+## Das Dach ist fertig: Die Gerüste versinken im Boden. Sie tragen dabei weiter, wer noch daraufsteht, fährt mit hinunter.
+func drop_scaffold() -> void:
+	if _scaffold == null:
+		return
+	var gone := _scaffold
+	_scaffold = null
+	_ends = null
+	var t := gone.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	t.tween_property(gone, "position:y", gone.position.y - 3.2, SINK * 3.2 / 1.95)
+	t.tween_callback(gone.queue_free)
 
 
 ## Platz für die Aufzüge machen

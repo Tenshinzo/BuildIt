@@ -63,7 +63,6 @@ func _ready() -> void:
 		if test and "fresh" not in args:       # Mehrspieler-Prüfungen brauchen kein Tutorial
 			start.trained = true
 	site.join(player.pid)
-	PartView.me = player.pid
 	PartView.filter = -1
 	if tutorial:
 		world.spot = Vector4(plan.center.x, plan.center.z, 0.0, 0.0)
@@ -185,6 +184,10 @@ func _ready() -> void:
 	menu.report.connect(func() -> void: menu.visible = false; reporter.open())
 	reporter.closed.connect(func() -> void: menu.open(playing))
 	menu.skip.connect(_skip)
+	menu.unstuck.connect(func() -> void:
+		menu.closed.emit()
+		player.unstuck()
+		sounds.play("swap"))
 	menu.unlock.connect(func() -> void:
 		for u in Upgrades.LIST:
 			if not site.has(player.pid, u.id):
@@ -355,7 +358,6 @@ func _begin(what: Dictionary) -> void:
 func _enter(at: Vector3) -> void:
 	playing = true
 	shop.pid = player.pid
-	PartView.me = player.pid
 	for v in views:
 		v.refresh()
 	panes.refresh_all()
@@ -380,6 +382,21 @@ func _enter(at: Vector3) -> void:
 		start.last = net.world_id
 	start.save_profile()
 	_capture(true)
+	_settle()
+
+
+## Scheiben, die in älteren Spielständen in der Luft stehen, sinken heil auf den Boden.
+func _settle() -> void:
+	for i in 3:                # erst dann kennt die Physik alle Teile
+		await get_tree().physics_frame
+	if site.remote.is_valid():
+		return
+	for id: int in site.panes:
+		var pane: Dictionary = site.panes[id]
+		if pane.by == 0 and pane.fall <= 0.0:
+			var land := Panes.landing(get_world_3d(), pane.at.origin + Vector3.UP * 0.25)
+			if pane.at.origin.y - land.y > 0.06:
+				site.pane_sink(id, land)
 
 
 func _failed(why: String) -> void:
@@ -606,8 +623,10 @@ func _stage_look(stage: int) -> void:
 		return
 	if sandbox:
 		return
-	if stage == 1:
+	if stage == 1 and site.scaffold():
 		yard.raise_scaffold()
+	elif stage == 2:
+		yard.drop_scaffold()
 	if stage >= 2:
 		world.set_dust(1.0)
 	_occluders(stage)

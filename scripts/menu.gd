@@ -9,6 +9,7 @@ signal skip
 signal friends
 signal leave
 signal report
+signal unstuck
 
 const SAVE := "user://settings.cfg"
 const LIMITS: Array[int] = [0, 60, 90, 120]
@@ -66,6 +67,9 @@ func setup() -> void:
 	var f2 := UiKit.button("Friends")
 	f2.pressed.connect(func() -> void: friends.emit())
 	rows.add_child(f2)
+	var stuck := UiKit.button("Unstuck: take me to free ground")
+	stuck.pressed.connect(func() -> void: unstuck.emit())
+	rows.add_child(stuck)
 	_skip = UiKit.button("Skip tutorial")
 	_skip.pressed.connect(func() -> void: skip.emit())
 	rows.add_child(_skip)
@@ -93,14 +97,14 @@ func setup() -> void:
 	_fps = UiKit.button("")
 	_fps.pressed.connect(func() -> void: fps = not fps; _apply())
 	rows.add_child(_fps)
-	rows.add_child(UiKit.wrap("1 2 3 or mouse wheel: tools     E: use, take     Q: put back\nSpace: jump     F11: fullscreen     T: skip two hours", 16, UiKit.MUTED, 440))
+	rows.add_child(UiKit.wrap("1 2 3 or mouse wheel: tools     E: use, take     Q: put back\nSpace: jump     F11: fullscreen", 16, UiKit.MUTED, 440))
 	var bug := UiKit.button("Report a bug")
 	bug.pressed.connect(func() -> void: report.emit())
 	rows.add_child(bug)
 	var away := UiKit.button("Save and leave")
 	away.pressed.connect(func() -> void: leave.emit())
 	rows.add_child(away)
-	_site = [f2, away]
+	_site = [f2, away, stuck]
 	_away = away
 	var quit := UiKit.button("Quit")
 	quit.pressed.connect(func() -> void: get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST); get_tree().quit())

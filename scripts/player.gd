@@ -66,6 +66,9 @@ var _cling_dir := Vector3.ZERO
 var _rope := []                ## [Start, Ziel, Weg in Metern] an der Seilrutsche
 var _ledge := []               ## [Start, Ziel, Dauer, Richtung] beim Hochziehen
 
+var _jam := 0.0                ## bis zur nächsten Prüfung, ob man im Bau steckt
+var _asked := -100.0           ## wann der Knopf "Unstuck" zuletzt gedrückt wurde
+
 var _bob := 0.0
 var _eye_lag := 0.0
 var _shake := 0.0
@@ -137,6 +140,10 @@ func _physics_process(delta: float) -> void:
 	if warp > 0.0:
 		_warping(delta)
 		return
+	_jam -= delta
+	if _jam <= 0.0:
+		_jam = 0.15
+		_free()
 	var dir := auto_move if stun <= 0.0 else Vector2.ZERO
 	if can_act():
 		dir += Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
@@ -339,6 +346,28 @@ func jump_to(at: Vector3) -> void:
 	_rope = []
 	hook = Vector3.INF
 	reset_physics_interpolation()
+
+
+## Ist um einen herum ein Bauteil fertig geworden, geht es an die nächste freie Stelle.
+func _free() -> void:
+	if not _ledge.is_empty() or riding():
+		return
+	var space := get_world_3d().direct_space_state
+	if not Unstuck.inside(space, global_position):
+		return
+	var to := Unstuck.nearest(space, global_position)
+	if to.is_finite():
+		_eye_lag += clampf(to.y - global_position.y, -0.8, 0.8)
+		jump_to(to)
+
+
+## Knopf im Pausenmenü: auf stabilen Boden in der Nähe. Gibt es keinen oder half es gerade eben nicht, ans Lager.
+func unstuck() -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var to := Unstuck.solid(get_world_3d().direct_space_state, global_position) if now - _asked > 20.0 else Vector3.INF
+	_asked = now
+	stun = 0.0
+	warp_to(to if to.is_finite() else World.DEPOT + Vector3(-0.9, 0.05, 0.0))
 
 
 ## Rückruf: wie jump_to, aber mit Lichtsäule und kurzer Blende

@@ -72,7 +72,8 @@ var _grab := -1                  ## Bauteil, auf dem die Maustaste gedrückt wur
 var _grab_step := -1             ## und der Arbeitsgang dort
 var _chain := false              ## perfekt losgelassen: die nächste Schraube dreht von allein
 var _chain_left := 0.0           ## so lange darf die Reihe bis zum nächsten Bauteil unterbrochen sein
-var _screw := Vector2i(-1, -1)   ## Bauteil und Nummer der laufenden Schraube
+var screw := -1                  ## Schraube, die man anschaut oder gerade dreht
+var _screw := Vector2i(-1, -1)   ## Bauteil und Block der laufenden Schraube
 var _snapped := Vector2i(-1, -1) ## schon mit perfektem Timing gemeldet
 var _by_hand := 0.0              ## selbst gewähltes Werkzeug eine Weile nicht automatisch tauschen
 var _speed := 0.0                ## Tempo des Sägepunkts in m/s
@@ -207,7 +208,7 @@ func press() -> void:
 		if _chain:
 			_snap()
 	if tool == Plan.SCREW and target >= 0 and _series > 0.0 and target != _series_part and site.has(player.pid, "ds"):
-		site.run_on(player.pid, target)
+		site.run_on(player.pid, target, screw)
 		_series = 0.0
 	if tool == Plan.HAMMER and target >= 0:
 		if swapping > 0.0:
@@ -217,7 +218,7 @@ func press() -> void:
 		else:
 			_buffer = true
 			sounds.play("early")
-	if target >= 0 and not site.supplied(player.pid, tool):
+	if target >= 0 and not site.supplied(player.pid, tool, target):
 		_complain()
 
 
@@ -244,7 +245,7 @@ func _snap() -> void:
 	_slack = 0.0
 	_series = Site.SERIES
 	_series_part = target
-	site.snap_screw(player.pid, target)
+	site.snap_screw(player.pid, target, screw)
 	sounds.play("screw_tight")
 	_celebrate()
 
@@ -370,7 +371,9 @@ func _set_target(id: int) -> void:
 		return
 	if target >= 0:
 		views[target].set_highlight(false)
+		views[target].screw = -1
 	target = id
+	screw = -1
 	cut = {}
 	if target >= 0:
 		views[target].set_highlight(true)
@@ -453,7 +456,7 @@ func _do_saw(delta: float) -> bool:
 	too_far = to.length() > HOLD
 	if too_far:
 		return false
-	if not site.supplied(player.pid, tool):
+	if not site.supplied(player.pid, tool, target):
 		_complain()
 		held = false
 		return false
@@ -475,19 +478,26 @@ func slackness() -> float:
 
 
 func _do_screw(delta: float) -> bool:
-	gauge = site.screw_fraction(target, player.pid)
-	var now := Vector2i(target, views[target].screw_index())
-	var per := site.screw_points(target, player.pid)
-	var long := ZONE_SECONDS * (1.3 if site.has(player.pid, "dg") else 1.0)
-	zone.x = ZONE_END - clampf(long * site.rate(player.pid, tool) * site._bits(player.pid, maxi(1, site.plan.parts[target].screws.size())) / maxf(per, 0.1), 0.17, 0.5)
 	if _chain and _grab != target:       # die Reihe endet mit dem Bauteil, das nächste braucht einen neuen Klick
 		_chain = false
-	if now != _screw:
-		# Diese Schraube ging ohne gutes Timing hinein: erst loslassen, dann die nächste.
-		if working and _snapped != _screw and _screw.x == now.x:
+	if screw < 0 or not (working or _chain):
+		screw = _pick_screw()
+	elif site.block_done(target, player.pid, screw):
+		if _snapped == _screw:           # perfekt: weiter mit der nächstgelegenen
+			var next := site.near_screw(target, site.screw_at(target, screw))
+			screw = next if _in_reach(next) else _pick_screw()
+		else:                            # ohne gutes Timing: erst loslassen, dann die nächste
 			_grab = -1
 			_chain = false
-		_screw = now
+			screw = _pick_screw()
+	if screw < 0:
+		return false
+	views[target].screw = screw
+	gauge = site.screw_fraction(target, player.pid, screw)
+	_screw = Vector2i(target, site.block(target, player.pid, screw).x)
+	var per := site.screw_points(target, player.pid, screw)
+	var long := ZONE_SECONDS * (1.3 if site.has(player.pid, "dg") else 1.0)
+	zone.x = ZONE_END - clampf(long * site.rate(player.pid, tool) * site._bits(player.pid, maxi(1, site.plan.parts[target].screws.size())) / maxf(per, 0.1), 0.17, 0.5)
 	if not engaged() or not (held or _chain):
 		return false
 	too_far = views[target].screw_spot().origin.distance_to(player.cam.global_position) > HOLD
@@ -503,13 +513,31 @@ func _do_screw(delta: float) -> bool:
 	return true
 
 
+## Die offene Schraube, die man anschaut, sonst die nächste daneben, die man von hier aus erreicht
+func _pick_screw() -> int:
+	var t := site.turns(target)
+	var best := -1
+	var least := INF
+	for i in t.size():
+		if t[i] < 1.0 and _in_reach(i):
+			var far := site.screw_at(target, i).distance_to(_hit)
+			if far < least:
+				least = far
+				best = i
+	return best if best >= 0 else site.near_screw(target, player.cam.global_position)
+
+
+func _in_reach(i: int) -> bool:
+	return i >= 0 and site.screw_at(target, i).distance_to(player.cam.global_position) < HOLD - 0.06
+
+
 ## Arbeit in Häppchen melden, damit später im Netz nicht jedes Bild ein Paket wird
 func _report(delta: float, quality: float) -> void:
 	_slack += delta
 	stats.work += delta
 	var slice := 1.0 / 30.0
 	if _slack >= slice:
-		site.work(player.pid, target, tool, _slack, quality)
+		site.work(player.pid, target, tool, _slack, quality, screw if tool == Plan.SCREW else -1)
 		_slack = 0.0
 
 
@@ -555,8 +583,8 @@ func _glass_pressed() -> bool:
 		elif use.has("rack"):
 			site.pane_return(player.pid)
 			sounds.play("set_glass")
-		elif site.pane_drop(player.pid, _pane_spot()):
-			sounds.play("set_glass")
+		else:
+			_let_go_pane()
 		return true
 	if use.has("rack"):
 		sounds.play("take_glass" if site.pane_take(player.pid) else "deny")
@@ -567,14 +595,21 @@ func _glass_pressed() -> bool:
 	return true
 
 
-## Wo die Scheibe stehen soll: am Fadenkreuz, sonst dicht vor den Füßen
-func _pane_spot() -> Transform3D:
+## Die Scheibe abstellen: am Fadenkreuz, sonst dicht vor den Füßen. In der Luft oder an einer Kante fällt sie.
+func _let_go_pane() -> void:
 	var turn := Basis(Vector3.UP, player.yaw)
+	var feet := player.global_position
 	var h := _ray(1)
-	if not h or h.normal.y < 0.7:
-		var ahead := player.global_position - turn.z * 0.7 + Vector3.UP * 1.0
-		h = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN * 4.0, 1))
-	return Transform3D(turn, h.position if h else player.global_position)
+	if h and h.normal.y > 0.7 and player.is_on_floor():
+		if site.pane_drop(player.pid, Transform3D(turn, h.position)):
+			sounds.play("set_glass")
+		return
+	var ahead := feet - turn.z * 0.7
+	var blocked := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(feet + Vector3.UP, ahead - turn.z * 0.15 + Vector3.UP, 1))
+	var land := Panes.landing(get_world_3d(), (feet if blocked else ahead) + Vector3.UP)
+	var fall := Panes.drop_height(feet.y, land.y)
+	if site.pane_drop(player.pid, Transform3D(turn, land), fall) and fall <= 0.0:
+		sounds.play("set_glass")
 
 
 func use_pressed() -> void:
