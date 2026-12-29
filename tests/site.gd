@@ -232,12 +232,12 @@ func _later(plan: Plan) -> void:
 	alone.shared = []
 	alone.money = 100.0
 	alone.players = {}
-	for who in [["1", ["e1", "e2", "eg", "ik", "wt"], 1], ["2", ["e1", "er", "eg", "ik", "ea"], 2]]:
+	for who in [["1", ["e1", "e2", "eg", "ik", "wt", "sn"], 1], ["2", ["e1", "er", "eg", "ik", "ea", "il", "sn"], 2]]:
 		alone.players[who[0]] = {"up": who[1], "bag": [0, 0, 0], "left": [0, 0, 0], "gold": who[2]}
-	check(copy.from_dict(alone) and copy.has(1, "e2") and copy.has(2, "e2") and copy.gold == 3 and copy.has(1, "er") and copy.has(1, "ea") and not copy.has(2, "wt"), "Lohn gilt nach dem Laden für alle")
-	check(copy.money == 100.0 + 45.0 + 72.0, "Doppelt gekaufter Lohn kommt zurück")
+	check(copy.from_dict(alone) and copy.has(1, "e2") and copy.has(2, "e2") and copy.gold == 3 and copy.has(1, "er") and copy.has(1, "ea") and copy.has(2, "wt"), "Lohn gilt nach dem Laden für alle")
+	check(copy.money == 100.0 + 45.0 + 72.0 + 200.0 + 90.0 + 90.0, "Doppelt gekaufter Lohn kommt zurück")
 	check(is_equal_approx(copy.pay(1, 0), copy.pay(2, 0)) and is_equal_approx(copy.pay(1, 0), Site.PAY[0] * plan.pay * 1.40), "Alle verdienen gleich viel")
-	check(copy.from_dict(JSON.parse_string(JSON.stringify(copy.to_dict()))) and copy.money == 217.0 and copy.gold == 3, "Aber nur einmal zurück")
+	check(copy.from_dict(JSON.parse_string(JSON.stringify(copy.to_dict()))) and copy.money == 597.0 and copy.gold == 3, "Aber nur einmal zurück")
 	check(Site.new(plan).from_dict(data), "Spielstand von früher lädt")
 	var mins := 0
 	while s.stage < 2 and mins < 240:
@@ -409,7 +409,7 @@ func _playthrough(plan: Plan, quality: float) -> void:
 	var t := 0.0
 	var working := 0.0
 	var trips := 0
-	var wish := ["m0", "h2", "t0", "s2", "d2", "e1", "v0", "h3", "e2", "t1", "s3", "d3", "ta", "m1", "v1", "h4", "e3", "t2", "s4", "d4", "v2", "dg", "sl", "vz", "is", "il"]
+	var wish := ["m0", "h2", "t0", "s2", "d2", "e1", "v0", "h3", "e2", "t1", "s3", "d3", "ta", "m1", "v1", "h4", "e3", "t2", "s4", "d4", "v2", "dg", "sl", "vz", "is"]
 	var shopped := PackedStringArray()
 	var earned := 0.0
 	var ends := PackedStringArray()

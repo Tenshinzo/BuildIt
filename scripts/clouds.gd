@@ -6,7 +6,7 @@ extends Node
 ## Der Wind hängt an der Uhrzeit, so sehen alle Mitspieler dieselben Wolken.
 
 const WIND := 12.0                      ## Kilometer je Tag, genau eine Kachel des Rauschens: Um Mitternacht gibt es keinen Sprung
-const FIELDS := 8                       ## die Karte entsteht in 8 x 8 Feldern
+const FIELDS := 16                      ## die Karte entsteht in 16 x 16 Feldern, alle paar Sekunden eine neue
 const SIDE: Array[int] = [768, 1280, 2048]
 const STEPS: Array[int] = [20, 30, 44]
 
@@ -74,8 +74,8 @@ func paint(top: Color, horizon: Color, ground: Color, light: Color, day: float) 
 	var t := top.srgb_to_linear()
 	var h := horizon.srgb_to_linear()
 	var mean := Vector3(t.r + h.r, t.g + h.g, t.b + h.b) * 0.5
-	sky.set_shader_parameter("cloud_sun", l * lerpf(0.30, 0.16, day))
-	sky.set_shader_parameter("cloud_sky", mean * lerpf(0.9, 0.8, day))
+	sky.set_shader_parameter("cloud_sun", l * lerpf(0.30, 0.20, day))
+	sky.set_shader_parameter("cloud_sky", mean * lerpf(0.9, 1.15, day))
 
 
 func set_clock(clock: float) -> void:

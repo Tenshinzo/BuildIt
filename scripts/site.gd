@@ -102,7 +102,7 @@ func present() -> Array:
 # --- Abfragen ---
 
 func has(pid: int, upgrade: String) -> bool:
-	return players[pid].up.has(upgrade) or shared.has(upgrade)
+	return players[pid].up.has(upgrade) or shared.has(upgrade) or Upgrades.BASIC.has(upgrade)
 
 
 func rate(pid: int, act: int) -> float:
@@ -1335,9 +1335,12 @@ func from_dict(d: Dictionary) -> bool:
 		var up := {}
 		for u in p.up:
 			var known_one := Upgrades.find(str(u))
-			if known_one.get("shared", false):       # Kaffee, Lohn und Karte gehörten früher einem allein
+			var less := 0.9 if "er" in p.up and str(u) != "er" else 1.0
+			if Upgrades.BASIC.has(str(u)):           # hat jetzt jeder
+				money += floorf(Upgrades.BASIC[str(u)] * less)
+			elif known_one.get("shared", false):     # Kaffee, Lohn und Karte gehörten früher einem allein
 				if shared.has(str(u)) and str(u) != "eg":        # mehrere hatten es: Die übrigen bekommen ihren Preis zurück
-					money += floorf(known_one.price * (0.9 if "er" in p.up and str(u) != "er" else 1.0))
+					money += floorf(known_one.get("was", known_one.price) * less)
 				shared[str(u)] = true
 			else:
 				up[str(u)] = true

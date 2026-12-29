@@ -6,7 +6,7 @@ global uniform vec3 sun_dir;
 uniform sampler3D noise : filter_linear, repeat_enable;
 uniform float side = 1024.0;        // Kantenlänge der Karte
 uniform float drift = 0.0;          // Kilometer nach Osten, je Tag eine ganze Kachel
-uniform float amount = 0.5;
+uniform float amount = 0.47;
 uniform int steps = 40;
 const float TILE = 12.0;
 

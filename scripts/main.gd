@@ -375,9 +375,9 @@ func _grow_bench() -> void:
 ## Die Stirnlampe mit "Breiter Strahl"
 func _light() -> void:
 	var wide := site.has(player.pid, "ib")
-	player.lamp.spot_angle = 48.0 if wide else 27.0
+	player.lamp.spot_angle = 52.0 if wide else 36.0
 	player.lamp.spot_range = 36.0 if wide else 24.0
-	player.lamp.light_energy = 12.0 if wide else 9.0
+	player.lamp.light_energy = 1.2 if wide else 1.0
 
 
 func _begin(what: Dictionary) -> void:
@@ -625,8 +625,8 @@ func _radio(on: bool) -> void:
 		return
 	player.on_air = on
 	if on:
-		if not net.mates.keys().any(func(pid: int) -> bool: return site.has(pid, "wt")):
-			hud.toast("Nobody else here has a walkie-talkie yet")
+		if net.mates.is_empty():
+			hud.toast("Nobody else is here yet")
 		sounds.play("radio_on")
 		mic.set_radio(true)
 		return
@@ -971,10 +971,7 @@ func _act(what: String) -> void:
 			elif player.can_act():
 				gadgets.use()
 		"lamp":
-			if site.has(player.pid, "il"):
-				player.lamp.visible = not player.lamp.visible
-			elif worker.can_use():         # bis Version 0.3.1 war E die Taste dafür
-				hud.toast(Keys.text("Press {use} to use things. {lamp} is for the headlamp from the workbench"))
+			player.lamp.visible = not player.lamp.visible
 		"scan":
 			if site.has(player.pid, "is"):
 				_scan = 6.0

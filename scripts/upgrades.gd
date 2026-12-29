@@ -2,7 +2,7 @@ class_name Upgrades
 extends RefCounted
 ## Der Upgrade-Baum. Kennungen sind dieselben wie in der Planung, Preise und Wirkungen auf die Größe des Hauses abgestimmt.
 ## sb (Kurvenblatt) und sd (Diamantblatt) lohnen sich erst am großen Gebäude und in der Testwelt: Am Haus gibt es keine Bögen und nur vier Ecksteine zum Sägen.
-## sn (Schubsgewehr) ist nur Spaß und bleibt bei 100, auch am großen Gebäude.
+## sn (Schubsgewehr) ist nur Spaß und bleibt bei 69, auch am großen Gebäude. "was" ist der Preis bis Version 0.4.0.
 ## "shared" kauft einer für alle: was auf der Baustelle steht und alles, was mehr Geld bringt. Der Rest gilt nur für den, der es kauft.
 
 ## Bereiche der Werkbank in dieser Reihenfolge. "sub" ist die Überschrift innerhalb des Bereichs.
@@ -17,6 +17,9 @@ const GROUPS := {
 	"Robots": "Small helpers that work for you",
 	"Fun": "Not useful at all, but good for a laugh",
 }
+
+## Hat jeder von Anfang an: Stirnlampe und Walkie-Talkie. Bis Version 0.4.0 kosteten sie so viel.
+const BASIC := {"il": 100, "wt": 200}
 
 const LIST: Array[Dictionary] = [
 	{"id": "h2", "sub": "Hammer", "name": "Mallet", "group": "Tools", "price": 60, "need": [], "text": "Hammers 70% faster than your first hammer."},
@@ -111,13 +114,11 @@ const LIST: Array[Dictionary] = [
 	{"id": "ig", "sub": "Finding work", "name": "Far sight", "group": "Insight", "price": 190, "need": ["is"], "text": "The scanner reaches 30 m instead of 10."},
 	{"id": "iw", "sub": "Finding work", "name": "Signpost", "group": "Insight", "price": 330, "need": ["ig"], "text": "The scanner also lays a trail of light to the next part for your tool."},
 	{"id": "ir", "sub": "Finding work", "name": "Parts list", "group": "Insight", "price": 120, "need": ["is"], "text": "Shows how many parts of this section are left for each tool."},
-	{"id": "il", "sub": "Light", "name": "Headlamp", "group": "Insight", "price": 100, "need": [], "text": "Press {lamp} for a light that follows your view."},
-	{"id": "ib", "sub": "Light", "name": "Wide beam", "group": "Insight", "price": 170, "need": ["il"], "text": "The headlamp shines twice as wide and reaches further."},
-	{"id": "ia", "sub": "Light", "name": "Work lamps", "group": "Insight", "price": 270, "need": ["il"], "shared": true, "text": "Three lamps to set down. They come on by themselves at night, for everybody."},
+	{"id": "ib", "sub": "Light", "name": "Wide beam", "group": "Insight", "price": 170, "need": [], "text": "The headlamp shines twice as wide and reaches further."},
+	{"id": "ia", "sub": "Light", "name": "Work lamps", "group": "Insight", "price": 270, "need": [], "shared": true, "text": "Three lamps to set down. They come on by themselves at night, for everybody."},
 	{"id": "im", "sub": "Light", "name": "Floodlight mast", "group": "Insight", "price": 560, "need": ["ia"], "shared": true, "text": "Lights up a whole side of the site at night."},
 	{"id": "if", "sub": "Holograms", "name": "Colour filter", "group": "Insight", "price": 140, "need": ["is"], "text": "Shows only the holograms that fit the tool in your hand."},
 	{"id": "iv", "sub": "Holograms", "name": "Preview", "group": "Insight", "price": 450, "need": ["ir"], "text": "Shows this section as it will look when it is finished."},
-	{"id": "wt", "sub": "Team", "name": "Walkie-talkie", "group": "Insight", "price": 200, "need": [], "text": "Hold {radio} to talk to teammates anywhere on the site, whatever you are doing. They need a walkie-talkie too."},
 	{"id": "vm", "sub": "Team", "name": "Material radio", "group": "Insight", "price": 160, "need": ["vg"], "text": "See what your teammates carry and what they are running out of."},
 	{"id": "r1", "sub": "Crew", "name": "Hammer robot", "group": "Robots", "price": 190, "need": [], "text": "Hammers on its own and fetches its own stone. Works at 10% of your speed."},
 	{"id": "rs", "sub": "Crew", "name": "Saw robot", "group": "Robots", "price": 280, "need": ["r1"], "text": "Saws on its own and fetches its own wood. Works at 10% of your speed."},
@@ -127,12 +128,12 @@ const LIST: Array[Dictionary] = [
 	{"id": "ra", "sub": "Speed", "name": "Quick motors I", "group": "Robots", "price": 330, "need": ["r1"], "text": "Your robots work at 14% of your speed instead of 10%."},
 	{"id": "rb", "sub": "Speed", "name": "Quick motors II", "group": "Robots", "price": 750, "need": ["ra"], "text": "Your robots work at 18% of your speed instead of 14%."},
 	{"id": "rc", "sub": "Speed", "name": "Quick motors III", "group": "Robots", "price": 1520, "need": ["rb"], "text": "Your robots work at 25% of your speed instead of 18%."},
-	{"id": "rn", "sub": "Speed", "name": "Night shift", "group": "Robots", "price": 530, "need": ["ra", "il"], "text": "Your robots work 50% faster at night."},
+	{"id": "rn", "sub": "Speed", "name": "Night shift", "group": "Robots", "price": 530, "need": ["ra"], "text": "Your robots work 50% faster at night."},
 	{"id": "rk", "sub": "Reach", "name": "Climbing feet", "group": "Robots", "price": 410, "need": ["r1"], "text": "Robots also work high up on the walls."},
 	{"id": "rh", "sub": "Reach", "name": "Hover module", "group": "Robots", "price": 950, "need": ["rk", "mj"], "text": "Robots also reach the roof."},
 	{"id": "ro", "sub": "Orders", "name": "Work order", "group": "Robots", "price": 240, "need": ["r1"], "text": "Mark a spot and your robots work there first."},
 	{"id": "rv", "sub": "Orders", "name": "Foreman", "group": "Robots", "price": 1810, "need": ["rz", "ro"], "text": "Your robots start with the parts that others are waiting for."},
-	{"id": "sn", "sub": "Pranks", "name": "Sniper rifle", "group": "Fun", "price": 100, "need": [], "text": "Shoots foam balls that shove your teammates around. Nobody gets hurt or loses anything. One shot every 4 seconds."},
+	{"id": "sn", "sub": "Pranks", "name": "Sniper rifle", "group": "Fun", "price": 69, "was": 100, "need": [], "shared": true, "text": "Shoots foam balls that shove your teammates around. Nobody gets hurt or loses anything. One shot every 4 seconds."},
 ]
 
 

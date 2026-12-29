@@ -108,12 +108,14 @@ func _ready() -> void:
 	cam.far = 400.0
 	add_child(cam)
 	lamp.light_color = Color(1.0, 0.87, 0.68)
-	lamp.light_energy = 9.0
-	lamp.spot_angle = 27.0
+	lamp.light_energy = 1.0              # nachts ist die Belichtung hoch: mehr blendet und wäre heller als der Tag
+	lamp.spot_angle = 36.0
+	lamp.spot_angle_attenuation = 0.35   # weicher Rand
 	lamp.spot_range = 24.0
-	lamp.spot_attenuation = 0.9
+	lamp.spot_attenuation = 0.5          # nah nicht grell, weiter weg noch hell genug
+	lamp.light_specular = 0.3
 	lamp.shadow_enabled = true
-	lamp.light_volumetric_fog_energy = 0.7
+	lamp.light_volumetric_fog_energy = 0.5
 	lamp.position = Vector3(0.0, 0.16, 0.05)
 	lamp.visible = false
 	lamp.shadow_caster_mask &= ~BodyShadow.LAYER

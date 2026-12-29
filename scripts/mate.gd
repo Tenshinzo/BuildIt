@@ -59,8 +59,11 @@ func _ready() -> void:
 	_label.visibility_range_end = 60.0
 	add_child(_label)
 	_lamp.light_color = Color(1.0, 0.87, 0.68)
-	_lamp.light_energy = 7.0
-	_lamp.spot_angle = 27.0
+	_lamp.light_energy = 1.1
+	_lamp.spot_angle = 36.0
+	_lamp.spot_angle_attenuation = 0.35
+	_lamp.spot_attenuation = 0.5
+	_lamp.light_specular = 0.3
 	_lamp.spot_range = 18.0
 	_lamp.position = Vector3(0, 1.72, -0.24)
 	_lamp.visible = false

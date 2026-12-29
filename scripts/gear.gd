@@ -125,7 +125,7 @@ static var _unlit: StandardMaterial3D
 
 static func _glass(on: bool) -> StandardMaterial3D:
 	if _lit == null:
-		_lit = Mats.glowing(Color(1.0, 0.92, 0.76), 5.0)
+		_lit = Mats.glowing(Color(1.0, 0.92, 0.76), 1.6)
 		_unlit = Mats.paint(Color(0.55, 0.56, 0.54), 0.15)
 	return _lit if on else _unlit
 
@@ -154,7 +154,8 @@ func _spot(to: Node3D, at: Vector3, tilt: float, energy: float, angle: float, re
 	l.light_energy = energy
 	l.spot_angle = angle
 	l.spot_range = reach
-	l.spot_attenuation = 0.8
+	l.spot_attenuation = 0.6
+	l.spot_angle_attenuation = 0.6
 	l.light_specular = 0.3
 	l.light_volumetric_fog_energy = 0.35
 	l.shadow_enabled = true
@@ -241,10 +242,10 @@ func _build(id: int, q: Dictionary) -> Dictionary:
 			node.add_child(v.sound)
 			v.sound.setup(game.sounds, "cart_loop")
 		Field.LAMP:
-			v.light = _spot(node, Vector3(0, 1.74, -0.10), -0.10, 14.0, 58.0, 18.0)
+			v.light = _spot(node, Vector3(0, 1.74, -0.10), -0.10, 0.8, 58.0, 18.0)
 		Field.MAST:
 			_body(node, Vector3(0, 0.30, 0), Vector3(0.70, 0.62, 0.50), 1)
-			v.light = _spot(node, Vector3(0, 5.8, -0.20), -0.50, 60.0, 58.0, 36.0)
+			v.light = _spot(node, Vector3(0, 5.8, -0.20), -0.50, 1.9, 58.0, 36.0)
 	if v.has("light"):
 		_switch(v)
 	return v

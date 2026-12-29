@@ -293,6 +293,8 @@ func apply_time(clock: float, all := true) -> void:
 	env.ambient_light_energy = 1.0 + 0.8 * dusk * (1.0 - light)
 	_bounce.light_energy = 0.65 * light
 	_bounce.visible = quality == 2 and _dust.visible and light > 0.01
+	env.glow_intensity = lerpf(0.15, 0.45, light)      # nachts ist die Belichtung hoch, da würden Lampen sonst strahlen
+	camera_attributes.auto_exposure_scale = lerpf(0.24, 0.34, light)      # die Nacht bleibt dunkler als der Tag, auch im Licht der Lampen
 	env.fog_light_color = horizon
 	env.fog_light_energy = lerpf(0.6, 0.9, light)
 	RenderingServer.global_shader_parameter_set("sky_light", horizon.lerp(Color.WHITE, 0.3) * lerpf(0.30, 1.0, light))
