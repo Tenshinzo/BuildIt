@@ -99,6 +99,11 @@ jobs:
             run "radio $u" --path . -- run=radio user=$u & pids+=($!)
           done
           for p in "${pids[@]}"; do wait "$p"; done
+          pids=()
+          for u in host mia tom; do
+            run "chat $u" --path . -- run=chat user=$u & pids+=($!)
+          done
+          for p in "${pids[@]}"; do wait "$p"; done
       - uses: actions/upload-artifact@v4
         with:
           name: windows
