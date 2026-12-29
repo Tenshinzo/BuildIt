@@ -279,13 +279,8 @@ func _raise() -> void:
 	add_child(_house)
 	views.clear()                 # worker.gd liest dieselbe Liste
 	glass = [-1, -1]
-	var pile: Pile = null
-	if plan.kind == Plan.STATION:        # hunderte gleiche Teile
-		pile = Pile.new()
-		_house.add_child(pile)
 	for p in plan.parts:
 		var v := PartView.new()
-		v.pile = pile
 		v.setup(p, site)
 		_house.add_child(v)
 		views.append(v)
