@@ -607,6 +607,8 @@ func _process(delta: float) -> void:
 		return
 	var night := World.is_night(site.clock)
 	if night != _night or _shine != float(night):
+		if night != _night:
+			get_tree().call_group("night", "set_visible", night)
 		_night = night
 		_shine = move_toward(_shine, float(night), delta)
 		for v: Dictionary in _views.values():

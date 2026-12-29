@@ -29,7 +29,7 @@ func _process(delta: float) -> void:
 	robot.tool = tool
 	robot.jet = player.jet
 	robot.hover = player.hovering
-	robot.haul = player.hauling or player.pushing
+	robot.haul = player.hauling or player.pushing or player.bearing
 	robot.hang = player.hanging()
 	robot.hook = player.hook
 	robot.rifle = player.rifle

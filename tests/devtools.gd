@@ -2,14 +2,6 @@ extends "res://tests/gadgets.gd"
 ## Seite "Developer Tools": Der echte Spielstand bleibt unberührt, Upgrades, sofort bauen, Abschnitte, Uhrzeit, Fliegen, Cutscenes.
 ## Nur aus dem Projektordner: godot --headless --path . -- run=devtools user=dev
 
-class Scenes extends Node:
-	var played := &""
-	func list() -> Array[Dictionary]:
-		return [{"id": &"train", "name": "The train arrives"}]
-	func play(id: StringName) -> void:
-		played = id
-
-
 func _ready() -> void:
 	var step: int = Engine.get_meta("step", 0)
 	fails = Engine.get_meta("fails", 0)
@@ -86,16 +78,17 @@ func _ready() -> void:
 		t.set_fly(false)
 		await _wait(0.2)
 		# Cutscenes
-		var c := Scenes.new()
-		c.name = "Cutscenes"
-		game.add_child(c)
 		game.menu.open(true, "Developer Tools")
 		await _wait(0.2)
-		var b := t.find_children("*", "Button", true, false).filter(func(q: Button) -> bool: return q.text == "The train arrives")
+		var b := t.find_children("*", "Button", true, false).filter(func(q: Button) -> bool: return q.text == "First train arrives")
 		check(b.size() == 1, "Cutscene steht in der Liste")
 		if b:
 			b[0].pressed.emit()
-		check(c.played == &"train" and not game.menu.visible, "Cutscene läuft, Menü ist zu")
+		await _wait(1.0)
+		check(game.arrival.running and not game.menu.visible, "Cutscene läuft, Menü ist zu")
+		game.arrival.running = false
+		await _wait(0.3)
+		check(game.player.active and game.hud.visible, "Danach geht es weiter")
 		t.finish_section()
 		check(s.stage == 1, "Abschnitt fertig")
 		game.save()

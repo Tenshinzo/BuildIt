@@ -13,7 +13,7 @@ func check(ok: bool, what: String) -> void:
 
 ## Teile lassen sich einzeln und gleichzeitig starten: -s tests/station.gd -- build|track|low|rooms|wood|crew
 func _init() -> void:
-	var parts := {"build": _whole, "track": _track_first, "low": _low, "rooms": _rooms, "wood": _wood_is_sawn, "crew": _crew}
+	var parts := {"build": _whole, "track": _track_first, "low": _low, "rooms": _rooms, "wood": _wood_is_sawn, "crew": _crew, "gates": _gates}
 	var wanted := OS.get_cmdline_user_args()
 	for name: String in parts:
 		if wanted.is_empty() or name in wanted:
@@ -36,7 +36,7 @@ func _whole() -> void:
 		count[p.stage] += 1
 		for q in p.steps:
 			acts[p.stage][q.act] = acts[p.stage].get(q.act, 0.0) + q.pts
-		check(p.stage == Interior.STAGE or p.label in ["Edge stone", "Ballast bed", "Step", "Floor slab", "Threshold", "Forecourt slab"] or not p.need.is_empty() or p.label in ["Wall stone", "Window sill"] and p.xform.origin.y < 0.5 or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
+		check(p.stage == Interior.STAGE or p.label in ["Edge stone", "Ballast bed", "Step", "Floor slab", "Threshold", "Forecourt slab", "Lamp post"] or not p.need.is_empty() or p.label in ["Wall stone", "Window sill"] and p.xform.origin.y < 0.5 or not p.need.is_empty(), "%s %d liegt auf nichts" % [p.label, p.id])
 		for n in p.need:
 			check((n < p.id or p.label in ["Purlin", "Rafter", "Portal beam"]) and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
 		for i in p.steps.size():
@@ -289,7 +289,7 @@ func _wood_is_sawn() -> void:
 	s.join(1)
 	var beam := s.plan.first("Portal beam", 2)
 	for p in s.plan.parts:
-		if p.id < beam or p.id in s.plan.parts[beam].need:
+		if p.id < beam or p.stage == 1 or p.id in s.plan.parts[beam].need:
 			s.done[p.id] = p.total()
 	s._check_stage()
 	for share: float in [0.5, 0.8, 1.0]:
@@ -371,8 +371,8 @@ func _crew() -> void:
 	s.join(1)
 	for u: String in ["r1", "rs", "rd", "rk", "rh", "rc", "rz", "h5", "s5", "d5", "h2", "s2", "d2"]:
 		s.players[1].up[u] = true
-	for p in s.plan.parts:           # Gleisstücke setzt nur der Spieler ein
-		if p.stage == 0:
+	for p in s.plan.parts:           # Gleisstücke setzt nur der Spieler ein, Pfähle auch
+		if p.stage == 0 or p.label == "Lamp post":
 			s.done[p.id] = p.total()
 	s._check_stage()
 	for i in 60 * 60 * 4:
@@ -381,3 +381,27 @@ func _crew() -> void:
 			print("Robos schaffen beide Bahnsteige in %d min" % (i / 240))
 			return
 	check(false, "Robos bleiben stecken bei %s" % s.stage_progress(1))
+
+
+## Robos laufen nicht durch geschlossene Tore, sie machen sie auf.
+func _gates() -> void:
+	var s := Site.new(Plan.new(Plan.STATION))
+	s.join(1)
+	for u: String in ["r1", "rs", "rd", "rk", "rh", "rc", "rz"]:
+		s.players[1].up[u] = true
+	for p in s.plan.parts:
+		if p.stage < Interior.STAGE:
+			s.done[p.id] = p.total()
+	s._check_stage()
+	var passed := 0
+	for i in 4 * 60 * 40:
+		if i % 40 == 0:
+			s.field.doors = [true, true]
+		s.tick(0.25)
+		for b: Dictionary in s.field.bots.values():
+			for nr in 2:
+				if b.state in [Field.FETCH, Field.GO] and s.field._place_of(b).distance_to(Station.TO * Vector3([-0.3, -13.7][nr], Station.TOP, 17)) < 0.9:
+					passed += 1
+					check(not s.field.doors[nr], "Robo läuft durch das geschlossene Tor %d" % nr)
+	print("Robos waren %d Mal in einem Tor" % passed)
+	check(passed > 0, "Kein Robo kam durch ein Tor")

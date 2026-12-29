@@ -12,8 +12,8 @@ func setup(sounds: Sounds, key: String) -> void:
 	stream = (sounds._loops[key] as AudioStreamPlayer).stream
 	_db = Sounds.LOOPS[key][0]
 	bus = &"Work"
-	unit_size = 8.0 if key == "crane_loop" else 4.0
-	max_distance = 60.0 if key == "crane_loop" else 30.0
+	unit_size = {"crane_loop": 8.0, "train_loop": 12.0}.get(key, 4.0)
+	max_distance = {"crane_loop": 60.0, "train_loop": 90.0}.get(key, 30.0)
 	max_db = _db
 
 

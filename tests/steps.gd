@@ -60,10 +60,12 @@ func _ready() -> void:
 	await _doors()
 	var last: int = s.plan.parts.filter(func(q: Plan.Part) -> bool: return q.stage == Interior.STAGE)[-1].id           # die letzte Lampe fehlt, sonst öffnet sich die Abschlusstafel
 	_raise(func(q: Plan.Part) -> bool: return q.id != last)
+	await _wait(0.5)
+	game.arrival.running = false      # die Zwischensequenz hält den Spieler sonst fest
 	await _wait(1.0)
 	check(s.stage == Interior.STAGE and s.stage_progress(s.stage).x == s.stage_progress(s.stage).y - 1, "Innenausbau steht")
 	for way: Array in [
-			["von Tor zu Tor", Vector3(1, 0, 17.9), Vector3(-15, 0, 17.9)],
+			["von Tor zu Tor", Vector3(1, 0, 18.1), Vector3(-15, 0, 18.1)],
 			["in den Wartesaal", Vector3(-7, 0, 13), Vector3(-7, 0, 2.2)],
 			["zwischen den Bänken", Vector3(-7, 0, 5.3), Vector3(-12.6, 0, 5.3)],
 			["hinter die Theke", Vector3(-4.2, 0, 3), Vector3(-4.2, 0, -0.2)],

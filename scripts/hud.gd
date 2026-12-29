@@ -437,6 +437,8 @@ func _hint() -> String:
 		return "Ouch! That was a long way down"
 	if player.rifle:
 		return ""
+	if player.bearing or worker.use.has("deco") or worker.use.has("spot"):
+		return worker.deco.hint(worker.use)
 	if worker.weld >= 0:
 		if worker.too_far and worker.weld_at.get("seam", -1) >= 0:
 			return "Step closer     [{use}]  Put the welding set back"

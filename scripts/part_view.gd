@@ -280,6 +280,9 @@ func _rebuild(step: int, open: bool) -> void:
 		if part.shape == &"lamp" and _light == null:
 			_light = Interior.glow(part.size)
 			add_child(_light)
+		elif part.shape == &"lantern" and _light == null:
+			_light = Fittings.lantern_light(part.size, World.is_night(site.clock))
+			add_child(_light)
 		elif _light == null and Fittings.writing(part):
 			_light = Fittings.writing(part)
 			add_child(_light)

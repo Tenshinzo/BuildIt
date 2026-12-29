@@ -50,6 +50,7 @@ var riding := Callable()         ## beim Host: steht gerade jemand auf der Drais
 var _next := 1
 var _roster := 0.0
 var _refill := 0.0
+var freight := Freight.new(self) ## Deko und die Züge, die sie bringen
 var _waits := PackedInt32Array()  ## je Bauteil: wie viele andere darauf warten
 
 
@@ -601,6 +602,7 @@ func tick(delta: float) -> void:
 	for key: String in bots:
 		bots[key].t += delta
 	_lift(delta)
+	freight.tick(delta)
 	if not host:
 		return
 	_roster -= delta
@@ -1067,7 +1069,7 @@ func pack() -> Array:
 	if not crane.is_empty():
 		var o: Vector3 = crane.at.origin
 		c = [o.x, o.y, o.z, crane.at.basis.get_euler().y, crane.t, crane.kind]
-	return [t, z, [lifts[0], int(lifts[1]) if site.plan.kind == Plan.STATION else lifts[1]], c, [int(doors[0]), int(doors[1])]]
+	return [t, z, [lifts[0], int(lifts[1]) if site.plan.kind == Plan.STATION else lifts[1]], c, [int(doors[0]), int(doors[1])], freight.pack()]
 
 
 ## Was sich ständig bewegt. Kommt nicht in den Spielstand, Robos melden sich nach dem Laden neu.
@@ -1115,11 +1117,12 @@ func unpack(a: Array, moving: Array = []) -> void:
 	zip.clear()
 	crane = {}
 	doors = [false, false]
-	if a.size() == 5 and a[4] is Array and a[4].size() == 2:
+	freight.unpack(a[5] if a.size() >= 6 else [], not moving.is_empty())
+	if a.size() >= 5 and a[4] is Array and a[4].size() == 2:
 		doors = [int(a[4][0]) == 1, int(a[4][1]) == 1]
 	if a.size() >= 4 and a[3] is Array and a[3].size() == 6 and _sane(Vector3(a[3][0], a[3][1], a[3][2])):
 		crane = {"at": Transform3D(Basis(Vector3.UP, float(a[3][3])), Vector3(a[3][0], a[3][1], a[3][2])), "t": clampf(float(a[3][4]), 0.0, 30.0), "kind": clampi(int(a[3][5]), -1, Site.PLATE)}
-	if a.size() in [3, 4, 5] and a[0] is Array and a[1] is Array and a[2] is Array:
+	if a.size() in [3, 4, 5, 6] and a[0] is Array and a[1] is Array and a[2] is Array:
 		for q: Variant in a[0]:
 			if q is Array and q.size() in [10, 11] and int(q[1]) >= 0 and int(q[1]) <= CAR and things.size() < 40:
 				var at := Vector3(q[3], q[4], q[5])
@@ -1170,3 +1173,4 @@ func drop_of(pid: int, at: Vector3) -> void:
 	maps.erase(pid)
 	if hauling(pid) >= 0:
 		let_go(pid, Transform3D(Basis(), at))
+	freight.drop_deco(pid, Transform3D(Basis(), at))

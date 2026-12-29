@@ -26,6 +26,7 @@ static func shape(m: MeshKit, p: Plan.Part) -> bool:
 		&"archpost": _arch_post(m, v)
 		&"dial": _dial(m, v)
 		&"lamp": _lamp(m, v)
+		&"lantern": _lantern(m, v)
 		&"tiles": _tiles(m, v)
 		&"entablature": _entablature(m, v)
 		&"gateleaf": _leaf(m, v)
@@ -47,7 +48,7 @@ static func trim(m: MeshKit, what: StringName, v: Vector3) -> bool:
 		&"wicket": _grille(m, v)
 		&"bar": _foot_rail(m, v)
 		&"gateleaf": _handles(m, v)
-		&"wainscot", &"cornice", &"timetable", &"slab", &"counter", &"cafeshelf", &"ticketshelf", &"luggage", &"table", &"stool", &"clockcase", &"clockpost", &"archpost", &"tiles", &"entablature", &"fanlight": pass
+		&"wainscot", &"cornice", &"timetable", &"slab", &"counter", &"cafeshelf", &"ticketshelf", &"luggage", &"table", &"stool", &"clockcase", &"clockpost", &"archpost", &"tiles", &"entablature", &"fanlight", &"lantern": pass
 		_: return false
 	m.tone = NONE
 	m.xf = Transform3D()
@@ -662,6 +663,107 @@ static func _lamp(m: MeshKit, v: Vector3) -> void:
 	var h := v * 0.5
 	m.frame(Rect2(-h.x, -h.y, v.x, v.y), [Vector2(0, -h.z), Vector2(0, h.z - 0.016), Vector2(0.010, h.z - 0.010), Vector2(0.018, h.z), Vector2(0.024, h.z)])
 	m.face(Rect2(-h.x, -h.y, v.x, v.y).grow(-0.024), h.z)
+
+
+## Straßenlaterne: Hülse über dem Pfahl, Kelch, vier geschwungene Streben um die Glaskugel, Haube mit Spitze
+static func _lantern(m: MeshKit, v: Vector3) -> void:
+	var y := -v.y * 0.5
+	m.box(Vector3(0, y + 0.045, 0), Vector3(0.17, 0.09, 0.17), Basis(), 0.012)
+	m.lathe(Vector3(0, y, 0), [Vector2(0.095, 0.085), Vector2(0.098, 0.100), Vector2(0.060, 0.118), Vector2(0.040, 0.150), Vector2(0.036, 0.190), Vector2(0.052, 0.200), Vector2(0.052, 0.214), Vector2(0.040, 0.224), Vector2(0.070, 0.250), Vector2(0.112, 0.272), Vector2(0.118, 0.290), Vector2(0.0, 0.292)], 28)
+	for i in 4:
+		var b := Basis(Vector3.UP, PI * (0.25 + 0.5 * i))
+		var bar := PackedVector3Array()
+		for k in 9:
+			var u := k / 8.0
+			bar.append(b * Vector3(lerpf(0.108, 0.140, u) + 0.028 * sin(u * PI), y + 0.285 + u * 0.290, 0))
+		m.tube(bar, 0.0075, 8)
+		var curl := PackedVector3Array()
+		for k in 14:                 # Ranke unter dem Kelch
+			var a := k / 13.0 * TAU * 0.80
+			var r := 0.040 * (1.0 - k / 13.0 * 0.65)
+			curl.append(b * Vector3(0.078 + cos(a + 2.4) * r, y + 0.190 + sin(a + 2.4) * r, 0))
+		m.tube(curl, 0.0050, 6)
+	m.lathe(Vector3(0, y, 0), [Vector2(0.130, 0.568), Vector2(0.172, 0.570), Vector2(0.178, 0.582), Vector2(0.170, 0.594), Vector2(0.148, 0.604), Vector2(0.136, 0.634), Vector2(0.096, 0.672), Vector2(0.050, 0.692), Vector2(0.032, 0.700), Vector2(0.034, 0.716), Vector2(0.018, 0.728), Vector2(0.014, 0.744), Vector2(0.022, 0.758), Vector2(0.014, 0.776), Vector2(0.0, 0.800)], 32)
+	m.lathe(Vector3(0, y, 0), [Vector2(0.0, 0.575), Vector2(0.135, 0.569)], 32)
+
+
+## Glas und Licht der fertigen Laterne. Was in der Gruppe "night" ist, schaltet gear.gd am Abend ein.
+static func lantern_light(v: Vector3, night: bool) -> Node3D:
+	var n := Node3D.new()
+	n.position.y = -v.y * 0.5 + 0.425
+	for on: bool in [false, true]:
+		var g := MeshInstance3D.new()
+		g.mesh = _opal(0.108 if not on else 0.1085)
+		g.material_override = Mats.glowing(Color(1.0, 0.80, 0.50), 2.4) if on else Mats.paint(Color(0.90, 0.89, 0.84), 0.18)
+		g.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(g)
+		if on:
+			g.add_to_group("night")
+			g.visible = night
+			var l := _soft_light(9.5, 6.0)
+			l.distance_fade_begin = 38.0
+			g.add_child(l)
+	return n
+
+
+static func _opal(r: float) -> Mesh:
+	var k := MeshKit.new()
+	var pr := []
+	for i in 13:
+		var a := PI * i / 12.0
+		pr.append(Vector2(sin(a) * r, -cos(a) * r * 1.18))
+	k.lathe(Vector3.ZERO, pr, 24)
+	return k.mesh()
+
+
+## Licht ohne Schatten und ohne Schein im Nebel, das in der Ferne ausgeht
+static func _soft_light(reach: float, energy: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.78, 0.50)
+	l.light_energy = energy
+	l.omni_range = reach
+	l.light_volumetric_fog_energy = 0.0
+	l.shadow_enabled = false
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 30.0
+	l.distance_fade_length = 10.0
+	return l
+
+
+const PENDANTS: Array[Vector2] = [Vector2(-10.2, 5.2), Vector2(-3.8, 5.2), Vector2(-10.2, 14.65), Vector2(-3.8, 14.65), Vector2(-10.2, 19.35), Vector2(-3.8, 19.35), Vector2(-10.2, 28.8), Vector2(-3.8, 28.8)]
+const BEAMS := 9.0                   ## Unterkante der Deckenbalken
+
+## Hängelampen unter den Deckenbalken. Sie sind da, sobald Mauern und Dach stehen. Echtes Licht kommt nur aus dreien, der Rest leuchtet selbst.
+static func pendants() -> Node3D:
+	var n := Node3D.new()
+	n.transform = Station.TO
+	var metal := MeshKit.new()
+	var glass := MeshKit.new()
+	for q in PENDANTS:
+		var c := Vector3(q.x, 5.30, q.y)
+		metal.tube(PackedVector3Array([c + Vector3(0, 0.40, 0), Vector3(q.x, BEAMS, q.y)]), 0.011, 8)
+		metal.lathe(Vector3(q.x, BEAMS, q.y), [Vector2(0, -0.075), Vector2(0.022, -0.070), Vector2(0.034, -0.040), Vector2(0.075, -0.018), Vector2(0.080, 0.0)], 20)
+		metal.lathe(c, [Vector2(0.30, 0.055), Vector2(0.312, 0.060), Vector2(0.305, 0.075), Vector2(0.25, 0.150), Vector2(0.16, 0.215), Vector2(0.085, 0.250), Vector2(0.060, 0.270), Vector2(0.060, 0.330), Vector2(0.036, 0.350), Vector2(0.030, 0.400), Vector2(0, 0.420)], 32)
+		metal.lathe(c, [Vector2(0.07, 0.235), Vector2(0.15, 0.205), Vector2(0.24, 0.142), Vector2(0.30, 0.055)], 32)
+		metal.lathe(c, [Vector2(0, -0.185), Vector2(0.014, -0.175), Vector2(0.018, -0.158), Vector2(0.010, -0.148), Vector2(0.020, -0.135), Vector2(0.0, -0.130)], 14)
+		var pr := []
+		for i in 11:
+			var a := PI * i / 10.0
+			pr.append(Vector2(sin(a) * 0.15, -cos(a) * 0.14 + 0.02))
+		glass.lathe(c, pr, 20)
+	for k: Array in [[metal, Mats.brass()], [glass, Mats.glowing(Color(1.0, 0.80, 0.52), 1.9)]]:
+		var g := MeshInstance3D.new()
+		g.mesh = Decor.lods(k[0].mesh())
+		g.material_override = k[1]
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		n.add_child(g)
+	for z: float in [5.2, 17.0, 28.8]:
+		var l := _soft_light(8.5, 1.5)
+		l.position = Vector3(-7.0, 4.9, z)
+		n.add_child(l)
+	return n
 
 
 ## Wandlampe: Rosette, geschwungener Arm mit Ranke, Kelch und Krone aus Messing

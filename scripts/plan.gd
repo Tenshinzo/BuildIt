@@ -4,7 +4,7 @@ extends RefCounted
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
-const VERSION := 8          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof. 6: Stein wird nur noch schräg gesägt. 7: Innenausbau am Bahnhof. 8: schmalere Tore
+const VERSION := 9          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof. 6: Stein wird nur noch schräg gesägt. 7: Innenausbau am Bahnhof. 8: schmalere Tore. 9: Straßenlaternen am Bahnhof
 
 const HAMMER := 0
 const SAW := 1

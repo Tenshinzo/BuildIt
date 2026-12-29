@@ -83,6 +83,9 @@ static func fill(p: Plan) -> void:
 	s._stage = 2
 	s._effort = EFFORT.building
 	s._piers()
+	s._stage = 1
+	s._effort = EFFORT["platform 2"]
+	s._lanterns()
 
 
 func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector3, material: StringName, steps: Array, need: Array = [], turn := Basis()) -> Plan.Part:
@@ -97,6 +100,27 @@ func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector
 	p.shy = _stage >= 2 or shape != &"stone" and shape != &"paving"
 	p.since = {2: 5, Interior.STAGE: 7}.get(_stage, 1)
 	return p
+
+
+## Straßenlaternen neben Bahnsteig 1 und an den Ecken des Vorplatzes: ein Stahlpfahl zum Einschlagen, obendrauf der Leuchtkopf.
+## Es sind acht, mehr Löcher kennt der Boden nicht.
+const LANTERNS: Array[Vector2] = [Vector2(21, -0.45), Vector2(35, -0.45), Vector2(49, -0.45), Vector2(63, -0.45), Vector2(7.4, -0.55), Vector2(7.4, 36.55), Vector2(-16.95, 13.8), Vector2(-16.95, 20.2)]
+const LANTERN := Vector3(0.36, 0.80, 0.36)
+
+func _lanterns() -> void:
+	var first := plan.parts.size()
+	for q in LANTERNS:
+		var post := plan.post("Lamp post", _stage, TO * Vector3(q.x, 0, q.y))
+		post.area = 2
+		var head := _put("Lantern", 2, &"lantern", LANTERN, Vector3(q.x, Plan.POST + LANTERN.y * 0.5, q.y), &"iron", [[Plan.SCREW, 16]], [post])
+		head.high = 1
+		for s: float in [-1.0, 1.0]:
+			head.screws.append(Plan._screw_at(Vector3(s * 0.085, -0.355, 0), Vector3(s, 0, 0)))
+			head.screws.append(Plan._screw_at(Vector3(0, -0.355, s * 0.085), Vector3(0, 0, s)))
+	for i in range(first, plan.parts.size()):
+		plan.parts[i].since = 9
+		plan.parts[i].late = true
+		plan.parts[i].shy = true
 
 
 ## Kantensteine an beiden Seiten, dazwischen drei Reihen Bodenplatten. deck() verlässt sich auf diese Reihenfolge.

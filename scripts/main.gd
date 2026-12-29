@@ -26,6 +26,8 @@ var start := Start.new()
 var mic := Mic.new()
 var flow := Flow.new()
 var gear := Gear.new()
+var railway := Railway.new()
+var arrival := Arrival.new()
 var gadgets := Gadgets.new()
 var chart := Chart.new()
 var marks := Marks.new()
@@ -144,6 +146,12 @@ func _ready() -> void:
 	add_child(flow)
 	gear.game = self
 	add_child(gear)
+	railway.game = self
+	add_child(railway)
+	worker.deco = railway
+	arrival.game = self
+	arrival.name = "Cutscenes"
+	add_child(arrival)
 	doors.game = self
 	add_child(doors)
 	gadgets.game = self
@@ -727,6 +735,8 @@ func _on_stage_done(stage: int) -> void:
 		hud.announce("The station building is finished!" if plan.kind == Plan.STATION else "The %s is finished!" % plan.title, "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 5.0)
 		if not tutorial:
 			_show_board(7.0)
+	elif plan.kind == Plan.STATION and stage == Interior.STAGE - 1 and playing:
+		arrival.arrive(func() -> void: hud.announce("%s finished" % plan.stages[stage], "Next: %s" % plan.stages[stage + 1]))
 	else:
 		hud.announce("%s finished" % plan.stages[stage], "Next: %s" % plan.stages[stage + 1])
 
@@ -762,6 +772,7 @@ func _stage_look(stage: int) -> void:
 		elif stage == 2:
 			yard.drop_scaffold()
 			Station.close_shell(_house, views)
+			_house.add_child(Fittings.pendants())
 		return
 	if plan.kind != Plan.HOUSE:
 		return
@@ -880,7 +891,7 @@ func _rest(delta: float) -> void:
 	var p := player
 	var busy := not playing or p.on_air or mic.sending or worker.action() >= 0 or p.stun > 0.0 or p.warp > 0.0 or not p.is_on_floor() or (p.velocity - p.get_platform_velocity()).length() > 0.3
 	_still = 0.0 if busy else _still + delta
-	p.smoking = _still > PAUSE and site.holds(p.pid) < 0 and not (p.hauling or p.pushing or p.rifle or p.welding or p.hanging() or p.unroll >= 0.0)
+	p.smoking = _still > PAUSE and site.holds(p.pid) < 0 and not (p.hauling or p.pushing or p.bearing or p.rifle or p.welding or p.hanging() or p.unroll >= 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -911,13 +922,22 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					worker.release()
 			MOUSE_BUTTON_WHEEL_UP:
-				if event.pressed and not prank.aiming:
+				if event.pressed and not prank.aiming and not _browse(-1):
 					_pick(worker.tool - 1)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed and not prank.aiming:
+				if event.pressed and not prank.aiming and not _browse(1):
 					_pick(worker.tool + 1)
 	elif event is InputEventKey and not event.echo:
 		_key(event.physical_keycode, event.pressed)
+
+
+## Vor einem freien Platzhalter blättert das Mausrad durch die Deko.
+func _browse(by: int) -> bool:
+	var spot: int = worker.use.get("spot", -1)
+	if spot < 0 or player.bearing or site.field.freight.at_spot(spot) >= 0:
+		return false
+	railway.turn_choice(spot, by)
+	return true
 
 
 ## Werkzeug wählen. Mit dem Gewehr in der Hand kommt erst das bisherige Werkzeug zurück.

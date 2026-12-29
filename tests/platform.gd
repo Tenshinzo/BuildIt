@@ -67,6 +67,21 @@ func _works() -> void:
 		v.refresh()
 
 
+## Auf jedem zweiten Platzhalter ein anderes Stück, der Rest leuchtet noch, dazu ein wartender Zug
+func _deco() -> void:
+	var f: Freight = game.site.field.freight
+	if not f.pieces.is_empty():
+		return
+	var all := "deco=all" in OS.get_cmdline_user_args()
+	for k in Freight.SPOTS.size():
+		var c := Freight.choices(k)
+		if all or k != 5:
+			f.pieces[k + 1] = {"item": c[k % c.size()], "state": Freight.PLACED, "spot": k, "by": 0, "at": Freight.spot_at(game.plan, k)}
+	f.pieces[5].state = Freight.RIDING
+	f.pieces[14].item = Decor.LIST.size() - 1
+	f.trains[0] = {"piece": 5, "t": Freight.ARRIVE}
+
+
 ## x, z im Levelplan
 func _view(from: Vector3, to: Vector3) -> void:
 	var p: Player = game.player
@@ -88,7 +103,20 @@ func _shot(name: String, fast: bool) -> void:
 			game.yard._scaffold.visible = false
 		_build(4, 0)
 		game.site.field.doors = [at.size() > 7, at.size() > 7]
+		if "deco" in OS.get_cmdline_user_args():
+			_deco()
 		_view(Vector3(at[1].to_float(), at[2].to_float(), at[3].to_float()), Vector3(at[4].to_float(), at[5].to_float(), at[6].to_float()))
+	if name.begins_with("arrive"):               # arrive12: Zwischensequenz nach zwölf Sekunden
+		_build(3, 0)
+		var a: Arrival = game.arrival
+		var t := name.trim_prefix("arrive").to_float()
+		a.visible = true
+		a._skip.visible = true
+		a._cam.attributes = game.world.camera_attributes
+		a._cam.current = true
+		for i in 30:
+			game.railway.run_train(-1, minf(Arrival.START + t - 0.5 + i / 60.0, Freight.LEAVE - 1.1), 1.0 / 60.0)
+		a.show_at(t)
 	match name:
 		"start": _view(Vector3(13.8, 1.7, -10), Vector3(20, 0.6, 3))
 		"wide":
@@ -283,7 +311,7 @@ func _shot(name: String, fast: bool) -> void:
 		game._house.get_child(-1).free()
 		for v: PartView in game.views:
 			v._solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	game.site.clock = 0.62 if name == "housecard" else 0.40
+	game.site.clock = 0.62 if name == "housecard" else (0.92 if name.begins_with("night") else 0.40)
 	for i in (640 if name in ["building", "inside", "inside2", "front", "card", "slants", "entrance"] else 90 if again else 200):          # so lange versinkt das Gerüst
 		await get_tree().process_frame
 	print(name, " bereit nach ", Time.get_ticks_msec(), " ms")

@@ -256,7 +256,7 @@ func _moves(s: Dictionary, delta: float) -> void:
 	robot.swap = _swap
 	robot.jet = 1.0 if s.more & 1 else 0.0
 	robot.hover = bool(s.more & 2)
-	robot.haul = site != null and site.field.hands(pid) >= 0
+	robot.haul = site != null and (site.field.hands(pid) >= 0 or site.field.freight.carried(pid) >= 0)
 	_jet.fly(robot.jet > 0.0 or robot.hover, maxf(robot.jet, 0.25 if Vector2(robot.velocity.x, robot.velocity.z).length() > 1.0 else 0.0))
 	robot.hang = bool(s.more & 8)
 	robot.drink = _drink

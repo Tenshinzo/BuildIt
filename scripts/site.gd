@@ -215,7 +215,7 @@ func add(pid: int, material: int, count: int) -> void:
 
 ## Beide Hände voll: Glas, Stahl, Kiste oder Stahlwagen
 func busy(pid: int) -> bool:
-	return carrying(pid) >= 0 or field.hands(pid) >= 0
+	return carrying(pid) >= 0 or field.hands(pid) >= 0 or field.freight.carried(pid) >= 0
 
 
 ## Hat hier gerade jemand selbst Hand angelegt?
@@ -1227,7 +1227,9 @@ func request(pid: int, what: StringName, a: Array) -> void:
 		&"weld": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT], &"spot_weld": [TYPE_INT, TYPE_INT], &"coffee": [], &"run_on": [TYPE_INT, TYPE_INT]}
 	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"stow": [TYPE_INT], &"rack_cart": [TYPE_INT, TYPE_INT], &"unstow": [TYPE_INT, TYPE_INT], &"set_crane": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
 		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"swing": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}
+	var deco := {&"order_deco": [TYPE_INT, TYPE_INT], &"take_deco": [TYPE_INT], &"put_deco": [TYPE_INT], &"drop_deco": [TYPE_TRANSFORM3D]}
 	kinds.merge(things)
+	kinds.merge(deco)
 	if not kinds.has(what) or a.map(func(v: Variant) -> int: return typeof(v)) != kinds[what]:
 		return
 	var material: int = {&"take": 0, &"put_back": 0, &"give": 1, &"unload": 1, &"fill": 1, &"call_drone": 1}.get(what, -1)
@@ -1236,7 +1238,9 @@ func request(pid: int, what: StringName, a: Array) -> void:
 	for v: Variant in a:             # Mengen und Nummern sind nie negativ
 		if v is int and v < 0:
 			return
-	if things.has(what):
+	if deco.has(what):
+		field.freight.callv(what, [pid] + a)
+	elif things.has(what):
 		field.callv(what, [pid] + a)
 	else:
 		callv(what, [pid] + a)

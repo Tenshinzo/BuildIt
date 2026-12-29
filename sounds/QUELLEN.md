@@ -59,6 +59,6 @@ earshot liefert keine Aufnahmen mit, sondern Modelle, die aus den folgenden Aufn
 
 Rein berechnet, ohne Aufnahme: `break/glass`, `break/rock`, `coins/handful`, `forest/morning`, `glass/set`, `knock/wood`, `step/stone`, `whoosh_big/swell`. `done`, `stage`, `jet_hover`, `jet_thrust`, `stick_loop`, `mig_loop`, `laser_loop`, `laser_start`, `laser_stop`, `weld_done` und `marker` bestehen größtenteils aus eigenen Tönen in `tools/sound/bauen.py`.
 
-`shove_shot`, `shove_hit`, `bonk`, `radio_on` und `radio_off` rechnet `tools/sound/scherz.py` aus, ganz ohne Aufnahmen.
+`shove_shot`, `shove_hit`, `bonk`, `radio_on` und `radio_off` rechnet `tools/sound/scherz.py` aus, ganz ohne Aufnahmen. Dasselbe gilt für `train_whistle`, `train_hiss` und `train_loop` aus `tools/sound/zug.py`.
 
 Kommt ein Geräusch aus einer anderen Quelle dazu, zum Beispiel über Openverse, gehören Titel, Urheber, Link und Lizenz hier hinein. Erlaubt sind CC0 und CC BY, nicht NC, ND oder SA.

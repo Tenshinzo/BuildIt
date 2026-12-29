@@ -30,6 +30,7 @@ var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
 var pushing := false             ## schiebt den Stahlwagen, setzt auch gear.gd
 var hauling := false             ## trägt eine Materialkiste, setzt gear.gd
+var bearing := false             ## trägt ein Dekostück, setzt railway.gd
 var loaded := false              ## trägt gerade sichtbar Glas oder Stahl, setzt panes.gd
 var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
 var hand := Vector3.INF        ## wo die rechte Hand das Werkzeug hält, für den Schatten
@@ -158,7 +159,7 @@ func speed() -> float:
 	var v := WALK * (1.1 if site.has(pid, "m0") else 1.0)
 	if site.has(pid, "m1") and Keys.down("sprint"):
 		v *= 1.5
-	if hauling or pushing:
+	if hauling or pushing or bearing:
 		v = minf(v, WALK) * 0.75
 	elif site.paired(pid):         # im Gleichschritt mit dem anderen
 		v = WALK

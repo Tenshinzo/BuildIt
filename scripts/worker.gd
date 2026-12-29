@@ -31,6 +31,7 @@ var views: Array[PartView] = []
 var tool := Plan.HAMMER
 var target := -1                 ## Bauteil unter dem Fadenkreuz, zum Werkzeug passend
 var other := -1                  ## Bauteil, das ein anderes Werkzeug braucht
+var deco: Railway                ## Platzhalter und Deko, setzt main.gd
 var use := {}                    ## {"bench"}, {"coffee"}, {"supply": 0..2}, {"mate": Spieler}, {"rack": Art}, {"pane": Nummer}, {"slot": Bauteil}, {"weld": Bauteil} oder {"cart": Nummer, "kind": Art}
 var held := false                ## linke Maustaste
 var take_held := false            ## linke Maustaste nimmt gerade Material
@@ -223,6 +224,8 @@ func press() -> void:
 	if use.has("weld") and not site.busy(player.pid) and not player.rifle:
 		take_kit(use.weld)
 		return
+	if target < 0 and (use.has("deco") or use.has("spot")) and not player.rifle and deco.act(use):
+		return
 	if target < 0 and _take_piece():
 		return
 	if target < 0 and (use.has("supply") or use.has("thing")) and site.carrying(player.pid) < 0:
@@ -301,6 +304,9 @@ func _rack_cart(count: int) -> bool:
 
 ## Rechts mit Glas oder Stahl in den Händen: ein Stück zurück ins Gestell oder auf den Wagen, sonst abstellen
 func back_press() -> bool:
+	if player.bearing:
+		deco.set_down()
+		return true
 	if _rack_cart(-1):
 		return true
 	if site.carrying(player.pid) < 0 or player.rifle:
@@ -433,6 +439,10 @@ func _physics_process(_delta: float) -> void:
 			u = {}
 	if u and u.collider.has_meta("thing"):
 		use = {"thing": u.collider.get_meta("thing")}
+	elif u and u.collider.has_meta("deco"):
+		use = {"deco": u.collider.get_meta("deco")}
+	elif u and u.collider.has_meta("spot"):
+		use = {"spot": u.collider.get_meta("spot")}
 	elif u and u.collider.has_meta("door"):
 		use = {"door": u.collider.get_meta("door")}
 	elif u and u.collider.has_meta("lift"):
@@ -463,7 +473,7 @@ func _physics_process(_delta: float) -> void:
 	elif u and u.collider.has_meta("part") and u.collider.collision_layer == 2 << Plan.WELD:
 		use = {"weld": u.collider.get_meta("part")}
 	# Auf der Platte des Aufzugs reicht die Taste, außer man schaut gerade etwas anderes zum Benutzen an.
-	if player.on_lift >= 0 and not (use.has("slot") or ["bench", "coffee", "zip", "rack", "pane", "weld", "cart", "end"].any(func(k: String) -> bool: return use.has(k))):
+	if player.on_lift >= 0 and not (use.has("slot") or ["bench", "coffee", "zip", "rack", "pane", "weld", "cart", "end", "deco", "spot"].any(func(k: String) -> bool: return use.has(k))):
 		use.lift = player.on_lift
 	if weld >= 0:
 		_set_target(-1)
@@ -844,9 +854,9 @@ func _let_go_pane() -> void:
 
 ## Gibt es an der angesehenen Stelle etwas zu tun? Sonst ist F für das gewählte Gerät da.
 func can_use() -> bool:
-	if site.carrying(player.pid) >= 0 or weld >= 0:
+	if site.carrying(player.pid) >= 0 or weld >= 0 or player.bearing:
 		return true
-	return ["bench", "coffee", "lift", "door", "zip", "rack", "pane", "weld", "cart", "end"].any(func(k: String) -> bool: return use.has(k))
+	return ["bench", "coffee", "lift", "door", "zip", "rack", "pane", "weld", "cart", "end", "deco", "spot"].any(func(k: String) -> bool: return use.has(k))
 
 
 func use_pressed() -> void:
@@ -856,6 +866,8 @@ func use_pressed() -> void:
 		return
 	if use.has("weld") and site.carrying(player.pid) < 0:
 		take_kit(use.weld)
+		return
+	if (player.bearing or not site.busy(player.pid)) and deco.act(use):
 		return
 	if _glass_pressed():
 		return
@@ -979,7 +991,7 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	else:
 		_pose.basis = Basis(_pose.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), k))
 	_size = lerpf(_size, size, k)
-	var full := player.welding or player.rifle or player.loaded or player.hauling or player.pushing or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
+	var full := player.welding or player.rifle or player.loaded or player.hauling or player.pushing or player.bearing or player.hanging() or player.unroll >= 0.0 or site.busy(player.pid)      # das Glas halten die Arme in panes.gd
 	if full:
 		_swap = 1.0
 	for i in 3:
