@@ -53,6 +53,7 @@ var peaceful := false                         ## niemand kann andere schubsen, s
 var panes := {}
 var tally := Tally.new()                       ## Werte für die Tafel am Ende
 var _next_pane := 1
+const FOLLOW := 1.0                            ## Preis eines persönlichen Upgrades, das ein Mitspieler schon hat, als Anteil. 1.0 ist kein Rabatt
 var gold := 0                                 ## so oft wurde die Goldene Kelle gekauft
 var shared := {}                               ## Upgrades, die auf der Baustelle stehen und für alle gelten
 var field := Field.new(self)                   ## Kisten, Lampen, Robos und alles andere, was herumsteht
@@ -154,6 +155,8 @@ func price(pid: int, id: String) -> float:
 	var full: float = Upgrades.find(id).price
 	if id == "eg":
 		full *= pow(1.5, gold)
+	if not Upgrades.find(id).get("shared", false) and players.keys().any(func(other: int) -> bool: return other != pid and players[other].up.has(id)):
+		full *= FOLLOW
 	return floorf(full * (0.9 if id != "er" and has(pid, "er") else 1.0))
 
 
@@ -1311,9 +1314,9 @@ func from_dict(d: Dictionary) -> bool:
 		var up := {}
 		for u in p.up:
 			var known_one := Upgrades.find(str(u))
-			if known_one.get("shared", false):       # Kaffee und Lohn gehörten früher einem allein
+			if known_one.get("shared", false):       # Kaffee, Lohn und Karte gehörten früher einem allein
 				if shared.has(str(u)) and str(u) != "eg":        # mehrere hatten es: Die übrigen bekommen ihren Preis zurück
-					money += floorf(known_one.price * (0.9 if "er" in p.up else 1.0))
+					money += floorf(known_one.price * (0.9 if "er" in p.up and str(u) != "er" else 1.0))
 				shared[str(u)] = true
 			else:
 				up[str(u)] = true
@@ -1321,10 +1324,7 @@ func from_dict(d: Dictionary) -> bool:
 		me.up = up
 		me.bag = [int(p.bag[0]), int(p.bag[1]), int(p.bag[2])]
 		me.left = [float(p.left[0]), float(p.left[1]), float(p.left[2])]
-		var kept := maxi(gold, int(p.get("gold", 0)))        # die meisten Goldenen Kellen gelten jetzt für alle
-		for i in mini(gold, int(p.get("gold", 0))):
-			money += floorf(Upgrades.find("eg").price * pow(1.5, i) * (0.9 if "er" in p.up else 1.0))
-		gold = kept
+		gold += int(p.get("gold", 0))        # Goldene Kellen aller Mitspieler zusammen
 		players[int(key)] = me
 	stage = 0
 	while stage < plan.stages.size() and stage_progress(stage).x == stage_progress(stage).y:

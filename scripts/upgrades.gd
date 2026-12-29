@@ -3,17 +3,17 @@ extends RefCounted
 ## Der Upgrade-Baum. Kennungen sind dieselben wie in der Planung, Preise und Wirkungen auf die Größe des Hauses abgestimmt.
 ## sb (Kurvenblatt) und sd (Diamantblatt) lohnen sich erst am großen Gebäude und in der Testwelt: Am Haus gibt es keine Bögen und nur acht Ecksteine zum Sägen.
 ## sn (Schubsgewehr) ist nur Spaß und bleibt bei 100, auch am großen Gebäude.
-## "shared" gilt für alle auf der Baustelle, der Rest nur für den, der es kauft.
+## "shared" kauft einer für alle: was auf der Baustelle steht und alles, was mehr Geld bringt. Der Rest gilt nur für den, der es kauft.
 
 ## Bereiche der Werkbank in dieser Reihenfolge. "sub" ist die Überschrift innerhalb des Bereichs.
 const GROUPS := {
 	"Tools": "Better hammers, saws and screwdrivers",
 	"Technique": "Work faster with every tool",
-	"Pay": "Earn more for the same work",
+	"Pay": "Earn more, for the whole team",
 	"Material": "Carry more, walk less",
 	"Steel": "Carry and weld steel",
 	"Moving": "Get around the site",
-	"Insight": "See more, day and night",
+	"Insight": "See and hear more, day and night",
 	"Robots": "Small helpers that work for you",
 	"Fun": "Not useful at all, but good for a laugh",
 }
@@ -62,13 +62,15 @@ const LIST: Array[Dictionary] = [
 	{"id": "e4", "sub": "Wage", "name": "Hourly wage IV", "group": "Pay", "price": 750, "need": ["e3"], "shared": true, "text": "Everybody earns 75% more, instead of 50%."},
 	{"id": "e5", "sub": "Wage", "name": "Hourly wage V", "group": "Pay", "price": 1650, "need": ["e4"], "shared": true, "text": "Everybody earns 105% more, instead of 75%."},
 	{"id": "eg", "sub": "Wage", "name": "Golden trowel", "group": "Pay", "price": 2500, "need": ["e5"], "shared": true, "text": "Everybody earns another 5% more. You can buy it again and again, but the price goes up by half each time."},
-	{"id": "er", "sub": "Wage", "name": "Regular customer", "group": "Pay", "price": 490, "need": ["e3"], "text": "All other upgrades cost you 10% less."},
-	{"id": "ep", "sub": "Bonuses", "name": "Precision pay", "group": "Pay", "price": 170, "need": ["e1"], "text": "Good timing and careful sawing also earn you up to 25% more."},
-	{"id": "ea", "sub": "Bonuses", "name": "Completion bonus", "group": "Pay", "price": 100, "need": [], "text": "Every part you finish pays 10% extra."},
-	{"id": "ew", "sub": "Bonuses", "name": "Variety", "group": "Pay", "price": 110, "need": [], "text": "Switch to a different tool and you earn 20% more for 20 seconds."},
-	{"id": "ej", "sub": "For everybody", "name": "Section bonus", "group": "Pay", "price": 410, "need": ["ea"], "shared": true, "text": "Finishing a section pays a bonus worth two minutes of work."},
-	{"id": "es", "sub": "For everybody", "name": "Donation box", "group": "Pay", "price": 240, "need": ["ea"], "shared": true, "text": "Visitors donate every minute, even while you take a break: 5% of what you usually earn in a minute."},
-	{"id": "ef", "sub": "For everybody", "name": "Guided tours", "group": "Pay", "price": 800, "need": ["es"], "shared": true, "text": "Visitors donate twice as much, and you can see them walk around the site."},
+	{"id": "er", "sub": "Wage", "name": "Regular customer", "group": "Pay", "price": 490, "need": ["e3"], "shared": true, "text": "All other upgrades cost everybody 10% less."},
+	{"id": "ep", "sub": "Bonuses", "name": "Precision pay", "group": "Pay", "price": 170, "need": ["e1"], "shared": true, "text": "Good timing and careful sawing earn everybody up to 25% more."},
+	{"id": "ea", "sub": "Bonuses", "name": "Completion bonus", "group": "Pay", "price": 100, "need": [], "shared": true, "text": "Every part you finish pays 10% extra."},
+	{"id": "ew", "sub": "Bonuses", "name": "Variety", "group": "Pay", "price": 110, "need": [], "shared": true, "text": "Whoever switches to a different tool earns 20% more for 20 seconds."},
+	{"id": "ej", "sub": "Bonuses", "name": "Section bonus", "group": "Pay", "price": 410, "need": ["ea"], "shared": true, "text": "Finishing a section pays a bonus worth two minutes of work."},
+	{"id": "es", "sub": "Visitors", "name": "Donation box", "group": "Pay", "price": 240, "need": ["ea"], "shared": true, "text": "Visitors donate every minute, even while you take a break: 5% of what you usually earn in a minute."},
+	{"id": "ef", "sub": "Visitors", "name": "Guided tours", "group": "Pay", "price": 800, "need": ["es"], "shared": true, "text": "Visitors donate twice as much, and you can see them walk around the site."},
+	{"id": "va", "sub": "Deliveries", "name": "Delivery pay I", "group": "Pay", "price": 170, "need": ["vg"], "shared": true, "text": "Material handed to a teammate earns 20% more when they use it, instead of 10%."},
+	{"id": "vl", "sub": "Deliveries", "name": "Delivery pay II", "group": "Pay", "price": 460, "need": ["va"], "shared": true, "text": "Material handed to a teammate earns 30% more when they use it, instead of 20%."},
 	{"id": "v0", "sub": "Bag", "name": "Belt pouch", "group": "Material", "price": 50, "need": [], "text": "Your bag holds 40 pieces instead of 30."},
 	{"id": "v1", "sub": "Bag", "name": "Tool vest", "group": "Material", "price": 120, "need": ["v0"], "text": "Your bag holds 50 pieces instead of 40."},
 	{"id": "v2", "sub": "Bag", "name": "Carrying frame", "group": "Material", "price": 300, "need": ["v1"], "text": "Your bag holds 65 pieces instead of 50."},
@@ -76,10 +78,6 @@ const LIST: Array[Dictionary] = [
 	{"id": "v4", "sub": "Bag", "name": "Hover crate", "group": "Material", "price": 1580, "need": ["v3"], "text": "You carry 110 pieces instead of 85. The crate floats along behind you."},
 	{"id": "vz", "sub": "Less waste", "name": "Hardly any offcuts", "group": "Material", "price": 150, "need": ["v0"], "text": "Stone, wood and screws last 20% longer."},
 	{"id": "vg", "sub": "Sharing", "name": "Throwing", "group": "Material", "price": 70, "need": [], "text": "Throw material to teammates up to 15 m away. Look at them and hold the right mouse button."},
-	{"id": "wt", "sub": "Sharing", "name": "Walkie-talkie", "group": "Material", "price": 200, "need": [], "text": "Hold {radio} to talk to teammates anywhere on the site, whatever you are doing. They need a walkie-talkie too."},
-	{"id": "vm", "sub": "Sharing", "name": "Material radio", "group": "Material", "price": 160, "need": ["vg"], "text": "See what your teammates carry and what they are running out of."},
-	{"id": "va", "sub": "Sharing", "name": "Delivery pay I", "group": "Material", "price": 170, "need": ["vg"], "text": "Material you give to a teammate earns 20% more when they use it, instead of 10%."},
-	{"id": "vl", "sub": "Sharing", "name": "Delivery pay II", "group": "Material", "price": 460, "need": ["va"], "text": "Material you give to a teammate earns 30% more when they use it, instead of 20%."},
 	{"id": "vk", "sub": "Crates", "name": "Material crate", "group": "Material", "price": 120, "need": [], "shared": true, "text": "A crate for 60 pieces to set down where you work. Everybody can take from it. Press {carry} to carry it, and fill it right at the supply piles."},
 	{"id": "vb", "sub": "Crates", "name": "Large crates", "group": "Material", "price": 310, "need": ["vk"], "shared": true, "text": "Three crates instead of one, and each holds 100 pieces instead of 60."},
 	{"id": "vh", "sub": "Crates", "name": "Crate hoist", "group": "Material", "price": 510, "need": ["vb", "ma"], "shared": true, "text": "Crates set down at the foot of the scaffold ride up on their own."},
@@ -108,7 +106,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "mh", "sub": "Jetpack", "name": "Hover jets", "group": "Moving", "price": 1050, "need": ["mt"], "text": "Let go of {jump} and you stay in the air, with both hands free to work. {down} brings you down."},
 	{"id": "mn", "sub": "Jetpack", "name": "Afterburner", "group": "Moving", "price": 800, "need": ["mj"], "text": "{sprint} in the air: a fast push forward."},
 	{"id": "mu", "sub": "Jetpack", "name": "Endless flight", "group": "Moving", "price": 1960, "need": ["mh"], "text": "The jetpack never runs out."},
-	{"id": "ik", "sub": "Finding work", "name": "Blueprint map", "group": "Insight", "price": 80, "need": [], "text": "Press {map}: roll out a blueprint on the ground. It shows what is finished in every section, and everyone nearby can read it."},
+	{"id": "ik", "sub": "Finding work", "name": "Blueprint map", "group": "Insight", "price": 80, "need": [], "shared": true, "text": "Press {map}: roll out a blueprint on the ground. It shows what is finished in every section, and everyone nearby can read it."},
 	{"id": "is", "sub": "Finding work", "name": "Scanner", "group": "Insight", "price": 60, "need": [], "text": "Press {scan}: spots where your current tool is needed light up within 10 m, even through walls."},
 	{"id": "ig", "sub": "Finding work", "name": "Far sight", "group": "Insight", "price": 190, "need": ["is"], "text": "The scanner reaches 30 m instead of 10."},
 	{"id": "iw", "sub": "Finding work", "name": "Signpost", "group": "Insight", "price": 330, "need": ["ig"], "text": "The scanner also lays a trail of light to the next part for your tool."},
@@ -119,6 +117,8 @@ const LIST: Array[Dictionary] = [
 	{"id": "im", "sub": "Light", "name": "Floodlight mast", "group": "Insight", "price": 560, "need": ["ia"], "shared": true, "text": "Lights up a whole side of the site at night."},
 	{"id": "if", "sub": "Holograms", "name": "Colour filter", "group": "Insight", "price": 140, "need": ["is"], "text": "Shows only the holograms that fit the tool in your hand."},
 	{"id": "iv", "sub": "Holograms", "name": "Preview", "group": "Insight", "price": 450, "need": ["ir"], "text": "Shows this section as it will look when it is finished."},
+	{"id": "wt", "sub": "Team", "name": "Walkie-talkie", "group": "Insight", "price": 200, "need": [], "text": "Hold {radio} to talk to teammates anywhere on the site, whatever you are doing. They need a walkie-talkie too."},
+	{"id": "vm", "sub": "Team", "name": "Material radio", "group": "Insight", "price": 160, "need": ["vg"], "text": "See what your teammates carry and what they are running out of."},
 	{"id": "r1", "sub": "Crew", "name": "Hammer robot", "group": "Robots", "price": 190, "need": [], "text": "Hammers on its own and fetches its own stone. Works at 10% of your speed."},
 	{"id": "rs", "sub": "Crew", "name": "Saw robot", "group": "Robots", "price": 280, "need": ["r1"], "text": "Saws on its own and fetches its own wood. Works at 10% of your speed."},
 	{"id": "rd", "sub": "Crew", "name": "Screw robot", "group": "Robots", "price": 280, "need": ["rs"], "text": "Drives screws on its own and fetches its own screws. Works at 10% of your speed."},
