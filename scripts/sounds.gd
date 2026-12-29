@@ -51,7 +51,7 @@ const LIST := {
 	"shove_shot": [3, -13.0, 2, true],
 	"shove_hit": [3, -12.0, 2, true],
 	"bonk": [3, -12.0, 2, true],
-	"train_whistle": [1, -14.0, 1, false],
+	"train_whistle": [1, -18.0, 1, false],
 	"train_hiss": [1, -19.0, 2, true],
 	"radio_on": [1, -26.0, 2, false],
 	"radio_off": [1, -26.0, 2, false],

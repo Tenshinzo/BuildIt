@@ -115,6 +115,7 @@ func _build_train(x: float) -> Dictionary:
 		var p: AudioStreamPlayer3D = game.sounds.in_space("train_" + key)
 		p.unit_size = 22.0
 		p.max_distance = 260.0
+		p.max_db = Sounds.LIST["train_" + key][1]        # sonst wäre er aus der Nähe viel lauter als jeder Hammer
 		p.position = Vector3(0, 2.0, -1.5)
 		n.add_child(p)
 		out[key] = p

@@ -18,6 +18,8 @@ func _ready() -> void:
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().use_taa = true
 	Engine.max_fps = 0
+	game.arrival.running = true      # die Zwischensequenz soll nicht dazwischenkommen
+	game.arrival.set_process(false)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	DirAccess.make_dir_recursive_absolute("res://shots")
 	var t0 := Time.get_ticks_msec()
@@ -47,6 +49,18 @@ func _build(stage: int, extra := 0) -> void:
 			s.push(1, id)
 	for m in 3:
 		s.players[1].bag[m] = 10
+
+
+## Alle Platzhalter voll, dazu ein wartender Zug, mit der Angabe "deco"
+func _deco() -> void:
+	var f: Freight = game.site.field.freight
+	if not opts.has("deco") or not f.pieces.is_empty():
+		return
+	for k in Freight.SPOTS.size():
+		var c := Freight.choices(k)
+		f.pieces[k + 1] = {"item": c[k % c.size()], "state": Freight.PLACED, "spot": k, "by": 0, "at": Freight.spot_at(game.plan, k)}
+	f.pieces[5].state = Freight.RIDING
+	f.trains[0] = {"piece": 5, "t": Freight.ARRIVE}
 
 
 func _open(act: int) -> int:
@@ -173,6 +187,13 @@ func _shot(name: String) -> void:
 			game.hud.visible = false
 			game.board.modulate.a = 0.0
 			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
+		"platform", "platformnight":      # mit kind=station: Bahnsteig 1 am fertigen Bahnhof, mit "deco" steht ein Zug da
+			_build(4)
+			if name == "platformnight":
+				game.site.clock = 0.95
+			game.hud.visible = false
+			game.board.modulate.a = 0.0
+			_stand(Station.TO * Vector3(5.0, 0.6, 3.6), Station.TO * Vector3(26, 1.6, 7.0))
 		"stationhall":                    # mit kind=station: in der fertigen Halle des Empfangsgebäudes
 			_build(3)
 			_stand(Station.TO * Vector3(-2, 0.2, 30), Station.TO * Vector3(-9, 3.6, 8))
@@ -197,6 +218,7 @@ func _shot(name: String) -> void:
 		p.auto_move = Vector2.ZERO
 	if name not in ["shop", "book"]:
 		game.shop.visible = false
+	_deco()
 	for i in 30:
 		await get_tree().process_frame
 	if name in ["hammer", "saw", "plank", "screw", "scaffold"]:
