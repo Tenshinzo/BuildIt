@@ -990,4 +990,4 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	var g := ToolModels.grip(shown, tier(shown))
 	player.shade.tool = shown
 	player.hand = _models[shown].global_transform * g[0]
-	_arm.pose(cam_now * SHOULDER, player.hand, _pose.basis * g[1], cam_now.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _size, 0.5), ToolPose.twist(tool, tier(), _spin) if driving else 0.0)
+	_arm.pose(cam_now * SHOULDER, player.hand, ToolPose.axis(shown, tier(shown), _pose.basis), cam_now.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _size, 0.5), ToolPose.twist(tool, tier(), _spin, _pose.basis) if driving else 0.0)

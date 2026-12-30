@@ -80,11 +80,13 @@ static func _build() -> void:
 	_m.ring = a.mesh()
 
 
-## Alles im Raum des Elternknotens. grip: Mitte des Griffs, axis: Richtung des Griffs, twist: so weit dreht die Hand sich um ihn.
+## Alles im Raum des Elternknotens. grip: Mitte des Griffs, axis: Richtung des Griffs, dorthin zeigen Daumen und Zeigefinger, twist: so weit dreht die Hand sich um ihn.
 func pose(shoulder: Vector3, grip: Vector3, axis: Vector3, pole: Vector3, size := 1.0, twist := 0.0) -> void:
 	axis = axis.normalized()
 	# Das Handgelenk zeigt zur Schulter, soweit der Griff es zulässt.
-	var back := (shoulder - grip).normalized() * 0.8 + Vector3.DOWN * 0.35
+	var to := (shoulder - grip).normalized()
+	# Läuft der Griff vom Arm weg nach vorn wie bei der Säge, liegt die Hand von oben darauf. Von unten wäre sie verdreht: Finger innen, Daumen außen.
+	var back := to * 0.8 + Vector3.DOWN * lerpf(0.35, -1.0, smoothstep(0.40, 0.75, -axis.dot(to)))
 	back -= axis * back.dot(axis)
 	back = back.normalized() if back.length() > 0.02 else axis.cross(Vector3.RIGHT).normalized()
 	if twist != 0.0:

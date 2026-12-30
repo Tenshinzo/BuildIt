@@ -97,6 +97,7 @@ godot --path . -- run=wheel counts=1,5,11      Bilder vom Auswahlrad mit verschi
 godot --path . -- run=friends user=bild          Bilder der Mehrspieler-Fenster, Bildrate mit 8 Figuren
 godot --path . -- run=shots names=yard,room      Bilder und Bildrate, landen in shots/
 godot --headless --fixed-fps 97 --path . -- run=hold   Werkzeug liegt ruhig in der Hand
+godot --headless --path . -s tests/grip.gd       Hand sitzt an allen 15 Werkzeugen richtig herum
 godot --path . -- run=perf at=yard,room       Zeit je Bild auf der Grafikkarte, einzeln nach Merkmal
 ```
 

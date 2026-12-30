@@ -680,7 +680,7 @@ func _own() -> void:
 		(arm.get_parent() as Node3D).global_transform = body * Transform3D(Basis().scaled(flip), Vector3.ZERO)
 		var at: Vector3 = body.affine_inverse() * (_views[site.field.pushing(p.pid)].node.global_transform * Vector3(s * 0.34, 0.94, HANDLE))
 		arm.gloves(site.has(p.pid, "t0"))
-		arm.pose(Vector3(0.24, -0.36, 0.06), at * flip, Vector3.RIGHT, Vector3(0.8, -1.0, 0.1))
+		arm.pose(Vector3(0.24, -0.36, 0.06), at * flip, Vector3.LEFT, Vector3(0.8, -1.0, 0.1))
 
 
 var _grips: Array[Arm] = []

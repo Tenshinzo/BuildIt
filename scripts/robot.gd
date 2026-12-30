@@ -649,7 +649,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 			_tool.visible = false
 		goal = _busy(1.0)
 		_hand[1] = goal if not _started else (_hand[1] as Vector3).lerp(goal, ease_hand)
-		_arm.pose(from, _hand[1], Vector3.RIGHT if hang or unroll >= 0.0 else Vector3.FORWARD, pole)
+		_arm.pose(from, _hand[1], Vector3.LEFT if hang or unroll >= 0.0 else Vector3.FORWARD, pole)
 		_started = true
 		return
 	_weld(delta, from, aim)
@@ -681,7 +681,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 	_tool.visible = not carry and not rifle and not welding
 	if welding:
 		_hand[1] = _torch * Weld.GRIP
-		_arm.pose(from, _hand[1], _torch.basis * Weld.AXIS, pole)
+		_arm.pose(from, _hand[1], _torch.basis * -Weld.AXIS, pole)
 		_started = true
 		return
 	if rifle:
@@ -696,7 +696,7 @@ func _arms(delta: float, hip: Vector3, body: Basis) -> void:
 		return
 	_tool.transform = x
 	ToolPose.run(_tool, _in_hand, t, _time * 9.5 * _work, _spin, swing)
-	_arm.pose(from, x * grip[0], x.basis * grip[1], pole, 1.0, ToolPose.twist(_in_hand, t, _spin) * _work)
+	_arm.pose(from, x * grip[0], ToolPose.axis(_in_hand, t, x.basis), pole, 1.0, ToolPose.twist(_in_hand, t, _spin, x.basis) * _work)
 	_started = true
 
 
