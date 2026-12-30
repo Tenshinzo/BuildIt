@@ -68,21 +68,23 @@ static func loft(k: MeshKit, rows: Array, soft := 4.0, sides := 16) -> void:
 		g.append(row)
 	var last := rows.size() - 1
 	var no := []
+	var lean := 0.0              # für den ganzen Körper gleich: Zeigen die Normalen nach außen oder nach innen?
 	for j in rows.size():
 		var row := PackedVector3Array()
-		var ahead: Vector3 = (rows[mini(j + 1, last)][0] - rows[maxi(j - 1, 0)][0]).normalized()
 		for i in sides:
 			var t: Vector3 = g[j][(i + 1) % sides] - g[j][(i - 1 + sides) % sides]
 			var w: Vector3 = g[mini(j + 1, last)][i] - g[maxi(j - 1, 0)][i]
 			var n := w.cross(t)
 			if t.length() < 0.00002 or n.length() < 1e-12:      # Spitze des Deckels
-				n = ahead * (-1.0 if j == 0 else 1.0)
+				n = Vector3.ZERO
 			n = n.normalized()
-			var out: Vector3 = g[j][i] - rows[j][0]
-			if t.length() >= 0.00002 and n.dot(out) < -0.0001 * out.length():
-				n = -n
+			lean += n.dot(g[j][i] - rows[j][0])
 			row.append(n)
 		no.append(row)
+	for j in rows.size():
+		var ahead: Vector3 = (rows[mini(j + 1, last)][0] - rows[maxi(j - 1, 0)][0]).normalized()
+		for i in sides:
+			no[j][i] = ahead * (-1.0 if j == 0 else 1.0) if no[j][i] == Vector3.ZERO else no[j][i] * signf(lean)
 	for j in last:
 		for i in sides:
 			var h := (i + 1) % sides
