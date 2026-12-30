@@ -1,13 +1,15 @@
 class_name YardParts
 extends RefCounted
 ## Lager und Schilder aus Geometrie. Von Blender bleiben Steinblöcke, Bodenplatten, Leuchtflächen und die losen Schrauben.
-## Gebraucht wird das nur beim Backen (tools/bake_craft.gd). Die Werkbank steht in scripts/bench_parts.gd und nutzt die Helfer hier.
+## Gebraucht wird das nur beim Backen (tools/bake_craft.gd). Werkbank (scripts/bench_parts.gd) und Geräte (scripts/gear_parts.gd) nutzen die Helfer hier.
 
 ## Name -> Materialien, die aus Blender bleiben. Alles andere baut add() neu.
 const KEEP := {
 	"Lager_Stein": [], "Lager_Holz": [], "Lager_Schrauben": ["Spiel_Messing"], "Lager_Glas": [],
 	"Schild_Stein": [], "Schild_Holz": [], "Schild_Schrauben": [], "Schild_Glas": [], "Schild_Werkbank": [],
 	"Stufe1": [], "Stufe2": [], "Stufe2_hell": [], "Stufe3": [], "Stufe4": ["Spiel_Weiss", "Spiel_Orange"], "Stufe5": [],
+	"Kaffeetisch": [], "Materialkiste": [], "Seilpfosten": [], "Spendenbox": [], "Drohne": [], "Drohnenrotor": [], "Drohnenladung": [],
+	"Baustrahler": [], "Flutlichtmast": [], "Aufzug_Rahmen": [], "Aufzug_Plattform": [],
 }
 const WIDE := {"Schild_Stein": 0.425, "Schild_Glas": 0.425, "Schild_Holz": 0.376, "Schild_Schrauben": 0.474, "Schild_Werkbank": 0.621}
 
@@ -27,6 +29,8 @@ static func add(k: MeshKit, name: String) -> void:
 		_:
 			if WIDE.has(name):
 				board(k, WIDE[name])
+			else:
+				GearParts.add(k, name)
 
 
 # --- Helfer ---
