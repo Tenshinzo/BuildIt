@@ -39,6 +39,15 @@ func tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vecto
 	_toned = _toned or tone.a < 1.0
 
 
+## Eine einzelne Ecke, für fertige Netze. Drei davon sind ein Dreieck.
+func corner(p: Vector3, n: Vector3, u: Vector2, c: Color) -> void:
+	_v.append(p)
+	_n.append(n)
+	_u.append(u)
+	_c.append(c)
+	_toned = true
+
+
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, ua := Vector2(0, 0), ub := Vector2(1, 0), uc := Vector2(1, 1), ud := Vector2(0, 1)) -> void:
 	tri(a, b, c, n, n, n, ua, ub, uc)
 	tri(a, c, d, n, n, n, ua, uc, ud)

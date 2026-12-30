@@ -26,7 +26,6 @@ static func shape(m: MeshKit, p: Plan.Part) -> bool:
 		&"archpost": _arch_post(m, v)
 		&"dial": _dial(m, v)
 		&"lamp": _lamp(m, v)
-		&"lantern": _lantern(m, v)
 		&"tiles": _tiles(m, v)
 		&"entablature": _entablature(m, v)
 		&"gateleaf": _leaf(m, v)
@@ -141,7 +140,11 @@ static func _panelled(m: MeshKit, r: Rect2, z: float, back: float, stile: float,
 			m.face(Rect2(x, rows[i].x, r.end.x - x, rows[i].y - rows[i].x), z)
 			y = rows[i].y
 	for q: Rect2 in holes:
-		m.coffer(q, z, minf(0.022, (z - back) * 0.5), rim, field)
+		var own := field
+		if field.a > 0.7:      # Furnier: Jede Füllung ist aus einem anderen Stück
+			var k := fposmod(sin(q.position.x * 91.7 + q.position.y * 47.3 + r.size.x * 313.0) * 43.7, 1.0)
+			own = Color(field.r * lerpf(0.80, 1.08, k), field.g * lerpf(0.84, 1.06, k), field.b * lerpf(0.90, 1.02, k), field.a)
+		m.coffer(q, z, minf(0.022, (z - back) * 0.5), rim, own)
 	# Kanten und Rückseite
 	m.frame(r, [Vector2(0, back), Vector2(0, z)])
 	m.xf = m.xf * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
@@ -171,7 +174,8 @@ static func _cornice(m: MeshKit, v: Vector3) -> void:
 	for f in 2:
 		_side(m, PI * f)
 		m.tone = NONE
-		m.run(-h.x, h.x, [Vector2(-h.y, h.z - 0.030), Vector2(-h.y + 0.045, h.z - 0.030), Vector2(-h.y + 0.045, h.z - 0.024), Vector2(-h.y + 0.092, h.z - 0.024), Vector2(-h.y + 0.100, h.z - 0.012), Vector2(-h.y + 0.112, h.z - 0.012), Vector2(-h.y + 0.112, h.z - 0.030), Vector2(h.y - 0.085, h.z - 0.030), Vector2(h.y - 0.080, h.z + 0.012), Vector2(h.y - 0.050, h.z + 0.016), Vector2(h.y - 0.030, h.z + 0.040), Vector2(h.y - 0.008, h.z + 0.046), Vector2(h.y, h.z + 0.040), Vector2(h.y, 0)])
+		# beginnt in der Mitte: Unten steht der Balken über den Stein vor, sonst schaut man dort hinein und hindurch
+		m.run(-h.x, h.x, [Vector2(-h.y, 0), Vector2(-h.y, h.z - 0.030), Vector2(-h.y + 0.045, h.z - 0.030), Vector2(-h.y + 0.045, h.z - 0.024), Vector2(-h.y + 0.092, h.z - 0.024), Vector2(-h.y + 0.100, h.z - 0.012), Vector2(-h.y + 0.112, h.z - 0.012), Vector2(-h.y + 0.112, h.z - 0.030), Vector2(h.y - 0.085, h.z - 0.030), Vector2(h.y - 0.080, h.z + 0.012), Vector2(h.y - 0.050, h.z + 0.016), Vector2(h.y - 0.030, h.z + 0.040), Vector2(h.y - 0.008, h.z + 0.046), Vector2(h.y, h.z + 0.040), Vector2(h.y, 0)])
 		m.tone = Mats.HONEY
 		_dentils(m, -h.x + 0.01, h.x - 0.01, h.y - 0.108, h.z - 0.014, Vector3(0.034, 0.044, 0.034))
 		m.tone = Mats.BRASS
@@ -665,28 +669,6 @@ static func _lamp(m: MeshKit, v: Vector3) -> void:
 	m.face(Rect2(-h.x, -h.y, v.x, v.y).grow(-0.024), h.z)
 
 
-## Straßenlaterne: Hülse über dem Pfahl, Kelch, vier geschwungene Streben um die Glaskugel, Haube mit Spitze
-static func _lantern(m: MeshKit, v: Vector3) -> void:
-	var y := -v.y * 0.5
-	m.box(Vector3(0, y + 0.045, 0), Vector3(0.17, 0.09, 0.17), Basis(), 0.012)
-	m.lathe(Vector3(0, y, 0), [Vector2(0.095, 0.085), Vector2(0.098, 0.100), Vector2(0.060, 0.118), Vector2(0.040, 0.150), Vector2(0.036, 0.190), Vector2(0.052, 0.200), Vector2(0.052, 0.214), Vector2(0.040, 0.224), Vector2(0.070, 0.250), Vector2(0.112, 0.272), Vector2(0.118, 0.290), Vector2(0.0, 0.292)], 28)
-	for i in 4:
-		var b := Basis(Vector3.UP, PI * (0.25 + 0.5 * i))
-		var bar := PackedVector3Array()
-		for k in 9:
-			var u := k / 8.0
-			bar.append(b * Vector3(lerpf(0.108, 0.140, u) + 0.028 * sin(u * PI), y + 0.285 + u * 0.290, 0))
-		m.tube(bar, 0.0075, 8)
-		var curl := PackedVector3Array()
-		for k in 14:                 # Ranke unter dem Kelch
-			var a := k / 13.0 * TAU * 0.80
-			var r := 0.040 * (1.0 - k / 13.0 * 0.65)
-			curl.append(b * Vector3(0.078 + cos(a + 2.4) * r, y + 0.190 + sin(a + 2.4) * r, 0))
-		m.tube(curl, 0.0050, 6)
-	m.lathe(Vector3(0, y, 0), [Vector2(0.130, 0.568), Vector2(0.172, 0.570), Vector2(0.178, 0.582), Vector2(0.170, 0.594), Vector2(0.148, 0.604), Vector2(0.136, 0.634), Vector2(0.096, 0.672), Vector2(0.050, 0.692), Vector2(0.032, 0.700), Vector2(0.034, 0.716), Vector2(0.018, 0.728), Vector2(0.014, 0.744), Vector2(0.022, 0.758), Vector2(0.014, 0.776), Vector2(0.0, 0.800)], 32)
-	m.lathe(Vector3(0, y, 0), [Vector2(0.0, 0.575), Vector2(0.135, 0.569)], 32)
-
-
 ## Glas und Licht der fertigen Laterne. Was in der Gruppe "night" ist, schaltet gear.gd am Abend ein.
 static func lantern_light(v: Vector3, night: bool) -> Node3D:
 	var n := Node3D.new()
@@ -844,7 +826,7 @@ static func _tiles(m: MeshKit, v: Vector3) -> void:
 	for i in nx:
 		for k in nz:
 			var c := Vector3((i - 1.5) * s.x, h.y, (k - 1.5) * s.y)
-			m.tone = Color(0.80, 0.75, 0.66, Mats.VEINED) if (i + k) % 2 == 0 else Color(0.74, 0.69, 0.60, Mats.VEINED)
+			m.tone = Mats.veined(Color(0.80, 0.75, 0.66) if (i + k) % 2 == 0 else Color(0.74, 0.69, 0.60), i * nz + k)
 			m.box(c - Vector3(0, 0.03, 0), Vector3(s.x - 0.008, 0.06, s.y - 0.008), Basis(), 0.004)
 	m.tone = Mats.GREEN_MARBLE
 	for i in nx + 1:
@@ -920,6 +902,26 @@ static func _leaf(m: MeshKit, v: Vector3) -> void:
 	m.box(Vector3(h.x + 0.0008, 0, 0), Vector3(0.008, v.y - 0.01, 0.040))
 
 
+## Beschlagblech mit gerolltem Rand und Schlitzschrauben. many: Schrauben entlang der oberen und unteren Kante
+static func _plate(m: MeshKit, r: Rect2, z: float, many: int) -> void:
+	m.frame(r, [Vector2(0, z - 0.001), Vector2(0, z + 0.0030), Vector2(0.0025, z + 0.0055), Vector2(0.0070, z + 0.0055), Vector2(0.0095, z + 0.0030)])
+	m.face(r.grow(-0.0095), z + 0.0030)
+	var was := m.xf
+	var tone := m.tone
+	var turn := 0.4
+	for y: float in [r.position.y + 0.019, r.end.y - 0.019]:
+		for i in many:
+			var at := Vector3(lerpf(r.position.x + 0.019, r.end.x - 0.019, float(i) / (many - 1)), y, z + 0.0030)
+			turn += 1.3
+			m.xf = was * Transform3D(Basis(Vector3.BACK, turn) * Basis(Vector3.RIGHT, PI * 0.5), at)
+			m.tone = tone
+			m.lathe(Vector3.ZERO, [Vector2(0.0062, 0), Vector2(0.0058, 0.0013), Vector2(0.0036, 0.0023), Vector2(0, 0.0026)], 12)
+			m.tone = Mats.SOOT
+			m.box(Vector3(0, 0.0024, 0), Vector3(0.0110, 0.0006, 0.0013), Basis(), 0.0001)
+	m.xf = was
+	m.tone = tone
+
+
 ## Beschläge: Trittblech, Griffstange mit Kugeln, Schlossplatte und Türbänder
 static func _handles(m: MeshKit, v: Vector3) -> void:
 	var h := v * 0.5
@@ -928,8 +930,8 @@ static func _handles(m: MeshKit, v: Vector3) -> void:
 		var s := 1.0 - 2.0 * f
 		var x := s * (h.x - 0.065)
 		m.tone = Mats.BRASS
-		m.box(Vector3(0, -h.y + 0.15, h.z + 0.002), Vector3(v.x - 0.08, 0.24, 0.006), Basis(), 0.002)
-		m.box(Vector3(x, -h.y + 1.28, h.z + 0.002), Vector3(0.075, 0.66, 0.008), Basis(), 0.003)
+		_plate(m, Rect2(-h.x + 0.04, -h.y + 0.03, v.x - 0.08, 0.24), h.z, 5)
+		_plate(m, Rect2(x - 0.0375, -h.y + 0.95, 0.075, 0.66), h.z, 2)
 		m.tube(PackedVector3Array([Vector3(x, -h.y + 1.04, h.z + 0.055), Vector3(x, -h.y + 1.52, h.z + 0.055)]), 0.013, 12)
 		for y: float in [1.03, 1.53]:
 			m.tube(PackedVector3Array([Vector3(x, -h.y + y, h.z), Vector3(x, -h.y + y, h.z + 0.055)]), 0.009, 8)

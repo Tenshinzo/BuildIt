@@ -151,39 +151,102 @@ func _glass_rack(at: Vector3) -> void:
 
 ## Regal mit Stahlträgern und dahinter ein Ständer mit Stahlplatten
 func _steel_rack(at: Vector3) -> void:
-	var frame := MeshKit.new()
-	var feet := MeshKit.new()
-	for z: float in [-0.95, 0.0, 0.95]:            # Kragarme
-		frame.box(at + Vector3(-0.32, 0.62, z), Vector3(0.09, 1.24, 0.10), Basis(), 0.008)
-		feet.box(at + Vector3(0.02, 0.05, z), Vector3(0.82, 0.10, 0.12), Basis(), 0.01)
-		for y: float in [0.40, 0.86]:
-			frame.box(at + Vector3(0.02, y, z), Vector3(0.62, 0.06, 0.07), Basis(), 0.008)
-			feet.box(at + Vector3(0.335, y + 0.03, z), Vector3(0.022, 0.12, 0.07), Basis(), 0.006)
-	for y: float in [0.24, 1.18]:
-		frame.box(at + Vector3(-0.32, y, 0), Vector3(0.05, 0.06, 1.96), Basis(), 0.008)
+	_put(Craft.mesh("steel_rack"), Craft.material("yard"), Transform3D(Basis(), at))
 	var turn := Basis(Vector3.UP, PI * 0.5)
 	for q: Array in [[0.43, -0.17], [0.43, 0.0], [0.43, 0.17], [0.89, -0.09], [0.89, 0.09], [1.05, 0.0]]:
 		_put(Panes.mesh(Site.BEAM), Panes.material(Site.BEAM), Transform3D(turn, at + Vector3(q[1], q[0], 0)))
 	_usable(Transform3D(Basis(), at + Vector3(0, 0.65, 0)), Vector3(0.85, 1.30, 2.64), "rack", Site.BEAM)
-	var p := at + Vector3(0.05, 0, 2.35)
-	for z: float in [-0.45, 0.45]:
-		feet.box(p + Vector3(0, 0.05, z), Vector3(0.70, 0.10, 0.10), Basis(), 0.01)
-		frame.box(p + Vector3(-0.26, 0.55, z), Vector3(0.06, 1.0, 0.07), Basis(Vector3.BACK, 0.12), 0.008)
-		feet.box(p + Vector3(0.31, 0.13, z), Vector3(0.05, 0.10, 0.10), Basis(), 0.008)
-	frame.box(p + Vector3(-0.31, 0.98, 0), Vector3(0.05, 0.06, 1.0), Basis(), 0.008)
+	var p := at + PLATES
 	for i in 5:
 		_put(Panes.mesh(Site.PLATE), Panes.material(Site.PLATE), Transform3D(Basis(Vector3.BACK, 0.12) * turn, p + Vector3(-0.10 + i * 0.07, 0.10, 0)))
 	_usable(Transform3D(Basis(), p + Vector3(0, 0.72, 0)), Vector3(0.80, 1.44, 1.34), "rack", Site.PLATE)
-	_put(frame.mesh(), Mats.safety())
-	_put(feet.mesh(), Mats.graphite())
 	_sign(at + Vector3(-0.15, 0, -1.50), "Steel", STEEL_TONE, PI * 0.5)
+
+
+const PLATES := Vector3(0.05, 0, 2.35)       ## hier steht der Plattenständer neben dem Regal
+
+
+## Gestell beider Regale, nur zum Backen (tools/bake_craft.gd)
+static func steel_rack(k: MeshKit) -> void:
+	var paint := Craft.tone(Craft.LACQUER, 17)
+	var dark := Craft.tone(Craft.LACQUER, 16)
+	var iron := Craft.tone(Craft.DARK, 2)
+	var beam := func(c: Vector3, long: float, axis: int, wide: float, deep: float, bas := Basis()) -> void:      # Doppel-T: zwei Flansche und ein Steg
+		var s := Vector3(wide, wide, wide)
+		s[axis] = long
+		var out := 0 if axis != 0 else 1             # Richtung, in der die Flansche auseinanderliegen
+		var web := s
+		web[out] = deep - 0.012
+		web[3 - axis - out] = 0.010
+		k.box(c, web, bas, 0.001)
+		for q: float in [-1.0, 1.0]:
+			var f := s
+			f[out] = 0.010
+			var o := Vector3.ZERO
+			o[out] = q * (deep * 0.5 - 0.005)
+			k.box(c + bas * o, f, bas, 0.002)
+	for z: float in [-0.95, 0.0, 0.95]:            # Kragarme
+		k.tone = paint
+		beam.call(Vector3(-0.32, 0.67, z), 1.14, 1, 0.09, 0.10)
+		k.tone = dark
+		beam.call(Vector3(0.02, 0.055, z), 0.82, 0, 0.12, 0.09)
+		k.tone = iron
+		k.box(Vector3(-0.32, 0.105, z), Vector3(0.18, 0.012, 0.16), Basis(), 0.002)
+		for x: float in [-0.075, 0.075]:
+			for y: float in [-0.055, 0.055]:
+				Handcar._hex(k, Vector3(-0.32 + x, 0.111, z + y), Vector3.UP, 0.009)
+		for x: float in [-0.36, 0.38]:
+			k.box(Vector3(x, 0.005, z), Vector3(0.10, 0.010, 0.18), Basis(), 0.002)
+			for q: float in [-0.075, 0.075]:
+				Handcar._hex(k, Vector3(x, 0.010, z + q), Vector3.UP, 0.008)
+		k.tone = paint
+		k.box(Vector3(-0.32, 1.246, z), Vector3(0.10, 0.008, 0.10), Basis(), 0.002)
+		for y: float in [0.40, 0.86]:
+			k.tone = paint
+			beam.call(Vector3(0.03, y, z), 0.60, 0, 0.07, 0.06)
+			k.box(Vector3(-0.263, y, z), Vector3(0.014, 0.15, 0.10), Basis(), 0.003)
+			k.box(Vector3(-0.20, y - 0.055, z), Vector3(0.14, 0.010, 0.05), Basis(Vector3.BACK, 0.65), 0.002)      # Knagge
+			k.tone = dark
+			k.box(Vector3(0.335, y + 0.03, z), Vector3(0.022, 0.12, 0.074), Basis(), 0.006)
+			k.tone = Craft.tone(Craft.RUBBER, 7)
+			k.box(Vector3(0.03, y + 0.031, z), Vector3(0.52, 0.006, 0.05), Basis(), 0.001)
+			k.tone = iron
+			for q: float in [-1.0, 1.0]:
+				for r: float in [-0.055, 0.055]:
+					Handcar._hex(k, Vector3(-0.256, y + r, z + q * 0.036), Vector3.RIGHT, 0.007)
+	k.tone = paint
+	for y: float in [0.24, 1.18]:
+		k.box(Vector3(-0.375, y, 0), Vector3(0.012, 0.07, 1.99), Basis(), 0.002)
+	k.tone = iron
+	for s: float in [-1.0, 1.0]:                    # Zugstangen über Kreuz
+		k.tube(PackedVector3Array([Vector3(-0.385, 0.28, -0.93 * s), Vector3(-0.385, 1.14, 0.93 * s)]), 0.007, 8)
+		for y: float in [0.24, 1.18]:
+			for q: float in [-0.03, 0.03]:
+				Handcar._hex(k, Vector3(-0.381, y, s * 0.95 + q), Vector3.LEFT, 0.008)
+	# Ständer für die Platten
+	for z: float in [-0.45, 0.45]:
+		k.tone = dark
+		beam.call(PLATES + Vector3(0, 0.05, z), 0.70, 0, 0.10, 0.09)
+		k.tone = paint
+		beam.call(PLATES + Vector3(-0.26, 0.55, z), 1.0, 1, 0.07, 0.06, Basis(Vector3.BACK, 0.12))
+		k.box(PLATES + Vector3(-0.27, 0.17, z), Vector3(0.10, 0.012, 0.06), Basis(Vector3.BACK, 0.9), 0.002)
+		k.tone = dark
+		k.box(PLATES + Vector3(0.31, 0.13, z), Vector3(0.05, 0.10, 0.10), Basis(), 0.008)
+		k.tone = Craft.tone(Craft.RUBBER, 7)
+		k.box(PLATES + Vector3(0.02, 0.098, z), Vector3(0.52, 0.008, 0.07), Basis(), 0.002)
+		k.tone = iron
+		for x: float in [-0.31, 0.31]:
+			Handcar._hex(k, PLATES + Vector3(x, 0.095 if x < 0.0 else 0.18, z), Vector3.UP, 0.009)
+	k.tone = paint
+	for y: float in [0.45, 0.98]:
+		k.box(PLATES + Vector3(-0.29 - (y - 0.55) * 0.12, y, 0), Vector3(0.030, 0.06, 0.90), Basis(Vector3.BACK, 0.12), 0.006)
 
 
 const STEEL_TONE := Color(0.62, 0.74, 0.88)
 
 
 ## Zwei Gerüste mit Treppe an den Traufseiten, damit das Dach ohne Jetpack erreichbar ist
-func raise_scaffold(station := false) -> void:
+func raise_scaffold(station := false, towers := false) -> void:
 	if _scaffold:
 		return
 	_scaffold = Node3D.new()
@@ -195,22 +258,33 @@ func raise_scaffold(station := false) -> void:
 	if station:
 		_scaffold.transform = Transform3D(Basis(), -World.DEPOT) * Station.TO
 		_station_scaffold()
+		if towers:
+			_towers()
 		return
 	var rail := MeshKit.new()
 	var wood := MeshKit.new()
 	var steel := MeshKit.new()
+	var joints := {"rig_lock": [], "rig_clamp": [], "rig_foot": []}
 	var y := 1.9
 	for s: float in [-1.0, 1.0]:
 		var a := 3.12
 		var b := 4.22
 		for z in [-3.1, -1.05, 1.05, 3.1]:
-			steel.tube(MeshKit.seg(Vector3(s * a, 0, z), Vector3(s * a, y, z)), 0.028, 10)
-			steel.tube(MeshKit.seg(Vector3(s * b, 0, z), Vector3(s * b, y + 1.05, z)), 0.028, 10)
+			steel.tube(MeshKit.seg(Vector3(s * a, RigParts.FOOT, z), Vector3(s * a, y - 0.03, z)), 0.028, 10)
+			steel.tube(MeshKit.seg(Vector3(s * b, RigParts.FOOT, z), Vector3(s * b, y + 1.07, z)), 0.028, 10)
+			for x: float in [a, b]:
+				joints.rig_foot.append(Transform3D(Basis(), Vector3(s * x, 0, z)))
+				joints.rig_lock.append(Transform3D(Basis(), Vector3(s * x, y - 0.05, z)))
+			for h: float in [0.55, 1.03]:
+				joints.rig_clamp.append(Transform3D(Basis(Vector3.UP, s * PI * 0.5), Vector3(s * b, y + h, z)))
 			steel.tube(MeshKit.seg(Vector3(s * (a - 0.05), y - 0.05, z), Vector3(s * (b + 0.05), y - 0.05, z)), 0.024, 8)
 		for h: float in [0.55, 1.03]:
 			steel.tube(MeshKit.seg(Vector3(s * b, y + h, -3.15), Vector3(s * b, y + h, 3.15)), 0.022, 8)
 			rail.tube(MeshKit.seg(Vector3(s * a, y + h, -3.1), Vector3(s * b, y + h, -3.1)), 0.022, 8)
 		steel.tube(MeshKit.seg(Vector3(s * a, y, -3.1), Vector3(s * a, y + 1.05, -3.1)), 0.022, 8)
+		steel.box(Vector3(s * (b - 0.032), y + 0.095, 0), Vector3(0.022, 0.14, 6.3), Basis(), 0.003)      # Bordbrett
+		for z: float in [-3.185, 0.0, 3.185]:          # Stahlkappen an den Bohlen
+			steel.box(Vector3(s * (a + 0.5525), y, z), Vector3(1.095, 0.051, 0.036), Basis(), 0.002)
 		for q in [[-3.1, -1.05], [1.05, 3.1]]:
 			steel.tube(MeshKit.seg(Vector3(s * b, 0.1, q[0]), Vector3(s * b, y, q[1])), 0.020, 8)
 		for i in 4:
@@ -231,6 +305,13 @@ func raise_scaffold(station := false) -> void:
 	_put(wood.mesh(), Mats.build(&"oak"), Transform3D(), _scaffold)
 	_put(steel.mesh(), Mats.bright(), Transform3D(), _scaffold)
 	_put(rail.mesh(), Mats.bright(), Transform3D(), _ends)
+	_joints(joints)
+
+
+## Knoten, Kupplungen und Fußplatten des Gerüsts
+func _joints(all: Dictionary) -> void:
+	for name: String in all:
+		_scaffold.add_child(Craft.many(name, all[name]))
 
 
 ## Das Dach ist fertig: Die Gerüste versinken im Boden. Sie tragen dabei weiter, wer noch daraufsteht, fährt mit hinunter.
@@ -253,6 +334,7 @@ func _station_scaffold() -> void:
 	var wood := MeshKit.new()
 	var steel := MeshKit.new()
 	var rail := MeshKit.new()
+	var joints := {"rig_lock": [], "rig_clamp": [], "rig_foot": []}
 	var a := Rect2(Station.HOUSE_X.x - 0.25, Station.HOUSE_Z.x - 0.25, 14.5, 38.5)      # innen
 	var b := a.grow(1.2)                                                             # außen
 	var lane := b.position.y - 1.0           # Außenkante der Treppe
@@ -269,14 +351,21 @@ func _station_scaffold() -> void:
 		feet.append([Vector2(x, a.end.y), Vector2(x, b.end.y)])
 	var gate := 17.0                 # vor beiden Toren bleibt unter der ersten Ebene alles frei
 	for q: Array in feet:
-		var low: float = Station.DECKS[0] - 0.06 if is_equal_approx(q[0].y, gate) else 0.0
+		var low: float = Station.DECKS[0] - 0.06 if is_equal_approx(q[0].y, gate) else RigParts.FOOT
 		var u := Vector3(q[0].x, low, q[0].y)
 		var v := Vector3(q[1].x, low, q[1].y)
 		steel.tube(MeshKit.seg(u, u * Vector3(1, 0, 1) + Vector3.UP * top), 0.028, 8)
 		steel.tube(MeshKit.seg(v, v * Vector3(1, 0, 1) + Vector3.UP * (top + 1.05)), 0.028, 8)
 		u.y = 0.0
 		v.y = 0.0
+		var turn := Basis(Vector3.UP, atan2(u.z - v.z, v.x - u.x))
+		if low == RigParts.FOOT:
+			joints.rig_foot.append_array([Transform3D(Basis(), u), Transform3D(Basis(), v)])
 		for y: float in Station.DECKS:
+			for at: Vector3 in [u, v]:
+				joints.rig_lock.append(Transform3D(turn, at + Vector3.UP * (y - 0.06)))
+			for h: float in [0.55, 1.03]:
+				joints.rig_clamp.append(Transform3D(turn * Basis(Vector3.UP, PI * 0.5), v + Vector3.UP * (y + h)))
 			steel.tube(MeshKit.seg(u + Vector3.UP * (y - 0.06), v + Vector3.UP * (y - 0.06)), 0.024, 6)
 	for x: float in [b.position.x, b.end.x]:
 		for l in 3:
@@ -292,6 +381,8 @@ func _station_scaffold() -> void:
 			var o := 0.15 + i * 0.30
 			for x: float in [a.position.x - o, a.end.x + o]:
 				for k in 4:
+					if i == 0:                                      # Stahlkappen, wo zwei Bohlen aneinanderstoßen
+						steel.box(Vector3(x + signf(x - a.get_center().x) * 0.45, y - 0.022, lerpf(b.position.y, b.end.y, k / 4.0)), Vector3(1.19, 0.050, 0.050), Basis(), 0.0)
 					wood.box(Vector3(x, y - 0.022, lerpf(b.position.y, b.end.y, (k + 0.5) / 4.0)), Vector3(0.29, 0.045, b.size.y / 4.0 - 0.01), Basis(), 0.006, Vector2(i * 0.6 + k, i * 1.7 + x))
 			for z: float in [a.position.y - o, a.end.y + o]:
 				for k in 3:
@@ -336,12 +427,49 @@ func _station_scaffold() -> void:
 	_put(wood.mesh(), Mats.build(&"oak"), Transform3D(), _scaffold)
 	_put(steel.mesh(), Mats.bright(), Transform3D(), _scaffold)
 	_put(rail.mesh(), Mats.bright(), Transform3D(), _ends)
+	_joints(joints)
+
+
+## Kleine Treppentürme an den Bahnsteigdächern, damit man Stahl hinauftragen kann
+func _towers() -> void:
+	var wood := MeshKit.new()
+	var steel := MeshKit.new()
+	var base := Station.TOP
+	var deck := Station.TOWER_LONG.x
+	var run := Station.TOWER_LONG.y
+	for t in Station.TOWERS:
+		var top := Station.tower_top(t.z)
+		var at := func(x: float, y: float, z: float) -> Vector3: return Vector3(t.x + t.y * (x + 0.10), y, t.z + z)
+		for i in 4:
+			wood.box(at.call(deck * 0.5, top - 0.022, -0.375 + i * 0.25), Vector3(deck, 0.045, 0.24), Basis(), 0.006, Vector2(i * 0.6, t.x))
+		_wall(at.call(deck * 0.5, top - 0.025, 0.0), Vector3(deck, 0.05, 1.0))
+		for z: float in [-0.5, 0.5]:
+			for x: float in [0.03, deck - 0.03]:
+				steel.tube(MeshKit.seg(at.call(x, base, z), at.call(x, top + 1.03, z)), 0.028, 8)
+			steel.tube(MeshKit.seg(at.call(0.03, base + 0.15, z), at.call(deck - 0.03, top - 0.1, z)), 0.020, 6)
+			_rail(steel, at.call(0.0, top, z), at.call(deck, top, z))
+		var rise := top - base
+		var long := Vector2(run, rise).length()
+		var turn := Basis(Vector3.BACK, -atan2(rise, run) * t.y)
+		for i in 15:
+			var u := (i + 0.5) / 15.0
+			wood.box(at.call(deck + run * (1.0 - u), base + rise * (i + 1) / 15.0 - 0.022, 0.0), Vector3(0.28, 0.04, 0.90), Basis(), 0.005, Vector2(i, t.z))
+		_wall(at.call(deck + run * 0.5, base + rise * 0.5 - 0.025, 0.0), Vector3(long + 0.06, 0.05, 0.98), turn)
+		for z: float in [-0.47, 0.47]:
+			wood.box(at.call(deck + run * 0.5, base + rise * 0.5 - 0.08, z), Vector3(long, 0.20, 0.05), turn, 0.008)
+			steel.tube(MeshKit.seg(at.call(deck, top + 1.0, z), at.call(deck + run, base + 1.0, z)), 0.022, 8)
+			steel.tube(MeshKit.seg(at.call(deck + run, base, z), at.call(deck + run, base + 1.0, z)), 0.022, 8)
+			_wall(at.call(deck + run * 0.5, base + rise * 0.5 + 0.5, signf(z) * 0.5), Vector3(long, 1.0, 0.05), turn, true)
+	_put(wood.mesh(), Mats.build(&"oak"), Transform3D(), _scaffold)
+	_put(steel.mesh(), Mats.bright(), Transform3D(), _scaffold)
 
 
 ## Geländer aus zwei Rohren samt Kollision
 func _rail(m: MeshKit, from: Vector3, to: Vector3, node: Node3D = _scaffold) -> void:
 	for h: float in [0.55, 1.03]:
 		m.tube(MeshKit.seg(from + Vector3.UP * h, to + Vector3.UP * h), 0.022, 8)
+	var side := (to - from).abs()          # Bordbrett
+	m.box((from + to) * 0.5 + Vector3.UP * 0.075, Vector3(maxf(side.x, 0.022), 0.14, maxf(side.z, 0.022)), Basis(), 0.003)
 	_wall((from + to) * 0.5 + Vector3.UP * 0.55, (to - from).abs() + Vector3(0.05, 1.1, 0.05), Basis(), true, node)
 
 

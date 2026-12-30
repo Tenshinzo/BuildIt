@@ -8,6 +8,9 @@ static var _cache := {}
 ## holo: ohne den Mörtelkern, der im durchsichtigen Hologramm stören würde
 ## layer: nur diese Lage, wenn das Teil mit jedem Sägegang wächst (Bank, Geländer). -1: alles
 static func body(p: Plan.Part, holo := false, layer := -1) -> Mesh:
+	var made := Craft.part(p)
+	if made:
+		return Craft.mesh(made[0])
 	var varied := p.shape == &"stone" or p.shape == &"slates"
 	holo = p.shape == &"stone" and holo
 	var flush := p.shape == &"stone" and not p.cuts.is_empty()      # an einer Schnittfläche steht kein Mörtel über
@@ -32,7 +35,7 @@ static func trim(p: Plan.Part, layer := -1) -> Mesh:
 			&"benchseat":
 				if layer < 1:
 					_bench_arms(m, s)
-			&"skin", &"skin_low", &"skin_high": _skin(m, s, what)
+			&"skin_low", &"skin_high": _skin(m, s, what)
 			_: Fittings.trim(m, what, s)
 		_cache[key] = m.mesh() if m._v.size() else null
 	return _cache[key]
@@ -127,12 +130,18 @@ static func _make(p: Plan.Part, holo: bool, flush := false, layer := -1) -> Mesh
 			_rails(m, s)
 		&"archframe":
 			_arch_frame(m, s)
-		&"roofing":
-			_roofing(m, s)
-		&"ridge":
-			for side: float in [-1.0, 1.0]:
-				m.box(Vector3(side * s.x * 0.23, -0.055, 0), Vector3(s.x * 0.54, 0.022, s.z), Basis(Vector3.BACK, -side * Station.PITCH), 0.004)
-			m.box(Vector3(0, 0.022, 0), Vector3(0.07, 0.04, s.z), Basis(), 0.006)
+		&"ridge", &"ridgesheet":      # zwei Bretter oder gekantetes Blech mit Wulst
+			for i in 2:
+				if layer < 0 or layer == i:
+					var side := i * 2 - 1.0
+					m.box(Vector3(side * s.x * 0.23, -0.055, 0), Vector3(s.x * 0.54, 0.022, s.z), Basis(Vector3.BACK, -side * Station.PITCH), 0.004)
+			if p.shape == &"ridgesheet":
+				m.box(Vector3(0, 0.022, 0), Vector3(0.07, 0.04, s.z), Basis(), 0.006)
+		&"roofrail":                  # Hutschiene: oben liegt die Platte auf, durch die Flansche gehen die Schrauben
+			m.box(Vector3(0, s.y * 0.5 - 0.003, 0), Vector3(s.x, 0.006, 0.076), Basis(), 0.002)
+			for f: float in [-1.0, 1.0]:
+				m.box(Vector3(0, 0, f * 0.035), Vector3(s.x, s.y - 0.004, 0.006), Basis(), 0.001)
+				m.box(Vector3(0, 0.003 - s.y * 0.5, f * (s.z * 0.5 - 0.018)), Vector3(s.x, 0.006, 0.036), Basis(), 0.002)
 		&"glass", &"pane":           # die Kante steckt in der Nut des Rahmens, vor den Schrauben
 			var h := s * 0.5 - (Vector3(0.045, 0.050, 0) if p.shape == &"glass" else Vector3(0.03, 0.03, 0))
 			for z: float in [-1.0, 1.0]:
@@ -181,26 +190,14 @@ static func _arch_frame(m: MeshKit, s: Vector3) -> void:
 		m.box(Vector3(0, y, 0), Vector3(s.x - w * 2.0, 0.07 if y == base else 0.05, 0.10), Basis(), 0.006, Vector2(y, 0.3))
 
 
-## Dachfeld: fünf überlappende Reihen Schiefer auf dünner Schalung
-static func _roofing(m: MeshKit, s: Vector3) -> void:
-	m.box(Vector3(0, -s.y * 0.5 + 0.01, 0), Vector3(s.x, 0.02, s.z), Basis(), 0.002)
-	var l := s.x / 5.0
-	for row in 5:
-		var edges: Array[float] = [0.0, 0.25, 0.5, 0.75, 1.0]
-		if row % 2 == 1:
-			edges = [0.0, 0.125, 0.375, 0.625, 0.875, 1.0]
-		for i in edges.size() - 1:
-			var a := (edges[i] - 0.5) * s.z
-			var b := (edges[i + 1] - 0.5) * s.z
-			m.box(Vector3(s.x * 0.5 - (row + 0.5) * l, 0.010, (a + b) * 0.5), Vector3(l + 0.05, 0.016, b - a - 0.007), Basis(Vector3.BACK, -0.05), 0.003, Vector2(i * 0.61, row * 0.43))
-
-
 ## Bodenplatte, oben mit Fugen in sechs Felder geteilt
 static func _paving(m: MeshKit, s: Vector3) -> void:
 	m.box(Vector3(0, -0.012, 0), s - Vector3(0, 0.024, 0), Basis(), 0.004)
 	for i in 3:
 		for k in 2:
+			m.tone = Mats.piece(i * 2 + k + 1)
 			m.box(Vector3((i - 1) * s.x / 3.0, s.y * 0.5 - 0.03, (k - 0.5) * s.z * 0.5), Vector3(s.x / 3.0 - 0.014, 0.06, s.z * 0.5 - 0.014), Basis(), 0.007)
+	m.tone = Color.WHITE
 
 
 ## Schotterbett: flacher Damm mit schrägen Flanken, darauf lose Steine
@@ -309,12 +306,9 @@ static func _prop_trim(m: MeshKit, s: Vector3) -> void:
 		m.box(Vector3(0, y, 0), Vector3(s.x + 0.044, 0.018, s.z + 0.044), Basis(), 0.008)
 
 
-## Zinkdach auf den Brettern mit Stehfalzen, an der tiefen Kante eine Rinne, an der hohen eine Blende
+## Blech an den Rändern der Bahnsteigdächer: an der tiefen Kante eine Rinne, an der hohen eine Blende
 static func _skin(m: MeshKit, s: Vector3, what: StringName) -> void:
 	var y := s.y * 0.5
-	m.box(Vector3(0, y + 0.006, 0), Vector3(3.996, 0.012, s.z + 0.008), Basis(), 0.0)
-	for i in 6:
-		m.box(Vector3((i - 2.5) * 0.666, y + 0.026, 0), Vector3(0.014, 0.034, s.z + 0.008), Basis(), 0.003)
 	var edge := s.z * 0.5
 	if what == &"skin_low":
 		m.box(Vector3(0, y - 0.105, -edge - 0.055), Vector3(3.996, 0.012, 0.11), Basis(), 0.003)

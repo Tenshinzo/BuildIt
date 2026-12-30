@@ -27,9 +27,9 @@ func _init() -> void:
 func _whole() -> void:
 	var plan := Plan.new(Plan.STATION)
 	var by := {}
-	var points := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-	var count := [0, 0, 0, 0, 0, 0]
-	var acts := [{}, {}, {}, {}, {}, {}]
+	var points := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	var count := [0, 0, 0, 0, 0, 0, 0]
+	var acts := [{}, {}, {}, {}, {}, {}, {}]
 	for p in plan.parts:
 		by[p.material] = by.get(p.material, 0) + 1
 		points[p.stage] += p.total()
@@ -41,10 +41,11 @@ func _whole() -> void:
 			check((n < p.id or p.label in ["Purlin", "Rafter", "Portal beam"]) and plan.parts[n].stage <= p.stage, "%s %d braucht ein späteres Teil" % [p.label, p.id])
 		for i in p.steps.size():
 			check(p.steps[i].act != Plan.SCREW or not p.screws.is_empty(), "%s ohne Schrauben" % p.label)
+			check(p.steps[i].act != Plan.WELD or not p.seams.is_empty(), "%s ohne Naht" % p.label)
 			check(p.steps[i].act != Plan.SAW or not p.cut_of(i).is_empty(), "%s ohne Sägelinie" % p.label)
 	print("%s Teile, Punkte %s, %s" % [count, points, by])
 	print("Hammer, Säge, Schrauben je Abschnitt: ", acts)
-	check(by[&"steel"] < 0.1 * plan.parts.size(), "Stahl nur vereinzelt")
+	check(by[&"steel"] < 0.2 * plan.parts.size(), "Stahl nur vereinzelt")
 
 	var s := Site.new(plan)
 	s.join(1)
@@ -68,6 +69,9 @@ func _whole() -> void:
 		if id < 0:
 			break
 		var p := plan.parts[id]
+		if p.high == 2 and p.stage == Station.STEEL:
+			check(s.scaffold(), "Zum Stahldach steht das Gerüst")
+			check(p.steps[0].act == Plan.PLACE and s.haul(1, id) > 0.0 and Vector2(p.xform.origin.x - Field.CRANE.x, p.xform.origin.z - Field.CRANE.z).length() < f.crane_far(), "%s %d: Lohn für den Weg, Kran reicht hin" % [p.label, id])
 		if p.stage == 2 and not lifted:
 			lifted = true
 			check(s.scaffold() and not f.call_lift(1, 1), "Aufzug erst nach dem Kauf")
@@ -157,6 +161,8 @@ func _whole() -> void:
 		old.done = old.done.slice(0, known)
 		var left := share
 		for p in plan.parts:
+			if p.id < known and p.past > 0.0:
+				old.done[p.id] = p.past
 			if p.stage == Interior.STAGE:
 				old.done[p.id] = p.total() if left > 0 else 0.0
 				left -= 1
@@ -174,6 +180,25 @@ func _whole() -> void:
 						later.push(1, p.id, 5.0)
 			later.field._roll_out()
 		check(later.finished() and range(4).all(func(k: int) -> bool: return later.field.freight.usable(k)), "und lässt sich zu Ende bauen, danach vier Gleise frei")
+	# Version 10: alles fertig, die Laterne geschraubt, eine zweite halb. Danach fehlt nur das Stahldach, das Gerüst steht wieder.
+	known = plan.parts.filter(func(p: Plan.Part) -> bool: return p.since <= 10).size()
+	check(known == 2226, "Alle früheren Teile behalten ihre Nummer")
+	old = JSON.parse_string(JSON.stringify(s.to_dict()))
+	old.plan = 10
+	old.done = plan.parts.slice(0, known).map(func(p: Plan.Part) -> float: return p.past if p.past > 0.0 else p.total())
+	later = Site.new(Plan.new(Plan.STATION))
+	check(later.from_dict(JSON.parse_string(JSON.stringify(old))) and later.stage == Station.STEEL and later.stage_progress(Station.STEEL).x == 0 and later.scaffold() and later.field.freight.open(), "Fertiger Bahnhof aus Version 10 bekommt das Stahldach")
+	check(range(4).all(func(k: int) -> bool: return later.field.freight.usable(k)), "Züge fahren weiter")
+	var lamp := plan.first("Lantern", 1)
+	old.done[lamp] = plan.parts[lamp].past * 0.5
+	old.turns = {str(lamp): [1, 1, 1, 1, 0, 0, 0, 0]}
+	later = Site.new(Plan.new(Plan.STATION))
+	later.join(1)
+	check(later.from_dict(JSON.parse_string(JSON.stringify(old))) and later.stage == 1 and later.is_open(lamp) and absf(later.done[lamp] - plan.parts[lamp].total() * 0.5) < 0.01 and Array(later.turns(lamp)) == [1.0, 1.0, 0.0, 0.0], "Halb geschraubte Laterne ist halb geschweißt")
+	later.push(1, lamp, 9.0)
+	later.push(1, lamp, 9.0)
+	later.push(1, lamp, 9.0)
+	check(later.stage == Station.STEEL and later.scaffold(), "und lässt sich fertig schweißen")
 	var slants := plan.parts.filter(func(p: Plan.Part) -> bool: return p.kin() == &"stone" and not p.cuts.is_empty())
 	check(slants.size() == 32 and slants.all(func(p: Plan.Part) -> bool: return p.cuts[0].has("waste")), "Stein wird nur schräg gesägt: %d" % slants.size())
 	var house := Site.new(Plan.new())
@@ -198,6 +223,21 @@ func _track_first() -> void:
 	check(plan.parts[Station.SECOND].label == "Edge stone" and plan.parts[Station.SECOND - 1].label == "Track section", "Nummer von Bahnsteig 2")
 	var s := Site.new(plan)
 	s.join(1)
+	var rails := plan.parts.filter(func(p: Plan.Part) -> bool: return p.stage == 0 and p.shape == &"rails")
+	for p: Plan.Part in [rails[0], rails[-1]]:
+		for q in p.need:
+			s.done[q] = plan.parts[q].total()
+		var got := [0.0]
+		var hear := func(kind: String, amount: float) -> void: got[0] += amount if kind == "steel" else 0.0
+		s.paid.connect(hear)
+		var had := s.money
+		check(s.pane_take(1, Site.BEAM) and s.pane_set(1, p.id), "Gleisstück eingesetzt")
+		s.paid.disconnect(hear)
+		print("Gleisstück bei %.0f m bringt %.2f, davon für den Weg %.2f" % [p.xform.origin.x, s.money - had, got[0]])
+		check(got[0] > 0.0 and is_equal_approx(got[0], s.haul(1, p.id)) and absf(s.money - had - got[0] - s.pay(1, p.id)) < 0.001, "Der Weg mit dem Stahl wird bezahlt")
+	check(s.haul(1, rails[-1].id) > s.haul(1, rails[0].id) * 2.0, "Weiter weg bringt mehr")
+	s.done.fill(0.0)
+	s.turned.clear()
 	var f := s.field
 	check(not s.is_open(0) and s.is_open(plan.first("Ballast bed", 0)), "Zuerst das Gleis")
 	var last := Station.SECOND - 1
@@ -305,7 +345,7 @@ func _wood_is_sawn() -> void:
 	# Spielstand mit halbem Dach: Sparren und Schiefer einer Seite liegen schon, Giebel, Pfetten und Balken der anderen fehlen
 	var half := Site.new(Plan.new(Plan.STATION))
 	half.join(1)
-	var second: int = half.plan.parts.filter(func(p: Plan.Part) -> bool: return p.label == "Slate field")[75].id
+	var second: int = half.plan.parts.filter(func(p: Plan.Part) -> bool: return p.label in ["Roof boarding", "Eaves board"])[75].id
 	for p in half.plan.parts:
 		if p.id <= second and p.label != "Gable":
 			half.done[p.id] = p.total()
@@ -418,7 +458,7 @@ func _low() -> void:
 func _crew() -> void:
 	var s := Site.new(Plan.new(Plan.STATION))
 	s.join(1)
-	for u: String in ["r1", "rs", "rd", "rk", "rh", "rc", "rz", "h5", "s5", "d5", "h2", "s2", "d2"]:
+	for u: String in ["r1", "rs", "rd", "rk", "rh", "rc", "rz", "h5", "s5", "d5", "h2", "s2", "d2", "wr"]:
 		s.players[1].up[u] = true
 	for p in s.plan.parts:           # Gleisstücke setzt nur der Spieler ein, Pfähle auch
 		if p.stage == 0 or p.label == "Lamp post":

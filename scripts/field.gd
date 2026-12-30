@@ -16,7 +16,7 @@ const CAR := 5                 ## Kiste auf der Draisine am Bahnhof, fährt auf 
 const CRANE := Vector3(-9.0, 0, 25.0)          ## Fuß des Krans, neben dem Lager
 const CRANE_FAR := 38.0        ## so weit reicht er mindestens, siehe crane_far()
 const CRANE_PILE := 4          ## so viele Stücke dürfen an der Stelle warten
-const CRANE_NEED := 8.0        ## nur Bauteile in diesem Umkreis der Stelle beliefert er
+const CRANE_NEED := 12.0       ## nur Bauteile in diesem Umkreis der Stelle beliefert er. Von der Mitte eines Bahnsteigdachs reicht das bis an beide Enden
 const CRANE_SAME := 2.0        ## eine neue Markierung so nah an der alten entfernt sie
 const BOT_SPEED := 2.6
 const BOT_LOAD := 10                           ## Stücke Material je Gang zum Lager
@@ -266,6 +266,7 @@ func set_crane(_pid: int, at: Transform3D) -> bool:
 		crane = {"at": at.orthonormalized(), "t": 0.0 if _crane_rest else crane_every() - crane_work(), "kind": -1}
 	else:
 		crane.at = at.orthonormalized()
+	_crane_look = 0.0
 	changed.emit()
 	return true
 
@@ -281,26 +282,84 @@ func crane_work() -> float:
 	return crane_every() * 0.55
 
 
-## Der Kran bringt, was für diesen Abschnitt noch fehlt. Ist nichts offen oder liegt an der Stelle schon genug, wartet er.
+## Der Kran bringt nur, was sich rund um die Stelle gleich einsetzen lässt. Sonst wartet er, siehe crane_waits().
 func _lift(delta: float) -> void:
 	if crane.is_empty() or not site.shared.has("wk"):
 		return
 	var start := crane_every() - crane_work()
 	if crane.kind < 0 and crane.t + delta >= start:
 		crane.t = start
-		if site.remote.is_valid():
+		_crane_look -= delta
+		if site.remote.is_valid() or _crane_look > 0.0:
 			return
+		_crane_look = CRANE_LOOK
 		var kind := missing(crane.at.origin)
 		if kind < 0 or waiting() >= CRANE_PILE:
 			return
 		crane.kind = kind
+		_crane_look = 0.0
 		changed.emit()
-	crane.t += delta
+	crane.t = minf(crane.t + delta, crane_every())
 	if crane.kind >= 0 and crane.t >= crane_every() and not site.remote.is_valid():
+		_crane_look -= delta
+		if _crane_look > 0.0:
+			return
+		if gaps(crane.at.origin)[crane.kind] <= 0:          # Unterwegs hat jemand die Lücke gefüllt: Last tauschen oder am Haken behalten
+			_crane_look = CRANE_LOOK
+			var other := missing(crane.at.origin)
+			if other >= 0:
+				crane.kind = other
+				crane.t = start
+				_crane_look = 0.0
+				changed.emit()
+			return
 		site.pane_changed.emit(site._add_piece(0, crane.kind, drop_spot()))
 		crane.kind = -1
 		crane.t = 0.0
+		_crane_look = 0.0
 		changed.emit()
+
+
+const CRANE_LOOK := 0.5        ## so oft sieht er beim Warten nach
+var _crane_look := 0.0
+
+
+## Warum der Kran hier gerade nichts bringt, leer wenn er liefert
+func crane_waits(at: Vector3) -> String:
+	if missing(at) >= 0:
+		return "Enough steel and glass is waiting here" if waiting(at) >= CRANE_PILE else ""
+	var fits := false
+	var next: Plan.Part = null
+	for p in site.plan.parts:
+		if p.stage != site.stage or site.is_done(p.id) or site.act(p.id) != Plan.PLACE or not _near(p.xform.origin, at):
+			continue
+		if site.is_open(p.id):
+			if p.piece() != Site.BEAM and not site.shared.has("wg"):
+				return "Plates and glass need the Vacuum lifter"
+			fits = true
+		elif next == null or p.xform.origin.distance_squared_to(at) < next.xform.origin.distance_squared_to(at):
+			next = p
+	if fits:
+		return "Enough steel and glass is already here or being carried"
+	if next == null:
+		return "Nothing to fit within %d m. Mark another spot" % int(CRANE_NEED)
+	var first := next
+	while not site.is_open(first.id):          # was davon als Erstes zu tun ist
+		var before := first
+		for n in first.need:
+			if not site.is_done(n):
+				first = site.plan.parts[n]
+				break
+		if first == before:
+			break
+	return "%s comes once this is done: %s" % [next.label, first.label]
+
+
+## Meldung an der Markierung: nur solange er wirklich wartet, nicht auf dem Weg hin oder zurück
+func crane_note() -> String:
+	if crane.is_empty() or not site.shared.has("wk") or crane.t < (crane_every() if crane.kind >= 0 else crane_every() - crane_work()) - 0.001:
+		return ""
+	return crane_waits(crane.at.origin)
 
 
 ## Freier Platz an der markierten Stelle: Träger und Scheiben nebeneinander, Platten aufeinander
@@ -317,20 +376,30 @@ func drop_spot() -> Transform3D:
 
 
 ## Stücke, die schon an der markierten Stelle liegen
-func waiting() -> int:
+func waiting(at: Vector3 = crane.at.origin) -> int:
 	var n := 0
 	for id: int in site.panes:
 		var q: Dictionary = site.panes[id]
-		n += q.n if q.by == 0 and q.at.origin.distance_to(crane.at.origin) < 1.2 else 0
+		n += q.n if q.by == 0 and q.at.origin.distance_to(at) < 1.2 else 0
 	return n
 
 
-## Art, von der für die offenen Teile rund um diese Stelle am meisten fehlt, sonst -1.
-## Lose Stücke zählen im selben Umkreis mit, und immer, wenn sie gerade jemand trägt oder schiebt.
+## Art, von der rund um diese Stelle am meisten fehlt, sonst -1
 func missing(at: Vector3) -> int:
+	var need := gaps(at)
+	if not site.shared.has("wg"):
+		need[Site.GLASS] = 0
+		need[Site.PLATE] = 0
+	var most_: int = need.max()
+	return need.rfind(most_) if most_ > 0 else -1
+
+
+## Je Art die Lücken, in die jetzt schon ein Stück passt. Teile, unter denen noch etwas fehlt, zählen nicht.
+## Lose Stücke zählen im selben Umkreis mit, und immer, wenn sie gerade jemand trägt oder schiebt.
+func gaps(at: Vector3) -> Array:
 	var need := [0, 0, 0]
 	for p in site.plan.parts:
-		if p.stage == site.stage and not site.is_done(p.id) and site.act(p.id) == Plan.PLACE and _near(p.xform.origin, at):
+		if p.stage == site.stage and site.is_open(p.id) and site.act(p.id) == Plan.PLACE and _near(p.xform.origin, at):
 			need[p.piece()] += 1
 	for id: int in site.panes:
 		var q: Dictionary = site.panes[id]
@@ -341,11 +410,7 @@ func missing(at: Vector3) -> int:
 		if c.kind == CART and (c.by != 0 or _near(c.at.origin, at)):
 			need[Site.BEAM] -= c.bag[0]
 			need[Site.PLATE] -= c.bag[1]
-	if not site.shared.has("wg"):
-		need[Site.GLASS] = 0
-		need[Site.PLATE] = 0
-	var most_: int = need.max()
-	return need.rfind(most_) if most_ > 0 else -1
+	return need
 
 
 static func _near(a: Vector3, b: Vector3) -> bool:

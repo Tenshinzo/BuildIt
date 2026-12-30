@@ -926,19 +926,8 @@ const SHOULDER := Vector3(0.27, -0.33, 0.10)     ## vom Auge aus
 func _rest_pose(tool: int) -> Transform3D:
 	var c := player.cam.global_transform
 	var off := Vector3(cos(player._bob) * 0.006, sin(player._bob * 2.0) * 0.006 - 0.30 * _swap * _swap - 0.42 * smoothstep(0.0, 1.0, 1.0 - absf(swapping * 2.0 - 1.0)) - 0.45 * player.lying, 0)
-	var t := tier(tool)
-	if t > 1:            # elektrische Werkzeuge liegen am Griff in der Hand
-		var hold := Basis(Vector3.UP, 0.14) * Basis(Vector3.RIGHT, 0.10) * ToolPose.carried(tool, t)
-		var at: Vector3 = [Vector3(0.27, -0.27, -0.44), Vector3(0.24, -0.20, -0.50), Vector3(0.25, -0.25, -0.50)][tool]
-		if tool == Plan.HAMMER and t >= 3:
-			at = Vector3(0.27, -0.24, -0.34)
-		return c * Transform3D(hold, at + off - hold * ToolModels.grip(tool, t)[0])
-	match tool:
-		Plan.HAMMER:
-			return c * Transform3D(Basis(Vector3.RIGHT, -0.42) * Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, -1.25), Vector3(0.29, -0.13, -0.56) + off)
-		Plan.SAW:
-			return c * Transform3D(Basis(Vector3.UP, PI * 0.5 + 0.35) * Basis(Vector3.BACK, 0.35) * Basis(Vector3.RIGHT, 0.25), Vector3(0.17, -0.22, -0.52) + off)
-	return c * Transform3D(Basis(Vector3.UP, 0.22) * Basis(Vector3.RIGHT, 1.85), Vector3(0.21, -0.17, -0.74) + off)
+	var at := ToolPose.rest(tool, tier(tool))
+	return c * Transform3D(at.basis, at.origin + off)
 
 
 ## Das Werkzeug arbeitet direkt an der Stelle, der Arm fährt dafür aus. So sieht man auch in der Höhe, was passiert.
@@ -1001,4 +990,4 @@ func _move_tool(delta: float, sawing: bool, driving: bool) -> void:
 	var g := ToolModels.grip(shown, tier(shown))
 	player.shade.tool = shown
 	player.hand = _models[shown].global_transform * g[0]
-	_arm.pose(cam_now * SHOULDER, player.hand, _pose.basis * g[1], cam_now.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _size, 0.5), ToolPose.twist(tool, tier(), _spin) if driving else 0.0)
+	_arm.pose(cam_now * SHOULDER, player.hand, ToolPose.axis(shown, tier(shown), _pose.basis), cam_now.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _size, 0.5), ToolPose.twist(tool, tier(), _spin, _pose.basis) if driving else 0.0)

@@ -255,8 +255,8 @@ func _do(id: String) -> bool:
 				game.sounds.play("marker")
 				if gone:
 					game.hud.toast("Crane spot removed")
-				elif f.missing(h.position) < 0:
-					game.hud.toast("Crane spot set. Nothing within %d m needs more steel right now" % int(Field.CRANE_NEED))
+				elif f.crane_waits(h.position) != "":
+					game.hud.toast("Crane spot set. " + f.crane_waits(h.position))
 			else:
 				game.hud.toast("The crane can not reach that far")
 			return ok

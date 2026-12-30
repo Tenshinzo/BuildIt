@@ -39,6 +39,7 @@ const MAX_STEEL := 30                          ## und so viele lose Stahlteile
 const GLASS := 0                               ## was in den Gestellen steht und einzeln getragen wird
 const BEAM := 1
 const PLATE := 2
+const HAUL := 0.34                             ## Punkte je Meter Weg mit Stahl am Bahnhof. So lange braucht man beladen, also zählt der Hinweg wie Arbeit mit der Hand
 
 var plan: Plan
 var done := PackedFloat32Array()               ## geleistete Punkte je Bauteil
@@ -150,6 +151,15 @@ func tier(pid: int, act: int) -> int:
 ## Muttern pro Punkt an diesem Bauteil
 func pay(pid: int, id: int) -> float:
 	return plan.wages[plan.parts[id].stage] * plan.pay * (1.0 + Upgrades.sum(self, pid, {"e1": 0.10, "e2": 0.15, "e3": 0.25, "e4": 0.25, "e5": 0.30}) + 0.05 * gold)
+
+
+## Muttern für den Weg, auf dem dieses Stahlteil vom Regal hergetragen wurde. Am Haus liegt alles nah beieinander.
+func haul(pid: int, id: int) -> float:
+	var p := plan.parts[id]
+	if plan.kind != Plan.STATION or p.piece() == GLASS:
+		return 0.0
+	var way := p.xform.origin - World.DEPOT - Yard.STEEL
+	return HAUL * Vector2(way.x, way.z).length() * pay(pid, id)
 
 
 ## Zuschläge, die von der Arbeit selbst abhängen
@@ -838,14 +848,14 @@ func _check_stage() -> void:
 		stage_done.emit(stage - 1)
 
 
-## Am Haus stehen die Gerüste nur, solange am Dach gebaut wird.
+## Am Haus stehen die Gerüste nur, solange am Dach gebaut wird. Am Bahnhof kommen sie für das Stahldach noch einmal.
 func scaffold() -> bool:
-	return plan.kind in Plan.SITES and stage == 2 or plan.kind == Plan.TEST
+	return plan.kind in Plan.SITES and stage == 2 or plan.kind == Plan.STATION and stage == Station.STEEL or plan.kind == Plan.TEST
 
 
 ## Das Gerüst ist weg: Was darauf stand, kommt heil auf den Boden.
 func _clear_scaffold() -> void:
-	if plan.kind not in Plan.SITES or stage < 3:
+	if plan.kind not in Plan.SITES or stage < 3 or scaffold():
 		return
 	field.clear_scaffold()
 	for id: int in panes:
@@ -1120,7 +1130,12 @@ func pane_set(pid: int, part: int) -> bool:
 		remote.call(&"pane_set", [part])
 		return true
 	_use_up(id)
+	var way := haul(pid, part)
 	_apply(pid, part, plan.parts[part].steps[step(part)].pts)
+	if way > 0.0:
+		earned += way
+		tally.add(pid, "nuts", way)
+		_gain("steel", way)
 	return true
 
 
@@ -1339,6 +1354,8 @@ func from_dict(d: Dictionary) -> bool:
 			points *= plan.parts[i].total() / plan.parts[i].held
 		elif int(d.plan) < 8 and plan.parts[i].last > 0.0:
 			points *= plan.parts[i].total() / plan.parts[i].last
+		if int(d.plan) < 11 and plan.parts[i].past > 0.0:
+			points *= plan.parts[i].total() / plan.parts[i].past
 		done[i] = clampf(points, 0.0, plan.parts[i].total())
 	for i in range(known, plan.parts.size()):          # was zu einem schon fertigen Abschnitt dazukam, ist mit ihm fertig
 		var beside := range(known).filter(func(k: int) -> bool: return plan.parts[k].stage == plan.parts[i].stage)

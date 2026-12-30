@@ -19,8 +19,8 @@ const LIST: Array[Dictionary] = [
 	{"id": "urn", "name": "Stone urn", "fits": [STATUE, FLOOR_], "size": Vector3(0.54, 0.92, 0.46)},
 	{"id": "bust", "name": "Marble bust", "fits": [STATUE], "size": Vector3(0.50, 0.93, 0.54), "model": ["bust", 1.8, 0.0]},
 	{"id": "horse", "name": "Rearing horse", "fits": [STATUE], "size": Vector3(0.66, 0.92, 0.44), "model": ["horse", 4.2, 0.0]},
-	{"id": "builder", "name": "The Builder", "fits": [STATUE], "size": Vector3(0.62, 1.90, 0.56)},
-	{"id": "guard", "name": "The Guard", "fits": [STATUE], "size": Vector3(0.62, 1.90, 0.56)},
+	{"id": "builder", "name": "The Builder", "fits": [STATUE], "size": Vector3(0.70, 1.58, 0.60), "model": ["builder", 1.0, 0.0]},
+	{"id": "guard", "name": "The Guard", "fits": [STATUE], "size": Vector3(0.70, 1.70, 0.60), "model": ["guard", 1.0, 0.0]},
 	{"id": "chandelier", "name": "Grand chandelier", "fits": [HANGING], "size": Vector3(1.0, 0.94, 1.0), "packed": true},
 ]
 
@@ -90,8 +90,6 @@ static func _solid(c: Color, rough: float, bump := 0.25, metal := 0.0) -> Standa
 	return _m[key]
 
 
-static func marble() -> StandardMaterial3D: return _solid(Color(0.86, 0.85, 0.82), 0.34, 0.12)
-static func bronze() -> StandardMaterial3D: return _solid(Color(0.46, 0.29, 0.15), 0.36, 0.3, 0.85)
 
 
 static func _leaves(c: Color) -> StandardMaterial3D:
@@ -233,23 +231,6 @@ static func make(i: int, packed := false) -> Node3D:
 			small.transform = Transform3D(Basis(Vector3.UP, PI * 0.5).scaled(Vector3.ONE * 0.086), Vector3(-0.075, 0.076, 0))
 			n.add_child(small)
 		"chandelier": _chandelier(n)
-		"builder":
-			_statue(n, "builder", marble(), 2.75, 0.25, 0.25, -0.05)
-			_show(n, "builder_hammer", marble(), func(k: MeshKit) -> void:
-				k.tube(PackedVector3Array([Vector3(0, -0.10, 0), Vector3(0, 0.27, 0)]), 0.017, 12)
-				k.box(Vector3(0, 0.27, 0), Vector3(0.085, 0.085, 0.20), Basis(), 0.012), Transform3D(Basis(Vector3.RIGHT, 0.45), _hand(2.75, 0.25)))
-		"guard":
-			_statue(n, "guard", bronze(), 2.60, 0.45, 0.10, 0.18)
-			_show(n, "guard_disc", bronze(), func(k: MeshKit) -> void:
-				k.tube(PackedVector3Array([Vector3(0, -0.10, 0), Vector3(0, 0.17, 0)]), 0.013, 12)
-				k.tube(PackedVector3Array([Vector3(0, 0.255, -0.012), Vector3(0, 0.255, 0.012)]), 0.092, 32)
-				for z: float in [-0.012, 0.012]:
-					k.lathe(Vector3.ZERO, [Vector2(0, 0), Vector2(0.001, 0)], 3)
-					for r in 32:
-						var a := TAU * r / 32.0
-						var b := TAU * (r + 1) / 32.0
-						var mid := Vector3(0, 0.255, z)
-						k.tri(mid, mid + Vector3(cos(a), sin(a), 0) * 0.092, mid + Vector3(cos(b), sin(b), 0) * 0.092, Vector3(0, 0, signf(z)), Vector3(0, 0, signf(z)), Vector3(0, 0, signf(z))), Transform3D(Basis(Vector3.BACK, -0.10), _hand(2.60, 0.45)))
 	return n
 
 
@@ -374,156 +355,3 @@ static func _lands(k: MeshKit) -> void:
 			var c: Array[Vector3] = [at.call(i, j), at.call(i + 1, j), at.call(i + 1, j + 1), at.call(i, j + 1)]
 			if nz.get_noise_3dv((c[0] + c[2]) * 0.75) > 0.07:
 				k.quads(c[0] * 0.2350, c[1] * 0.2350, c[2] * 0.2350, c[3] * 0.2350, c[0], c[1], c[2], c[3])
-
-
-# --- Statuen: die eigenen Robo-Figuren aus einem Guss ---
-
-const HIP := 0.86
-const FOOT := 0.12                   ## Höhe der Platte, auf der eine Statue steht
-const NECK := 0.535
-
-
-## Teile der Figur in einer Haltung zu einem einzigen Modell verbunden. Es schaut nach +z.
-static func _figure(n: Node3D, key: String, mat: Material, pose: Dictionary, grow := 1.0, up := Vector3.ZERO) -> void:
-	if not _m.has(key):
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for bone: String in pose:
-			var meshes: Array[Mesh] = []
-			if Robot.BONES.has(bone):
-				meshes.append(Robot.part(Robot.BONES[bone]))
-			if bone == "head":
-				meshes.append_array([Robot.part("Helm"), Robot.part("Augen"), Robot.part("Mund")])
-			elif bone == "pelvis":
-				meshes.append(Robot.part("Guertel"))
-			elif bone.begins_with("lower"):
-				meshes.append(Robot.part("Hand_links"))
-			for m in meshes:
-				for s in m.get_surface_count():
-					st.append_from(m, s, pose[bone])
-		_m[key] = st.commit()
-	var i := MeshInstance3D.new()
-	i.mesh = _m[key]
-	i.material_override = mat
-	i.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * grow), up)
-	i.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	n.add_child(i)
-
-
-## Schulter und Ellenbogen des erhobenen Arms, im Raum der Figur (schaut nach -z, rechts ist +x)
-static func _raised(lift: float, bend: float) -> Array[Transform3D]:
-	var up := Transform3D(Basis(Vector3.BACK, lift * 0.93) * Basis(Vector3.RIGHT, 0.15), Vector3(Robot.SHOULDER.x, HIP + Robot.SHOULDER.y, 0))
-	var low := up * Transform3D(Basis(Vector3.BACK, bend) * Basis(Vector3.RIGHT, 0.25), Vector3(0, -Robot.UPPER, 0))
-	return [up, low]
-
-
-## Wo die erhobene Hand der fertigen Statue ist
-static func _hand(lift: float, bend: float) -> Vector3:
-	var at := _raised(lift, bend)[1] * Vector3(0, -0.325, 0)
-	return Vector3(-at.x, at.y, -at.z) + Vector3(0, FOOT, 0)
-
-
-static func _statue(n: Node3D, key: String, mat: Material, lift: float, bend: float, look: float, step: float) -> void:
-	_show(n, key + "_foot", mat, func(k: MeshKit) -> void:
-		k.box(Vector3(0, 0.045, 0), Vector3(0.60, 0.09, 0.52), Basis(), 0.012)
-		k.box(Vector3(0, 0.105, 0), Vector3(0.54, 0.03, 0.46), Basis(), 0.010))
-	var pose := {"pelvis": Transform3D(Basis(), Vector3(0, HIP, 0)), "chest": Transform3D(Basis(), Vector3(0, HIP, 0)), "head": Transform3D(Basis(Vector3.UP, look) * Basis(Vector3.RIGHT, 0.12), Vector3(0, HIP + NECK, 0))}
-	for i in 2:                      # ein Bein etwas vor dem anderen
-		var s := i * 2.0 - 1.0
-		var a := s * (0.10 + absf(step))
-		var thigh := Transform3D(Basis(Vector3.RIGHT, a), Vector3(s * Robot.HIP_X, HIP, 0))
-		var shin := thigh * Transform3D(Basis(Vector3.RIGHT, -a), Vector3(0, -Robot.THIGH, 0))
-		pose["thigh%d" % i] = thigh
-		pose["shin%d" % i] = shin
-		var foot := shin * Vector3(0, -Robot.SHIN, 0)
-		pose["foot%d" % i] = Transform3D(Basis(), Vector3(foot.x, Robot.ANKLE, foot.z))
-	var arm := _raised(lift, bend)
-	pose["upper1"] = arm[0]
-	pose["lower1"] = arm[1]
-	# Der andere Arm ist in die Hüfte gestemmt.
-	var elbow := Transform3D(Basis(Vector3.BACK, -0.75), Vector3(-Robot.SHOULDER.x, HIP + Robot.SHOULDER.y, 0))
-	pose["upper0"] = elbow
-	pose["lower0"] = elbow * Transform3D(Basis(Vector3.BACK, 1.75), Vector3(0, -Robot.UPPER, 0))
-	if not _m.has(key):              # beide Arme haben dasselbe Modell
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for at: Array in [["Oberarm_links", arm[0]], ["Unterarm_links", arm[1]], ["Hand_links", arm[1]]]:
-			var m := Robot.part(at[0])
-			for s in m.get_surface_count():
-				st.append_from(m, s, at[1])
-		_m[key + "_arm"] = st.commit()
-	_figure(n, key, mat, pose, 1.0, Vector3(0, FOOT, 0))
-	_show(n, key + "_arm", mat, Callable(), Transform3D(Basis(Vector3.UP, PI), Vector3(0, FOOT, 0)))
-	_show(n, key + "_coat", mat, _dress.bind(pose, key == "guard"), Transform3D(Basis(Vector3.UP, PI), Vector3(0, FOOT, 0)))
-
-
-## Stoff um einen Körper: Ringe von oben nach unten, je [Höhe, Halbmesser x, Halbmesser z, Mitte z, Tiefe der Falten], dazwischen weich.
-static func _cloth(k: MeshKit, xf: Transform3D, rings: Array, folds: int, phase := 0.0) -> void:
-	var at := func(j: int, i: int) -> Vector3:
-		var t := clampf(j / 5.0, 0.0, rings.size() - 1.0)
-		var n := mini(int(t), rings.size() - 2)
-		var v := []
-		for c in 5:
-			v.append(cubic_interpolate(rings[n][c], rings[n + 1][c], rings[maxi(n - 1, 0)][c], rings[mini(n + 2, rings.size() - 1)][c], t - n))
-		var a := TAU * i / 56.0
-		var w: float = 1.0 + v[4] * (sin(a * folds + phase + v[0] * 2.0) * 0.7 + sin(a * (folds * 0.5 + 2.0 if folds % 2 == 0 else folds - 3.0) + v[0] * 9.0) * 0.3)
-		return xf * Vector3(sin(a) * v[1] * w, v[0], cos(a) * v[2] * w + v[3])
-	var normal := func(j: int, i: int) -> Vector3:
-		var up: Vector3 = at.call(j - 1, i) - at.call(j + 1, i)
-		return (up.cross(at.call(j, i + 1) - at.call(j, i - 1))).normalized() * -1.0
-	for j in (rings.size() - 1) * 5:
-		for i in 56:
-			k.quads(at.call(j, i), at.call(j, i + 1), at.call(j + 1, i + 1), at.call(j + 1, i), normal.call(j, i), normal.call(j, i + 1), normal.call(j + 1, i + 1), normal.call(j + 1, i))
-
-
-## Kleidung über den dünnen Gelenken, damit eine Statue Masse hat: der Baumeister in Joppe, Hose und Schürze, der Schaffner im langen Mantel.
-static func _dress(k: MeshKit, pose: Dictionary, coat: bool) -> void:
-	var body := Transform3D(Basis(), Vector3(0, HIP, 0))
-	for i in 2:
-		var arm: Transform3D = pose["upper%d" % i]
-		var low: Transform3D = pose["lower%d" % i]
-		k.xf = arm
-		k.lathe(Vector3.ZERO, _ball(0.074, 10), 20)
-		k.xf = low
-		k.lathe(Vector3.ZERO, _ball(0.060, 10), 20)
-		k.xf = Transform3D()
-		_cloth(k, arm, [[0.01, 0.072, 0.074, 0.0, 0.0], [-0.07, 0.069, 0.072, 0.0, 0.03], [-0.16, 0.060, 0.062, 0.0, 0.06], [-0.23, 0.062, 0.063, 0.0, 0.10], [-0.275, 0.056, 0.056, 0.0, 0.04]], 5, i)
-		_cloth(k, low, [[0.0, 0.058, 0.058, 0.0, 0.03], [-0.06, 0.060, 0.060, 0.0, 0.09], [-0.15, 0.050, 0.050, 0.0, 0.05], [-0.215, 0.049, 0.049, 0.0, 0.02], [-0.222, 0.057, 0.057, 0.0, 0.0], [-0.265, 0.058, 0.058, 0.0, 0.0], [-0.272, 0.030, 0.030, 0.0, 0.0]], 5, i + 2.0)
-		k.xf = low                       # kräftige Hand im Handschuh
-		k.lathe(Vector3(0, -0.315, 0), [Vector2(0, -0.050), Vector2(0.026, -0.044), Vector2(0.041, -0.022), Vector2(0.043, 0.010), Vector2(0.034, 0.045)], 18)
-		k.xf = Transform3D()
-		# Hose und Stiefel
-		var thigh: Transform3D = pose["thigh%d" % i]
-		var shin: Transform3D = pose["shin%d" % i]
-		_cloth(k, thigh, [[0.05, 0.088, 0.098, 0.0, 0.0], [-0.10, 0.090, 0.098, 0.0, 0.03], [-0.25, 0.080, 0.086, 0.0, 0.04], [-0.38, 0.073, 0.078, 0.0, 0.05], [-0.44, 0.070, 0.074, 0.0, 0.03]], 6, i)
-		_cloth(k, shin, [[0.03, 0.068, 0.073, 0.0, 0.03], [-0.05, 0.072, 0.077, 0.0, 0.06], [-0.18, 0.071, 0.080, 0.006, 0.05], [-0.275, 0.078, 0.082, 0.004, 0.10], [-0.305, 0.060, 0.064, 0.0, 0.02]], 6, i + 1.0)
-		_cloth(k, shin, [[-0.27, 0.058, 0.064, 0.0, 0.0], [-0.33, 0.053, 0.062, 0.0, 0.02], [-0.37, 0.055, 0.080, -0.012, 0.03], [-0.40, 0.057, 0.112, -0.042, 0.0], [-0.445, 0.060, 0.128, -0.052, 0.0], [-0.462, 0.062, 0.130, -0.052, 0.0], [-0.468, 0.0, 0.0, -0.052, 0.0]], 4, i)
-	# Hals mit Kragen
-	_cloth(k, body, [[0.585, 0.052, 0.054, -0.004, 0.0], [0.53, 0.054, 0.056, 0.0, 0.0], [0.50, 0.075, 0.070, 0.0, 0.0]], 4)
-	_cloth(k, body, [[0.548, 0.078, 0.074, 0.0, 0.0], [0.552, 0.086, 0.082, 0.0, 0.0], [0.515, 0.112, 0.098, 0.0, 0.0], [0.488, 0.128, 0.106, 0.0, 0.0]], 4)
-	if coat:
-		# Langer Mantel, der nach unten ausschwingt, darüber ein Schulterumhang
-		_cloth(k, body, [[0.525, 0.085, 0.080, 0.0, 0.0], [0.48, 0.195, 0.115, 0.0, 0.0], [0.38, 0.205, 0.138, 0.0, 0.01], [0.24, 0.182, 0.134, 0.0, 0.015], [0.12, 0.160, 0.122, 0.0, 0.02], [0.02, 0.182, 0.142, 0.0, 0.04], [-0.15, 0.212, 0.182, 0.0, 0.07], [-0.35, 0.236, 0.214, 0.0, 0.10], [-0.55, 0.262, 0.240, 0.0, 0.12], [-0.56, 0.250, 0.226, 0.0, 0.12], [-0.45, 0.10, 0.10, 0.0, 0.0]], 11)
-		_cloth(k, body, [[0.535, 0.090, 0.086, 0.0, 0.0], [0.49, 0.205, 0.124, 0.0, 0.0], [0.42, 0.258, 0.158, 0.0, 0.02], [0.32, 0.272, 0.176, 0.0, 0.05], [0.24, 0.278, 0.186, 0.0, 0.075], [0.236, 0.264, 0.174, 0.0, 0.075], [0.32, 0.20, 0.13, 0.0, 0.0]], 13)
-		for y: float in [0.19, 0.08, -0.03, -0.14]:
-			for x: float in [-0.050, 0.050]:
-				k.box(Vector3(x, HIP + y, -lerpf(0.186, 0.126, clampf((y + 0.14) / 0.28, 0.0, 1.0)) - 0.004), Vector3(0.026, 0.026, 0.016), Basis(), 0.008)
-	else:
-		# Joppe bis zur Hüfte, Gürtel mit Schnalle, Schürze bis zum Knie
-		_cloth(k, body, [[0.525, 0.085, 0.080, 0.0, 0.0], [0.48, 0.195, 0.115, 0.0, 0.0], [0.38, 0.208, 0.140, 0.0, 0.015], [0.24, 0.186, 0.136, 0.0, 0.03], [0.10, 0.166, 0.126, 0.0, 0.05], [0.04, 0.166, 0.128, 0.0, 0.03], [-0.04, 0.188, 0.146, 0.0, 0.05], [-0.12, 0.198, 0.156, 0.0, 0.07], [-0.13, 0.186, 0.144, 0.0, 0.07], [-0.08, 0.10, 0.09, 0.0, 0.0]], 9)
-		_cloth(k, body, [[0.095, 0.160, 0.120, 0.0, 0.0], [0.093, 0.178, 0.139, 0.0, 0.0], [0.045, 0.178, 0.141, 0.0, 0.0], [0.043, 0.160, 0.120, 0.0, 0.0]], 4)
-		k.box(Vector3(0, HIP + 0.07, -0.143), Vector3(0.070, 0.060, 0.016), Basis(), 0.006)
-		var at := func(i: int, j: int) -> Vector3:
-			var u := i / 24.0 * 2.0 - 1.0
-			var v := j / 16.0
-			var a := u * lerpf(0.95, 1.05, v)
-			var r := lerpf(1.0, 1.22, v)
-			return Vector3(sin(a) * 0.182 * r, HIP + 0.06 - v * 0.44, -cos(a) * 0.152 * r - 0.006 - 0.008 * v * sin(u * 11.0 + v * 2.0))
-		for i in 24:
-			for j in 16:
-				var normal := func(p: int, q: int) -> Vector3: return ((at.call(p + 1, q) - at.call(p - 1, q)).cross(at.call(p, q + 1) - at.call(p, q - 1))).normalized()
-				var one := func(p: int, q: int) -> Vector3:
-					var w: Vector3 = normal.call(p, q)
-					return w if w.z < 0.0 else -w
-				k.quads(at.call(i, j), at.call(i + 1, j), at.call(i + 1, j + 1), at.call(i, j + 1), one.call(i, j), one.call(i + 1, j), one.call(i + 1, j + 1), one.call(i, j + 1))
-				k.quads(at.call(i, j) * Vector3(0.96, 1, 0.94), at.call(i + 1, j) * Vector3(0.96, 1, 0.94), at.call(i + 1, j + 1) * Vector3(0.96, 1, 0.94), at.call(i, j + 1) * Vector3(0.96, 1, 0.94), -one.call(i, j), -one.call(i + 1, j), -one.call(i + 1, j + 1), -one.call(i, j + 1))

@@ -7,6 +7,7 @@ uniform sampler2D tex_albedo : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D tex_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_orm : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_metal : filter_linear_mipmap, repeat_enable, hint_default_black;
+uniform sampler2D marble : filter_linear_mipmap_anisotropic, repeat_enable;     // R helle, G dunkle Platte, siehe tools/marble_texture.py
 uniform float scale = 0.5;
 uniform bool triplanar = true;      // sonst UV aus dem Modell (Holzmaserung)
 uniform vec3 tint : source_color = vec3(1.0);
@@ -18,6 +19,12 @@ uniform float vary = 0.12;          // Farbunterschied von Teil zu Teil
 uniform bool carried = false;       // bewegt sich: Zufall nicht aus dem Ort ableiten
 uniform vec3 base : source_color = vec3(1.0);   // Grundfarbe moderner, gleichmäßiger Oberflächen
 uniform float calm = 0.0;           // wie stark sie die Farbe der Textur ersetzt, die Helligkeitszeichnung bleibt
+uniform bool packed = false;        // neue Oberflächen: zwei Texturen statt vier, siehe tools/surface_textures.py
+uniform bool turned = false;        // jede Platte dreht und verschiebt das Muster anders, siehe Mats.piece
+uniform bool colored = true;        // gepackt und mit eigener Farbtextur, sonst zählt nur base
+uniform float lum = 0.13;           // mittlere Helligkeit der Farbtextur
+uniform float draw = 0.45;          // wie deutlich ihre Zeichnung unter der Grundfarbe bleibt
+uniform float chip = 0.0;           // hell abgestoßene Kanten
 uniform vec3 edge_color : source_color = vec3(0.16, 0.72, 1.0);
 
 varying vec3 lp;
@@ -47,7 +54,48 @@ void fragment() {
 #endif
 	vec3 N = normalize(ln);
 	vec3 a; vec3 o; vec3 n; float m;
-	if (triplanar) {
+	vec3 piece = COLOR.a < 0.95 ? part : fract(part + COLOR.rgb);   // Zufall je Platte, auch wenn mehrere in einem Bauteil liegen
+	if (packed) {
+		vec3 dx = dFdx(lp), dy = dFdy(lp);
+		vec2 uv, ux, uy;
+		vec3 T, B;
+		if (triplanar) {      // eine Seite statt dreier: Bauteile sind fast überall eben
+			vec3 q = lp + piece * 7.0, w = abs(N);
+			if (w.x > w.y && w.x > w.z) { uv = q.zy; ux = dx.zy; uy = dy.zy; T = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0); }
+			else if (w.y > w.z) { uv = q.xz; ux = dx.xz; uy = dy.xz; T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 0.0, 1.0); }
+			else { uv = q.xy; ux = dx.xy; uy = dy.xy; T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 1.0, 0.0); }
+			if (turned) {
+				float an = piece.z * 6.2832;
+				mat2 r = mat2(vec2(cos(an), sin(an)), vec2(-sin(an), cos(an)));
+				uv = r * uv; ux = r * ux; uy = r * uy;
+				vec3 T0 = T;
+				T = T0 * r[0].x + B * r[1].x; B = T0 * r[0].y + B * r[1].y;
+			}
+			uv *= scale; ux *= scale; uy *= scale;
+		} else {
+			uv = UV * scale + part.xy; ux = dFdx(uv); uy = dFdy(uv);
+			vec3 r1 = cross(dy, N), r2 = cross(N, dx);
+			T = r1 * ux.x + r2 * uy.x; B = r1 * ux.y + r2 * uy.y;
+			float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-14));
+			T *= im; B *= im;
+		}
+		vec4 s = textureGrad(tex_normal, uv, ux, uy);
+		vec4 c = colored ? textureGrad(tex_albedo, uv, ux, uy) : vec4(base, 1.0);
+		vec2 t = (s.xy * 2.0 - 1.0) * normal_strength;
+		n = normalize(N + T * t.x - B * t.y);
+		a = c.rgb;
+		o = vec3(c.a, s.b, 0.0);
+		m = 0.0;
+		if (calm > 0.0) {
+			float l = colored ? dot(a, vec3(0.30, 0.59, 0.11)) / lum : 0.70 + 0.6 * s.b;
+			a = mix(colored ? a : base, base * max(mix(1.0, l, draw), 0.15), calm);
+		}
+		if (chip > 0.0) {     // Wölbung aus dem Nachbarpixel: An Kanten ist Stein ausgebrochen, Lack abgerieben
+			float bend = (dot(dFdx(N), dx) + dot(dFdy(N), dy)) / max(dot(dx, dx) + dot(dy, dy), 1e-10);
+			float worn = smoothstep(12.0, 45.0, bend) * smoothstep(0.012, 0.004, max(length(dx), length(dy))) * smoothstep(0.35, 0.65, s.a);
+			a = mix(a, a * 1.35 + 0.02, worn * chip);
+		}
+	} else if (triplanar) {
 		vec3 q = lp + part * 7.0;
 		vec3 w = pow(abs(N), vec3(6.0));
 		w /= w.x + w.y + w.z;
@@ -68,7 +116,7 @@ void fragment() {
 		float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
 		n = normalize(N + (T * t.x - B * t.y) * im);
 	}
-	if (calm > 0.0) {
+	if (calm > 0.0 && !packed) {
 		const vec3 LUM = vec3(0.30, 0.59, 0.11);
 		float mid = dot(textureLod(tex_albedo, vec2(0.5), 12.0).rgb, LUM);
 		a = mix(a, base * mix(1.0, dot(a, LUM) / max(mid, 0.01), 0.45), calm);
@@ -78,22 +126,37 @@ void fragment() {
 	if (COLOR.a < 0.95) {
 		const vec3 LUMA = vec3(0.30, 0.59, 0.11);
 		vec3 c = pow(COLOR.rgb, vec3(2.2));
-		float g = dot(a, LUMA) / max(dot(triplanar || calm <= 0.0 ? base : textureLod(tex_albedo, vec2(0.5), 12.0).rgb, LUMA), 0.01);
-		if (COLOR.a > 0.70) { a = c * mix(1.0, g, 0.9); polish = 0.85; }
+		float g = dot(a, LUMA) / (triplanar || calm <= 0.0 ? max(dot(base, LUMA), 0.01) : packed ? 0.068 : max(dot(textureLod(tex_albedo, vec2(0.5), 12.0).rgb, LUMA), 0.01));
+		if (COLOR.a > 0.70) {     // Furnier: dunklere und hellere Wolken quer durch die Fläche
+			vec2 vq = (abs(N.x) > 0.6 ? lp.zy : lp.xy) + part.xy * 5.0;
+			float cloud = textureLod(noise_tex, vq * vec2(0.33, 0.13), 3.0).r;
+			a = c * mix(1.0, g, 0.9) * mix(0.74, 1.18, smoothstep(0.30, 0.70, cloud));
+			polish = mix(0.95, 0.75, cloud);
+		}
 		else if (COLOR.a > 0.50) { a = c * mix(1.0, g, 0.12); n = normalize(mix(N, n, 0.30)); polish = 0.55; }
 		else if (COLOR.a > 0.30) {
 			vec2 vq = abs(N.y) > 0.6 ? lp.xz : (abs(N.x) > 0.6 ? lp.zy : lp.xy);
-			vq += part.xy * 5.0;
-			// weich gelesenes Rauschen, sonst werden aus den Adern lauter kleine Kringel
-			float warp = textureLod(noise_tex, vq * 0.17, 3.0).r;
-			float cloud = textureLod(noise_tex, vq * 0.05 + 0.3, 3.0).r;
-			float vein = abs(textureLod(noise_tex, vq * vec2(0.10, 0.045) + warp * 0.22, 4.0).r - 0.5);
-			a = c * (1.0 - 0.40 * smoothstep(0.030, 0.0, vein) * smoothstep(0.35, 0.65, cloud)) * (0.86 + 0.28 * cloud);
+			vec2 own = fract(vec2(COLOR.a * 91.7, COLOR.a * 57.3) + part.yz);     // jede Fliese aus einem anderen Stück Marmor
+			vq = mat2(vec2(cos(own.x * 6.2832), sin(own.x * 6.2832)), vec2(-sin(own.x * 6.2832), cos(own.x * 6.2832))) * vq + (part.xy + own) * 5.0;
+			vec3 px = dFdx(lp), py = dFdy(lp);
+			vec2 ux = abs(N.y) > 0.6 ? px.xz : (abs(N.x) > 0.6 ? px.zy : px.xy), uy = abs(N.y) > 0.6 ? py.xz : (abs(N.x) > 0.6 ? py.zy : py.xy);
+			bool night = dot(c, LUMA) < 0.15;     // dunkler Marmor mit hellen Adern, sonst heller mit grauen
+			vec2 size = night ? vec2(0.40, 0.80) : vec2(0.62, 0.50);
+			vec3 slab = textureGrad(marble, vq * size, ux * size, uy * size).rgb;
+			if (night) a = mix(c * mix(0.35, 2.1, smoothstep(0.02, 0.55, slab.g)), vec3(0.50, 0.52, 0.47), smoothstep(0.52, 0.92, slab.g));
+			else a = c * mix(vec3(0.30, 0.31, 0.335), vec3(1.10), slab.r);
 			n = N; polish = 0.42;
 		}
-		else { a = c; n = normalize(mix(N, n, 0.25)); shine = 0.92; polish = 0.45; }
+		else {                    // Metall: Anlauffarben, Putzstreifen und Griffspuren
+			vec2 vq = abs(N.y) > 0.6 ? lp.xz : (abs(N.x) > 0.6 ? lp.zy : lp.xy);
+			float dull = textureLod(noise_tex, vq * 0.45 + part.xy, 3.0).r * 0.7 + textureLod(noise_tex, vq * 2.6, 2.0).r * 0.3;
+			float wipe = textureLod(noise_tex, vq * vec2(9.0, 1.1), 1.0).r;
+			dull = smoothstep(0.36, 0.72, dull);
+			a = mix(c * mix(0.88, 1.06, wipe), c * c * vec3(0.75, 0.70, 0.70), dull * 0.45);
+			n = normalize(mix(N, n, 0.25)); shine = mix(0.95, 0.78, dull); polish = mix(0.42, 0.85, dull) + (wipe - 0.5) * 0.3;
+		}
 	}
-	ALBEDO = a * tint * (1.0 + (part.x - 0.5) * 2.0 * vary) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), (part.y - 0.5) * vary * 4.0);
+	ALBEDO = a * tint * (1.0 + (piece.x - 0.5) * 2.0 * vary) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), (piece.y - 0.5) * vary * 4.0);
 	ROUGHNESS = clamp(o.g * rough_mul * polish, 0.06, 1.0);
 	METALLIC = max(m * metal, shine);
 	AO = o.r; AO_LIGHT_AFFECT = 0.4; SPECULAR = 0.45;
@@ -126,6 +189,8 @@ void light() {
 	float V = 0.5 / max(mix(2.0 * nl * nv, nl + nv, al), 1e-4);
 	vec3 F0 = mix(vec3(0.036), ALBEDO, METALLIC);
 	vec3 F = F0 + (1.0 - F0) * pow(1.0 - lh, 5.0);
-	DIFFUSE_LIGHT += nl * L / PI * (1.0 - METALLIC);
+	// Lampen haben keine Schatten: Was Boden und Wände zurückwerfen, hellt die abgewandte Seite etwas auf, sonst ist sie nachts schwarz.
+	float fill = LIGHT_IS_DIRECTIONAL ? 0.0 : 0.11 * (1.0 - nl);
+	DIFFUSE_LIGHT += (nl + fill) * L / PI * (1.0 - METALLIC);
 	SPECULAR_LIGHT += min(D * V, 60.0) * F * nl * L * SPECULAR_AMOUNT;
 }

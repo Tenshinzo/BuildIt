@@ -86,28 +86,15 @@ static func _mast() -> Node3D:
 	return n
 
 
-const HANDLE := 1.28              ## so weit hinter der Mitte des Stahlwagens ist sein Griff
+const HANDLE := KitParts.CART_HANDLE   ## so weit hinter der Mitte des Stahlwagens ist sein Griff
 
 ## Stahlwagen: links liegen die Träger, rechts stehen die Platten. Der Griff ist bei +z, geschoben wird nach -z.
 static func _cart() -> Node3D:
 	var n := Node3D.new()
-	_show(n, _mesh("cart_frame", func(k: MeshKit) -> void:
-		for x: float in [-0.46, 0.46]:
-			k.box(Vector3(x, 0.30, 0), Vector3(0.06, 0.08, 2.0), Basis(), 0.01)
-		for z: float in [-0.97, -0.32, 0.32, 0.97]:
-			k.box(Vector3(0, 0.30, z), Vector3(0.90, 0.07, 0.06), Basis(), 0.01)
-		for z: float in [-0.60, 0.60]:                 # Bügel in der Mitte, daran lehnen die Platten
-			k.tube(PackedVector3Array([Vector3(-0.06, 0.32, z), Vector3(-0.06, 1.25, z)]), 0.022, 10)
-			k.tube(PackedVector3Array([Vector3(-0.48, 0.32, z), Vector3(-0.48, 0.90, z)]), 0.022, 10)
-		k.tube(PackedVector3Array([Vector3(-0.06, 1.25, -0.62), Vector3(-0.06, 1.25, 0.62)]), 0.022, 10)
-		for x: float in [-0.40, 0.40]:
-			k.tube(PackedVector3Array([Vector3(x, 0.32, 0.94), Vector3(x, 0.80, 1.04), Vector3(x, 0.94, HANDLE)]), 0.020, 10)), Mats.safety())
-	_show(n, _mesh("cart_dark", func(k: MeshKit) -> void:
-		k.box(Vector3(0, 0.352, 0), Vector3(0.94, 0.024, 2.0), Basis(), 0.006)
-		k.tube(PackedVector3Array([Vector3(-0.46, 0.94, HANDLE), Vector3(0.46, 0.94, HANDLE)]), 0.024, 12)), Mats.graphite())
+	_show(n, Craft.mesh("steel_cart"), Craft.material("yard"))
 	for i in 4:
-		var w := _show(n, _mesh("cart_wheel", func(k: MeshKit) -> void: k.lathe(Vector3.ZERO, [Vector2(0.0, -0.035), Vector2(0.11, -0.035), Vector2(0.13, -0.022), Vector2(0.13, 0.022), Vector2(0.11, 0.035), Vector2(0.0, 0.035)], 28)), Mats.dark(), Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(-0.40 if i % 2 else 0.40, 0.13, -0.72 if i < 2 else 0.72)))
-		w.add_to_group("wheel")
+		var x := -0.40 if i % 2 else 0.40
+		_show(n, Craft.mesh("steel_cart_wheel"), Craft.material("yard"), Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(x, 0.13, -0.72 if i < 2 else 0.72))).add_to_group("wheel")
 	return n
 
 
@@ -386,7 +373,7 @@ func _lift_deck(x: Transform3D, i: int) -> void:
 	c.shape = b
 	c.position.z = -LIFT_MORE * 0.5
 	deck.add_child(c)
-	Blend.put(Blend.SITE, "Aufzug_Plattform", deck, Transform3D(Basis().scaled(Vector3(1, 1, 1.0 + LIFT_MORE / 0.98)), Vector3(0, 0, -LIFT_MORE * 0.5)))
+	Blend.put(Blend.SITE, "Aufzug_Plattform", deck)
 	deck.collision_layer = 1
 	deck.collision_mask = 0
 	deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
@@ -431,37 +418,15 @@ func _build_car(id: int) -> void:
 	c.shape = b
 	c.position.y = Station.CAR_DECK - 0.15
 	deck.add_child(c)
-	_show(deck, _mesh("car_wood", func(k: MeshKit) -> void:
-		for i in 9:
-			k.box(Vector3(-1.51 + i * 0.3775, Station.CAR_DECK - 0.03, 0), Vector3(0.366, 0.06, 2.7), Basis(), 0.006, Vector2(i * 0.4, i * 0.9))
-		for z: float in [-0.62, 0.62]:
-			k.box(Vector3(0, Station.CAR_DECK - 0.15, z), Vector3(3.2, 0.18, 0.14), Basis(), 0.01)
-		for x: float in [0.75, 1.55]:              # Ladekasten
-			k.box(Vector3(x, Station.CAR_DECK + 0.19, 0), Vector3(0.04, 0.38, 1.5), Basis(), 0.006)
-		for z: float in [-0.75, 0.75]:
-			k.box(Vector3(1.15, Station.CAR_DECK + 0.19, z), Vector3(0.84, 0.38, 0.04), Basis(), 0.006)), Mats.build(&"offcut"))
-	_show(deck, _mesh("car_steel", func(k: MeshKit) -> void:
-		for x: float in [-1.05, 1.05]:
-			k.tube(PackedVector3Array([Vector3(x, 0.70, -0.78), Vector3(x, 0.70, 0.78)]), 0.035, 10)
-			for z: float in [-0.62, 0.62]:
-				k.box(Vector3(x, 0.70, z), Vector3(0.20, 0.16, 0.16), Basis(), 0.01)
-		for z: float in [-0.16, 0.16]:             # Bock für den Pumphebel
-			k.box(Vector3(-0.45, Station.CAR_DECK + 0.42, z), Vector3(0.10, 0.84, 0.05), Basis(), 0.008)
-		k.box(Vector3(-0.45, Station.CAR_DECK + 0.02, 0), Vector3(0.50, 0.04, 0.50), Basis(), 0.006)), Mats.graphite())
+	_show(deck, Craft.mesh("handcar"), Craft.material("yard"))
 	var wheels := []
 	for x: float in [-1.05, 1.05]:
 		for z: float in [-0.74, 0.74]:
-			wheels.append(_show(deck, _mesh("car_wheel", func(k: MeshKit) -> void:
-				k.lathe(Vector3.ZERO, [Vector2(0.0, -0.05), Vector2(0.155, -0.05), Vector2(0.17, -0.04), Vector2(0.17, 0.03), Vector2(0.0, 0.03)], 28)
-				for i in 5:
-					k.box(Basis(Vector3.UP, TAU * i / 5.0) * Vector3(0.09, 0.035, 0), Vector3(0.11, 0.02, 0.035), Basis(Vector3.UP, TAU * i / 5.0), 0.004)), Mats.dark(), Transform3D(Basis(Vector3.RIGHT, PI * 0.5 * signf(z)), Vector3(x, 0.70, z))))
+			wheels.append(_show(deck, Craft.mesh("handcar_wheel"), Craft.material("yard"), Transform3D(Basis(Vector3.RIGHT, PI * 0.5 * signf(z)), Vector3(x, 0.70, z))))
 	var lever := Node3D.new()
 	lever.position = Vector3(-0.45, Station.CAR_DECK + 0.80, 0)
 	deck.add_child(lever)
-	_show(lever, _mesh("car_lever", func(k: MeshKit) -> void:
-		k.tube(PackedVector3Array([Vector3(-0.80, 0.04, 0), Vector3(0, 0.0, 0), Vector3(0.80, 0.04, 0)]), 0.032, 10)
-		for x: float in [-0.80, 0.80]:
-			k.tube(PackedVector3Array([Vector3(x, 0.04, -0.42), Vector3(x, 0.04, 0.42)]), 0.024, 10)), Mats.safety())
+	_show(lever, Craft.mesh("handcar_lever"), Craft.material("yard"))
 	_body(deck, Vector3(-0.45, Station.CAR_DECK + 0.45, 0), Vector3(1.7, 0.95, 0.9), Yard.USE_LAYER, "lift", 0)
 	_body(deck, Vector3(1.15, Station.CAR_DECK + 0.20, 0), Vector3(0.84, 0.42, 1.54), Yard.USE_LAYER | CAR_LAYER, "thing", id)
 	_car = {"deck": deck, "lever": lever, "wheels": wheels, "x": 1.0 if site.field.lifts[0] else 0.0, "track": site.field.car_track()}
@@ -702,7 +667,7 @@ func _own() -> void:
 		(arm.get_parent() as Node3D).global_transform = body * Transform3D(Basis().scaled(flip), Vector3.ZERO)
 		var at: Vector3 = body.affine_inverse() * (_views[site.field.pushing(p.pid)].node.global_transform * Vector3(s * 0.34, 0.94, HANDLE))
 		arm.gloves(site.has(p.pid, "t0"))
-		arm.pose(Vector3(0.24, -0.36, 0.06), at * flip, Vector3.RIGHT, Vector3(0.8, -1.0, 0.1))
+		arm.pose(Vector3(0.24, -0.36, 0.06), at * flip, Vector3.LEFT, Vector3(0.8, -1.0, 0.1))
 
 
 var _grips: Array[Arm] = []
@@ -723,61 +688,15 @@ func _build_crane() -> void:
 	var root := Node3D.new()
 	root.position = Field.CRANE
 	add_child(root)
-	var mast := MeshKit.new()
-	for x: float in [-0.45, 0.45]:
-		for z: float in [-0.45, 0.45]:
-			mast.box(Vector3(x, _tower * 0.5, z), Vector3(0.10, _tower, 0.10), Basis(), 0.01)
-	var n := roundi(_tower / 1.2)
-	for i in n:
-		var y := _tower * i / n
-		var up := _tower / n
-		for k in 4:
-			var turn := Basis(Vector3.UP, k * PI * 0.5)
-			mast.tube(PackedVector3Array([turn * Vector3(-0.45, y, 0.45), turn * Vector3(0.45, y + up, 0.45)]), 0.022, 6)
-			mast.tube(PackedVector3Array([turn * Vector3(-0.45, y + up, 0.45), turn * Vector3(0.45, y + up, 0.45)]), 0.022, 6)
-	_show(root, mast.mesh(), Mats.safety())
-	var base := MeshKit.new()
-	base.box(Vector3(0, 0.20, 0), Vector3(2.4, 0.40, 2.4), Basis(), 0.03)
-	_show(root, base.mesh(), Mats.graphite())
+	var long := site.field.crane_far() + 1.0
+	var jib := crane_model(root, _tower, long)
 	_body(root, Vector3(0, 0.20, 0), Vector3(2.4, 0.40, 2.4), 1)
 	_body(root, Vector3(0, _tower * 0.5, 0), Vector3(1.0, _tower, 1.0), 1)
-	var jib := Node3D.new()                 # zeigt nach -z
-	jib.position.y = _tower
-	root.add_child(jib)
-	var arm := MeshKit.new()
-	var long := site.field.crane_far() + 1.0
-	var bays := roundi(long / 1.5)
-	for x: float in [-0.40, 0.40]:
-		arm.box(Vector3(x, 0.10, -long * 0.5), Vector3(0.09, 0.09, long), Basis(), 0.01)
-		arm.box(Vector3(x, 0.10, 4.0), Vector3(0.09, 0.09, 8.0), Basis(), 0.01)
-	arm.box(Vector3(0, 0.95, -long * 0.5), Vector3(0.09, 0.09, long), Basis(), 0.01)
-	for i in bays:
-		var a := -long * i / bays
-		var b := -long * (i + 0.5) / bays
-		var c := -long * (i + 1) / bays
-		for x: float in [-0.40, 0.40]:
-			arm.tube(PackedVector3Array([Vector3(x, 0.10, a), Vector3(0, 0.95, b), Vector3(x, 0.10, c)]), 0.020, 6)
-	arm.tube(PackedVector3Array([Vector3(0, 0.1, 0), Vector3(0, 3.4, 0)]), 0.10, 8)
-	for z: float in [-long * 0.62, 7.6]:
-		arm.tube(PackedVector3Array([Vector3(0, 3.4, 0), Vector3(0, 0.95 if z < 0.0 else 0.12, z)]), 0.025, 6)
-	_show(jib, arm.mesh(), Mats.safety())
-	var dark := MeshKit.new()
-	dark.box(Vector3(0, -0.35, 6.9), Vector3(1.1, 1.1, 1.5), Basis(), 0.03)
-	dark.box(Vector3(0, 0.0, 0), Vector3(1.2, 0.16, 1.2), Basis(), 0.02)
-	_show(jib, dark.mesh(), Mats.graphite())
-	var cabin := MeshKit.new()
-	cabin.box(Vector3(0.95, -0.35, -0.6), Vector3(0.95, 1.25, 1.2), Basis(), 0.04)
-	_show(jib, cabin.mesh(), Mats.shell())
-	var trolley := _show(jib, _mesh("crane_trolley", func(k: MeshKit) -> void: k.box(Vector3.ZERO, Vector3(0.95, 0.16, 0.7), Basis(), 0.02)), Mats.graphite())
+	var trolley := _show(jib, Craft.mesh("rig_trolley"), Craft.material("yard"))
 	var rope := _show(self, _mesh("crane_rope", func(k: MeshKit) -> void: k.tube(PackedVector3Array([Vector3.ZERO, Vector3(0, -1, 0)]), 0.022, 6)), Mats.graphite())
 	var hook := Node3D.new()
 	add_child(hook)
-	_show(hook, _mesh("crane_hook", func(k: MeshKit) -> void:
-		k.box(Vector3(0, 0.62, 0), Vector3(0.22, 0.28, 0.16), Basis(), 0.03)
-		k.box(Vector3(0, 0.30, 0), Vector3(0.9, 0.06, 0.10), Basis(), 0.01)
-		k.tube(PackedVector3Array([Vector3(0, 0.5, 0), Vector3(0, 0.30, 0)]), 0.025, 8)
-		for x: float in [-0.42, 0.42]:
-			k.tube(PackedVector3Array([Vector3(x, 0.30, 0), Vector3(x, 0.0, 0)]), 0.016, 6)), Mats.dark())
+	_show(hook, Craft.mesh("rig_hook"), Craft.material("yard"))
 	var load := _show(hook, Panes.mesh(Site.BEAM), Panes.material(Site.BEAM))
 	load.visible = false
 	var mark := Node3D.new()
@@ -787,10 +706,48 @@ func _build_crane() -> void:
 			k.box(Vector3(x * 1.45, 0.012, 0), Vector3(0.07, 0.014, 1.5), Basis(), 0.002)
 			k.box(Vector3(0, 0.012, x * 0.72), Vector3(2.97, 0.014, 0.07), Basis(), 0.002)
 			k.box(Vector3(0, 0.012, 0), Vector3(0.07, 0.014, 0.6), Basis(Vector3.UP, x * PI * 0.25), 0.002)), Mats.glowing(UiKit.BRASS, 1.6)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var note := Label3D.new()                  # warum er gerade wartet
+	note.font = UiKit.SIGN
+	note.font_size = 48
+	note.outline_size = 14
+	note.pixel_size = 0.0016
+	note.width = 900.0
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	note.modulate = UiKit.BRASS
+	note.visibility_range_end = 25.0
+	note.position.y = 1.7
+	mark.add_child(note)
 	var sound := MoveSound.new()
 	hook.add_child(sound)
 	sound.setup(game.sounds, "crane_loop")
-	_crane = {"jib": jib, "trolley": trolley, "rope": rope, "hook": hook, "load": load, "mark": mark, "sound": sound, "angle": 0.6, "far": 8.0, "high": _tower - HANG, "kind": -1}
+	_crane = {"jib": jib, "trolley": trolley, "rope": rope, "hook": hook, "load": load, "mark": mark, "note": note, "look": 0.0, "sound": sound, "angle": 0.6, "far": 8.0, "high": _tower - HANG, "kind": -1}
+
+
+## Mast und Ausleger aus gleichen Feldern (scripts/rig_parts.gd). Gibt den drehbaren Teil zurück, er zeigt nach -z.
+static func crane_model(root: Node3D, tower: float, long: float) -> Node3D:
+	_show(root, Craft.mesh("rig_base"), Craft.material("yard"))
+	var bays := []
+	var n := roundi((tower - 0.39) / RigParts.BAY)
+	var up := (tower - 0.39) / n
+	for i in n:
+		bays.append(Transform3D(Basis.from_scale(Vector3(1, up / RigParts.BAY, 1)), Vector3(0, 0.39 + up * i, 0)))
+	root.add_child(Craft.many("rig_bay", bays))
+	var jib := Node3D.new()
+	jib.position.y = tower
+	root.add_child(jib)
+	_show(jib, Craft.mesh("rig_head"), Craft.material("yard"))
+	n = roundi(long / RigParts.SPAN)
+	bays = []
+	for i in n:
+		bays.append(Transform3D(Basis.from_scale(Vector3(1, 1, long / n / RigParts.SPAN)), Vector3(0, 0, -long * i / n)))
+	jib.add_child(Craft.many("rig_jib", bays))
+	_show(jib, Craft.mesh("rig_tip"), Craft.material("yard"), Transform3D(Basis(), Vector3(0, 0, -long)))
+	var stay := MeshKit.new()                  # Abspannung nach vorn
+	for x: float in [-0.05, 0.05]:
+		stay.tube(PackedVector3Array([Vector3(x, 3.40, -0.02), Vector3(x, 0.98, -long * 0.62)]), 0.018, 8)
+	_show(jib, stay.mesh(), Mats.graphite())
+	return jib
 
 
 ## Wo der Haken gerade hingehört, in der Welt: beim Regal am Lager warten, heben, schwenken, ablassen und wieder zurück
@@ -821,6 +778,10 @@ func _move_crane(delta: float) -> void:
 		return
 	var c := site.field.crane
 	_crane.mark.visible = not c.is_empty()
+	_crane.look -= delta
+	if _crane.look <= 0.0:
+		_crane.look = Field.CRANE_LOOK
+		_crane.note.text = site.field.crane_note()
 	var goal := Vector3(Field.CRANE.x + 2.0, _tower - HANG, Field.CRANE.z - 9.0)
 	if not c.is_empty():
 		_crane.mark.global_transform = c.at
