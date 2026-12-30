@@ -155,8 +155,6 @@ func _spots() -> Array[Vector3]:
 			if not cells[k].is_empty() and cells[k][0].y < 0.1:
 				first = k
 				break
-		if not high and cells.get(first, []).is_empty():
-			return []
 	var out: Array[Vector3] = []
 	var seen := {}
 	var todo: Array = [[first, 0]]
@@ -166,6 +164,12 @@ func _spots() -> Array[Vector3]:
 			for i in cells[k].size():
 				var at: Vector3 = cells[k][i]
 				if at.y < 0.1 or Station.on_scaffold(at) and Station.DECKS.any(func(y: float) -> bool: return absf(at.y - y) < 0.03):
+					todo.append([k, i])
+	if across.size.y < 40 and not high:           # Boden und Bahnsteige sind über den Vorplatz und die Stufen verbunden
+		todo.clear()
+		for k: Vector2i in cells:
+			for i in cells[k].size():
+				if cells[k][i].y < Station.HIGH + 0.03:
 					todo.append([k, i])
 	for k: Array in todo:
 		seen[k] = true

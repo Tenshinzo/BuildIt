@@ -117,6 +117,12 @@ func _shot(name: String, fast: bool) -> void:
 		for i in 30:
 			game.railway.run_train(-1, minf(Arrival.START + t - 0.5 + i / 60.0, Freight.LEAVE - 1.1), 1.0 / 60.0)
 		a.show_at(t)
+	if name.begins_with("carry"):                # carry13: das Stück aus dem Katalog in den eigenen Händen, carryout13: von außen
+		_build(6, 0)
+		var item := int(name.trim_prefix("carry").trim_prefix("out"))
+		var f: Freight = game.site.field.freight
+		f.pieces[90] = {"item": item, "state": Freight.LOOSE, "spot": Freight.SPOTS.find_custom(func(q: Dictionary) -> bool: return q.kind in Decor.LIST[item].fits), "by": game.player.pid, "at": Freight.beside(0)}
+		_view(Vector3(5, 2.2, 14), Vector3(-7, 1.6, 17))
 	match name:
 		"start": _view(Vector3(13.8, 1.7, -10), Vector3(20, 0.6, 3))
 		"wide":

@@ -17,6 +17,7 @@ var _night := false
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	process_priority = 11            # nach allen Figuren, wie gear.gd
+	RollingStock.light(false)        # die Lampen gelten für alle Züge und blieben nach einem Wechsel der Baustelle sonst an
 
 
 func _process(delta: float) -> void:
