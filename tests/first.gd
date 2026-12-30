@@ -37,6 +37,10 @@ func _ready() -> void:
 			s.trained = true
 			s.show_page("main")
 			check((button("Test world", s) == null) == hidden and Plan.has_test_world() != hidden, "Testwelt ist im Release versteckt" if hidden else "Testwelt ist im Projektordner da")
+			game.menu.open(false)
+			var tools := button("Developer Tools", game.menu) != null
+			check(tools != hidden and Plan.has_dev_tools() != hidden and ResourceLoader.exists(Plan.DEV_TOOLS) != hidden and ResourceLoader.exists(Plan.TEST_WORLD) != hidden, "Developer Tools sind im Release versteckt" if hidden else "Developer Tools sind im Projektordner da")
+			game.menu.visible = false
 			s.trained = false
 			s.show_page("main")
 			if DisplayServer.get_name() != "headless":

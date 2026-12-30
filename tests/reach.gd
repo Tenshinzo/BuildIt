@@ -2,6 +2,8 @@ extends Node
 ## Ist jedes Bauteil zu Fuß erreichbar? Baut das Haus der Reihe nach und sucht für jeden Arbeitsgang
 ## einen Standplatz, von dem aus das Fadenkreuz die Stelle trifft.
 ## godot --headless --path . -- run=reach        mit kind=birdhouse für die Tutorial-Welt
+## Mit kind=station der Bahnhof: Er ist groß und besteht aus gleichen Stücken, deshalb zählt nur jedes dritte Teil
+## und nur die Umgebung des Teils. Mit "all" jedes Teil.
 
 var game: Node
 var shape := CylinderShape3D.new()
@@ -21,6 +23,19 @@ func _ready() -> void:
 	var checked := 0
 	var spots: Array[Vector3] = []
 	var layout := -1
+	var wide: bool = s.plan.kind == Plan.STATION
+	var every := 3 if wide and not "all" in OS.get_cmdline_user_args() else 1
+	var share: PackedFloat64Array = [0, 1]
+	var labels := PackedStringArray()
+	var only := 0                  # from=1100 baut bis dorthin ohne Prüfung
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("from="):
+			only = int(a.trim_prefix("from="))
+		if a.begins_with("share="):      # share=0/3: jedes dritte Teil, so laufen mehrere Durchgänge gleichzeitig
+			share = a.trim_prefix("share=").split_floats("/")
+		if a.begins_with("labels="):     # labels=Door leaf,Fanlight: nur diese Teile
+			labels = a.trim_prefix("labels=").split(",")
+	var turn := 0
 	while not s.finished():
 		var id := -1
 		for p in s.plan.parts:
@@ -31,9 +46,39 @@ func _ready() -> void:
 			print("FEHLER: kein offenes Teil, aber nicht fertig")
 			bad += 1
 			break
+		var mine: bool = id % every == 0 and id >= only and (labels.is_empty() or s.plan.parts[id].label in labels)
+		turn += int(mine)
+		if not mine or turn % int(share[1]) != int(share[0]):
+			while not s.is_done(id):
+				s.push(1, id)
+			continue
 		await get_tree().physics_frame
 		await get_tree().physics_frame
-		if layout < 0 or checked % 8 == 0 or s.stage != layout:
+		if wide and s.stage == 2 and not high:
+			high = true
+			for i in 20:             # Gerüst steht erst nach dem Abschluss
+				await get_tree().physics_frame
+			if not _climb():
+				bad += 1
+		if wide and high and s.stage != 2:           # das Gerüst ist wieder weg, danach kommen erst die übrigen Gleise
+			for i in 20:
+				await get_tree().physics_frame
+			high = false
+			layout = -1
+		if wide and s.stage == Interior.STAGE:       # die ganze Halle, vom Platz hinter dem Gebäude aus
+			middle = Station.TO * Vector3(-7.5, 0, 17)
+			across = Rect2i(-30, -64, 61, 129)
+			if layout < 0 or checked % 10 == 0:
+				layout = s.stage
+				spots = _spots()
+		elif wide:
+			var c: Vector3 = s.plan.parts[id].xform.origin
+			if s.plan.parts[id].label == "Purlin":       # so lang, dass man am Ende arbeitet
+				c = s.plan.parts[id].xform * s.plan.parts[id].plates[0][0].origin
+			middle = Vector3(c.x, 0, c.z)
+			across = Rect2i(-26, -9, 53, 19) if high else Rect2i(-12, -14, 25, 29)
+			spots = _spots()
+		elif layout < 0 or checked % 8 == 0 or s.stage != layout:
 			layout = s.stage
 			spots = _spots()
 		var act := s.act(id)
@@ -56,7 +101,26 @@ func _ready() -> void:
 	get_tree().quit(int(bad > 0))
 
 
+var high := false            ## am Empfangsgebäude, mit Gerüst
+var stairs := false
+
+## Kommt man vom Boden aus über die Treppe auf alle drei Ebenen?
+func _climb() -> bool:
+	stairs = true
+	middle = Station.TO * Vector3(-6.5, 0, -3.6)
+	across = Rect2i(-34, -6, 69, 12)
+	var all := _spots()
+	stairs = false
+	for y in Station.DECKS:
+		if not all.any(func(at: Vector3) -> bool: return absf(at.y - y) < 0.03):
+			print("Treppe führt nicht auf %.1f m" % y)
+			return false
+	return true
+
+
 const CELL := 0.3
+var middle := Vector3.INF                        ## um diesen Ort wird gesucht
+var across := Rect2i(-20, -20, 56, 45)           ## so viele Zellen, rechts vom Haus steht der Unterstand
 const CLIMB := 1.7        ## Sprung und Griff nach der Kante, etwas knapper als in player.gd
 
 ## Alle Stellen, an die man ohne Upgrades kommt: zu Fuß, über Treppen und durch Hochziehen an Kanten.
@@ -67,11 +131,13 @@ func _spots() -> Array[Vector3]:
 	q.shape = shape
 	q.collision_mask = 1
 	var cells := {}
-	for ix in range(-20, 36):        # rechts steht der Unterstand
-		for iz in range(-20, 25):
-			var a: Vector3 = game.plan.center + Vector3(ix * CELL, 7.0, iz * CELL)
+	if middle == Vector3.INF:
+		middle = game.plan.center
+	for ix in range(across.position.x, across.end.x):
+		for iz in range(across.position.y, across.end.y):
+			var a: Vector3 = middle + Vector3(ix * CELL, 16.0 if high else 7.0, iz * CELL)
 			var here: Array[Vector3] = []
-			while a.y > 0.0 and here.size() < 4:
+			while a.y > 0.0 and here.size() < (8 if high else 4):
 				var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, Vector3(a.x, -0.5, a.z), 1))
 				if not h:
 					break
@@ -84,10 +150,29 @@ func _spots() -> Array[Vector3]:
 					here.append(at)
 			cells[Vector2i(ix, iz)] = here
 	var first := Vector2i(0, 22)
+	if across.size.y < 40:           # am Bahnhof ein freier Platz am Boden, der liegt überall am Rand der Bahnsteige
+		for k: Vector2i in cells:
+			if not cells[k].is_empty() and cells[k][0].y < 0.1:
+				first = k
+				break
 	var out: Array[Vector3] = []
 	var seen := {}
 	var todo: Array = [[first, 0]]
-	seen[[first, 0]] = true
+	if high and not stairs:          # auf jede Ebene des Gerüsts führt die Treppe, das prüft _climb()
+		todo.clear()
+		for k: Vector2i in cells:
+			for i in cells[k].size():
+				var at: Vector3 = cells[k][i]
+				if at.y < 0.1 or Station.on_scaffold(at) and Station.DECKS.any(func(y: float) -> bool: return absf(at.y - y) < 0.03):
+					todo.append([k, i])
+	if across.size.y < 40 and not high:           # Boden und Bahnsteige sind über den Vorplatz und die Stufen verbunden
+		todo.clear()
+		for k: Vector2i in cells:
+			for i in cells[k].size():
+				if cells[k][i].y < Station.HIGH + 0.03:
+					todo.append([k, i])
+	for k: Array in todo:
+		seen[k] = true
 	while not todo.is_empty():
 		var now: Array = todo.pop_back()
 		var from: Vector3 = cells[now[0]][now[1]]
@@ -135,7 +220,7 @@ func _missed(id: int, act: int) -> String:
 	elif act == Plan.SAW and v.part.cut_of(step).mode != &"cross":
 		for i in 11:
 			var z := v._on_line(v.part.cut_of(step), i / 10.0)
-			var n := Vector3.BACK if v.part.shape in [&"arch", &"door", &"frame", &"birdfront", &"birdback"] else Vector3.UP
+			var n: Vector3 = Vector3.BACK if v.part.shape in [&"arch", &"door", &"frame", &"birdfront", &"birdback"] else v.part.cut_of(step).get("face", Vector3.UP)
 			goals["Linie %d" % i] = [z, n, n.cross(v.cut_axis(v.part.cut_of(step)))]
 	for i in range(step, v.part.steps.size()):
 		var cut := v.part.cut_of(i)
@@ -150,7 +235,9 @@ func _missed(id: int, act: int) -> String:
 		var at := v.to_global(goals[g][0])
 		for lean: float in [-0.6, 0.0, 0.6]:
 			var way: Vector3 = (v.global_basis * (goals[g][1] + goals[g][2] * lean)).normalized()
-			var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + way * 0.25, at - way * 0.05, 2 << act))
+			var ray := PhysicsRayQueryParameters3D.create(at + way * 0.25, at - way * 0.05, 2 << act)
+			ray.hit_from_inside = true         # die Bank hat eine Lehne, der Zielkasten reicht über die Sitzfläche hinaus
+			var h := space.intersect_ray(ray)
 			if not h:
 				out.append(g)
 				break
@@ -177,10 +264,10 @@ func _find(id: int, act: int, spots: Array[Vector3]) -> Vector3:
 		return found
 	for s in spots:
 		var eye := s + Vector3(0, Player.EYE, 0)
-		if eye.distance_to(v.global_position) > Worker.REACH + 2.5:
+		if eye.distance_to(v.global_position) > Worker.REACH + maxf(2.5, v.part.size.length() * 0.5):
 			continue
 		var goals: Array[Vector3] = [v.global_position]
-		if v.part.shape == &"gable":
+		if v.part.shape in [&"gable", &"gablewall"]:
 			goals = [v.to_global(Vector3(v.part.size.x * 0.3, v.part.size.y * 0.3, 0))]
 		if act == Plan.SAW:
 			goals = [v.cut_spot(eye).pos]

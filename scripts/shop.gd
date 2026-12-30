@@ -11,16 +11,16 @@ const HANDBOOK := [
 	["Screwdriver", 2, "For brackets, boards and glass. Uses screws. Hold to turn, let go in the golden zone: the screw sits at once and the next one starts by itself. Click or let go in its golden zone to keep the streak going. Miss it and you have to press again for every screw."],
 	["Material", -1, "The hammer uses stone, the saw uses wood and the screwdriver uses screws. Sawing a part that is already in place is free. Supplies cost nothing and never run out, you only have to fetch them. With better tools you need fewer trips."],
 	["Glass", 3, "Panes come from the glass rack, one at a time. Carrying one fills both hands. The left mouse button takes a pane and fits it into the frame, the right one puts it down. Then screw it in. It breaks if you drop more than 1.2 metres. You can set panes down for later, up to 20 at once."],
-	["Steel", 4, "Beams and plates come from the steel rack. The left mouse button takes a piece and fits it, the right one puts it back or sets it down. It fills both hands. A teammate can take the other end with {use}: then you both walk at normal speed. Steel never breaks. Upright posts go into the ground with the hammer, which needs no stone. Everything else is welded on: once a piece sits right, a welding set stands next to it: press {use} to pick it up, then hold the left mouse button and follow the red line with the crosshair. Stay right at the glowing tip and you weld up to 50% faster. If you walk away, your progress stays. The cart carries six pieces, and the crane brings what is still missing near a spot you mark. Mark the same place again to remove the spot."],
+	["Steel", 4, "Beams and plates come from the steel rack. The left mouse button takes a piece and fits it, the right one puts it back or sets it down. It fills both hands. A teammate can take the other end with {use}: then you both walk at normal speed. Steel never breaks. Upright posts go into the ground with the hammer, which needs no stone. Everything else is welded on: once a piece sits right, a welding set stands next to it: press {use} to pick it up, then hold the left mouse button and follow the red line with the crosshair. Stay right at the glowing tip and you weld up to 50% faster. If you walk away, your progress stays. The cart carries six pieces: push it to the rack with {carry} and load it with the left mouse button, and the crane brings what is still missing near a spot you mark. Mark the same place again to remove the spot."],
 	["Gadgets", -1, "Crates, lamps, the grappling hook and other devices share one slot. Hold {wheel} or press {next} to choose one, {use} uses it. When you look at something you can use, {use} is for that instead. Unequip in the wheel leaves {use} free of gadgets. At a crate, hold the left mouse button to take material for the tool in your hand and the right one to put it in. {carry} picks up a crate and sets it down again. With a crate in your hands you can fill and empty it right at a supply pile, with the same mouse buttons."],
 	["Blueprint map", -1, "Press {map} on flat ground to roll it out, press {map} again or walk away to pack it up. Coloured parts can be worked on now, the colour shows the tool. Pale parts are finished."],
 	["Jetpack", -1, "Jump, let go of {jump}, then press and hold it again. The tank refills on the ground. With hover jets you stay in the air when you let go, and {down} brings you down. {sprint} gives a push forward with the afterburner."],
 	["Robots", -1, "Every robot does one job and belongs to the player who bought it. It fetches its own material, stays out of the way of parts you are working on and earns for the shared purse. Without climbing feet it only reaches what can be done from the ground or the floor."],
-	["Talking", -1, "Press {mic} to switch your microphone on or off. Players near you hear you. With a walkie-talkie, hold {radio} and everybody else who has one hears you across the whole site."],
+	["Talking", -1, "Press {mic} to switch your microphone on or off. Players near you hear you. Hold {radio} to use your walkie-talkie: then everybody hears you across the whole site."],
 	["Chat", -1, "Press {chat} to write to everybody on the site, no matter how far away they are. Enter sends the message, Esc closes the line."],
 	["Markers", -1, "Look at a spot and press {mark}: everybody sees a sign there in your helmet colour, even through walls. On a blueprint map it works too, the sign then stands at the real place. Markers fade after a few seconds."],
 	["Shoving", -1, "Hold the hammer, stand close to a teammate and click: a harmless shove. It only works when you are not aiming at a part. The sniper rifle does the same from far away. Falling after a shove never hurts, and carried glass stays whole. The host can switch all of this off with Peaceful in the menu."],
-	["Money", -1, "You are paid in nuts for everything you build. Later sections pay better: the last one pays ten times as much as the first. In multiplayer all players earn into one shared purse. Most upgrades belong to the player who buys them, those marked \"for everybody\" work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
+	["Money", -1, "You are paid in nuts for everything you build. Later sections pay better: the last one pays ten times as much as the first. In multiplayer all players earn into one shared purse. Tools and personal gear belong to the player who buys them, and cost you about 25% less once a teammate has them. Everything under Pay and others marked \"for everybody\" only need to be bought once and work for the whole team. You can not do anything wrong: missed timing only costs the bonus."],
 ]
 
 var site: Site
@@ -177,7 +177,7 @@ func _side_button(text: String, group: String) -> void:
 func _effect(id: String) -> String:
 	var text: String = Upgrades.find(id).text
 	if id == "eg":
-		text += " You have it %d times." % site.players[pid].gold
+		text += " The team has it %d times." % site.gold
 	return Keys.text(text)
 
 
@@ -228,6 +228,9 @@ func _build_rows() -> void:
 			var all := UiKit.label("for everybody", 15, UiKit.GOOD)
 			all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			name_line.add_child(all)
+		var cheap := UiKit.label("cheaper, a teammate already has it", 15, UiKit.BRASS)
+		cheap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		name_line.add_child(cheap)
 		texts.add_child(name_line)
 		var text := UiKit.wrap("", 17, UiKit.MUTED, 510 if kind < 0 else 390)
 		texts.add_child(text)
@@ -238,7 +241,7 @@ func _build_rows() -> void:
 		buy.pressed.connect(_buy.bind(u.id))
 		line.add_child(buy)
 		_list.add_child(pc)
-		_rows[u.id] = {"card": pc, "text": text, "buy": buy, "state": ""}
+		_rows[u.id] = {"card": pc, "text": text, "buy": buy, "cheap": cheap, "state": ""}
 
 
 func _show_row(id: String, row: Dictionary) -> void:
@@ -255,6 +258,7 @@ func _show_row(id: String, row: Dictionary) -> void:
 	elif site.can_buy(pid, id):
 		state = "ready"
 	row.text.text = _effect(id)
+	row.cheap.visible = not owned and site.follows(pid, id)
 	var buy: Button = row.buy
 	if state in ["open", "ready"]:
 		Purse.price(buy, site.price(pid, id))

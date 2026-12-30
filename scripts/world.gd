@@ -4,7 +4,9 @@ extends Node3D
 
 const DAY_SECONDS := 900.0
 const DEPOT := Vector3(0, 0, 22.0)      ## Weg zum Lager: hin, holen und zurück etwa 20 Sekunden
-const RADIUS := 46.0
+static var middle := Vector2(0, 10)     ## Mitte und Radius des ebenen Geländes, aus dem Bauplan
+static var radius := 46.0
+static var valley := false              ## am Bahnhof schneiden die Gleise ein flaches Tal durch die Hügel
 
 var env := Environment.new()
 var sun := DirectionalLight3D.new()
@@ -13,10 +15,14 @@ var path := Vector4(0, 3.6, DEPOT.x, DEPOT.z)
 var camera_attributes := CameraAttributesPractical.new()
 var quality := 2
 
-var _sky := ProceduralSkyMaterial.new()
+var clouds := Clouds.new()
 var _bounce := OmniLight3D.new()
 var _dust := FogVolume.new()
-var grass := Meadow.new()
+var grass: Meadow
+var _plan: Plan
+var _far_shadow := 55.0
+var _calm := 0.0                         ## 1 = im fertigen Saal, die Schatten reichen dann nur so weit wie der Saal
+var _land: Node3D                       ## Boden, Gras und Wald dieser Baustelle
 
 
 func _ready() -> void:
@@ -25,7 +31,8 @@ func _ready() -> void:
 	add_child(we)
 	add_child(sun)
 	var sky := Sky.new()
-	sky.sky_material = _sky
+	add_child(clouds)
+	sky.sky_material = clouds.sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.sky = sky
@@ -92,14 +99,45 @@ func _ready() -> void:
 	_bounce.visible = false
 	add_child(_bounce)
 
+	lay()
+
+
+## Gelände für einen Bauplan. Kann später mit einem anderen neu angelegt werden.
+func survey(plan: Plan) -> void:
+	middle = plan.middle
+	radius = plan.radius
+	spot = plan.spot
+	valley = not plan.tracks.is_empty()
+	_plan = plan
+	path = Vector4(plan.spot.x if plan.kind == Plan.BIRDHOUSE else 0.0, {Plan.BIRDHOUSE: plan.spot.y, Plan.STATION: 10.0}.get(plan.kind, 3.6), DEPOT.x, DEPOT.z)
+	if is_inside_tree():
+		lay()
+		grass.set_quality(quality)
+
+
+func lay() -> void:
+	if _land:
+		_land.queue_free()
+	_land = Node3D.new()
+	add_child(_land)
+	_calm = 0.0
+	grass = Meadow.new()
+	grass.calmed.connect(func(to: float) -> void:
+		_calm = to
+		sun.directional_shadow_max_distance = lerpf(_far_shadow, minf(_far_shadow, 36.0), to))
 	_ground()
 	_forest()
+	if valley:
+		_land.add_child(FarTracks.new(_plan))
 
 
 ## Höhe des Geländes: flach auf der Baustelle, Hügel ringsum
 static func height(x: float, z: float, nz: FastNoiseLite) -> float:
-	var d := Vector2(x, z - 10.0).length()
-	var out := smoothstep(RADIUS - 6.0, RADIUS + 70.0, d)
+	var d := Vector2(x - middle.x, z - middle.y).length()
+	var out := smoothstep(radius - 6.0, radius + 70.0, d)
+	if valley and x < middle.x:
+		var there := Station.TO.origin.x - Station.FROM - Station.LONG - x       # so weit hinter den Bahnsteigen
+		out *= maxf(smoothstep(22.0, 52.0, absf(z - Station.TO.origin.z + 17.0)), smoothstep(Station.FAR - 15.0, Station.FAR + 60.0, there))
 	return out * (9.0 + nz.get_noise_2d(x, z) * 16.0 + nz.get_noise_2d(x * 3.0, z * 3.0) * 3.0)
 
 
@@ -109,15 +147,17 @@ func _ground() -> void:
 	nz.seed = 4
 	var m := MeshKit.new()
 	var ring := [0.0, 8.0, 18.0, 30.0, 42.0, 52.0, 62.0, 74.0, 88.0, 104.0, 124.0, 150.0, 190.0, 250.0]
-	var sides := 72
+	for i in ring.size():              # der flache Teil wächst mit
+		ring[i] *= radius / 46.0
+	var sides := 144 if valley else 72
 	for i in ring.size() - 1:
 		for s in sides:
 			var p := []
 			var n := []
 			for q in [[0, 0], [1, 0], [1, 1], [0, 1]]:
 				var a: float = TAU * (s + q[1]) / sides
-				var x: float = cos(a) * ring[i + q[0]]
-				var z: float = sin(a) * ring[i + q[0]] + 10.0
+				var x: float = cos(a) * ring[i + q[0]] + middle.x
+				var z: float = sin(a) * ring[i + q[0]] + middle.y
 				var h := height(x, z, nz)
 				p.append(Vector3(x, h, z))
 				n.append(Vector3(h - height(x + 1.0, z, nz), 1.0, h - height(x, z + 1.0, nz)).normalized())
@@ -128,18 +168,35 @@ func _ground() -> void:
 	mat.shader = load("res://shaders/ground.gdshader")
 	mat.set_shader_parameter("tex_albedo", Mats.tex("plain_a"))
 	mat.set_shader_parameter("tex_normal", Mats.tex("plain_n"))
+	for q: Array in [["albedo", "a"], ["normal", "n"], ["orm", "o"]]:
+		mat.set_shader_parameter("gravel_" + q[0], Mats.tex("gravel_" + q[1]))
 	mat.set_shader_parameter("spot", spot)
 	mat.set_shader_parameter("path", path)
+	if _plan:
+		cover(mat, _plan)
+		var holes := _plan.holes()
+		mat.set_shader_parameter("hole_count", mini(holes.size(), 8))
+		holes.resize(8)
+		mat.set_shader_parameter("holes", holes)
 	g.material_override = mat
-	add_child(g)
+	_land.add_child(g)
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	shape.shape = WorldBoundaryShape3D.new()
 	body.add_child(shape)
-	add_child(body)
+	_land.add_child(body)
 
-	grass.setup(nz, spot, path)
-	add_child(grass)
+	grass.setup(nz, spot, path, _plan)
+	_land.add_child(grass)
+
+
+## Beton und Kies, für Boden und Gras gleich
+static func cover(mat: ShaderMaterial, plan: Plan) -> void:
+	for q: Array in [["pads", "pad_count", plan.pads], ["gravels", "gravel_count", plan.gravel]]:
+		var all: Array[Vector4] = q[2].duplicate()
+		mat.set_shader_parameter(q[1], all.size())
+		all.resize(4)
+		mat.set_shader_parameter(q[0], all)
 
 
 func _forest() -> void:
@@ -163,30 +220,43 @@ func _forest() -> void:
 			var n := Vector3(cos(am), 0.8, sin(am)).normalized()
 			m.tri(top, Vector3(cos(a) * w * 0.62, y - 0.02, sin(a) * w * 0.55), tip, n, n, n)
 			m.tri(top, tip, Vector3(cos(a2) * w * 0.62, y - 0.02, sin(a2) * w * 0.55), n, n, n)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = m.mesh()
-	mm.instance_count = 520
-	for i in mm.instance_count:
+	# Der Wald steht rundum. In Sektoren geteilt fällt weg, was hinter dem Betrachter oder hinter Mauern liegt.
+	var sectors: Array[Array] = []
+	for i in 20:
+		sectors.append([])
+	for i in 520:
 		var a := r.randf() * TAU
-		var d := r.randf_range(RADIUS + 14.0, 175.0)
-		var x := cos(a) * d
-		var z := sin(a) * d + 10.0
+		var d := r.randf_range(radius + 14.0, radius + 129.0)
+		var x := cos(a) * d + middle.x
+		var z := sin(a) * d + middle.y
+		while valley and x < middle.x and absf(z - Station.TO.origin.z + 17.0) < 20.0:      # auf den Gleisen steht kein Baum
+			a = r.randf() * TAU
+			x = cos(a) * d + middle.x
+			z = sin(a) * d + middle.y
 		var s := r.randf_range(0.7, 1.7)
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.9, 1.3), s)), Vector3(x, height(x, z, nz) - 0.2, z)))
+		var tree := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.9, 1.3), s)), Vector3(x, height(x, z, nz) - 0.2, z))
 		var v := r.randf()
-		mm.set_instance_color(i, Color(0.030 + 0.03 * v, 0.060 + 0.035 * v, 0.030 + 0.012 * v))
-	var t := MultiMeshInstance3D.new()
-	t.multimesh = mm
+		sectors[int(fposmod(a, TAU) / TAU * 19.999)].append([tree, Color(0.030 + 0.03 * v, 0.060 + 0.035 * v, 0.030 + 0.012 * v)])
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.roughness = 1.0
-	t.material_override = mat
-	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	t.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(t)
+	var mesh := m.mesh()
+	for trees in sectors:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = trees.size()
+		for i in trees.size():
+			mm.set_instance_transform(i, trees[i][0])
+			mm.set_instance_color(i, trees[i][1])
+		var t := MultiMeshInstance3D.new()
+		t.multimesh = mm
+		t.material_override = mat
+		t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		t.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		_land.add_child(t)
 
 
 ## clock: 0 Mitternacht, 0,25 Sonnenaufgang, 0,5 Mittag, 0,75 Sonnenuntergang
@@ -216,6 +286,7 @@ func apply_time(clock: float, all := true) -> void:
 	var dir := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
 	sun.look_at_from_position(dir * 10.0, Vector3.ZERO)
 	RenderingServer.global_shader_parameter_set("sun_dir", dir)
+	clouds.set_clock(clock)
 	var warm := 1.0 - smoothstep(0.10, 0.75, high)
 	var light := daylight(clock)
 	if night:
@@ -231,18 +302,18 @@ func apply_time(clock: float, all := true) -> void:
 		return
 	# Dämmerung: Wenn die Sonne weg und der Mond noch nicht da ist, leuchtet der Himmel nach.
 	var dusk := 1.0 - smoothstep(0.0, 0.03, minf(absf(clock - RISE), absf(clock - SET)))
-	_sky.sky_top_color = Color(0.030, 0.050, 0.115).lerp(Color(0.10, 0.13, 0.30), dusk).lerp(Color(0.20, 0.38, 0.66).lerp(Color(0.16, 0.24, 0.50), warm), light)
-	_sky.sky_horizon_color = Color(0.085, 0.120, 0.215).lerp(Color(0.42, 0.33, 0.42), dusk).lerp(Color(0.74, 0.82, 0.90).lerp(Color(1.0, 0.62, 0.42), warm), light)
-	_sky.ground_horizon_color = _sky.sky_horizon_color
-	_sky.ground_bottom_color = Color(0.05, 0.06, 0.08).lerp(Color(0.16, 0.15, 0.11), light)
-	_sky.sky_curve = 0.22
-	_sky.sun_angle_max = 9.0
+	var top := Color(0.030, 0.050, 0.115).lerp(Color(0.10, 0.13, 0.30), dusk).lerp(Color(0.20, 0.38, 0.66).lerp(Color(0.16, 0.24, 0.50), warm), light)
+	var horizon := Color(0.085, 0.120, 0.215).lerp(Color(0.42, 0.33, 0.42), dusk).lerp(Color(0.74, 0.82, 0.90).lerp(Color(1.0, 0.62, 0.42), warm), light)
+	clouds.paint(top, horizon, Color(0.05, 0.06, 0.08).lerp(Color(0.16, 0.15, 0.11), light), sun.light_color.srgb_to_linear() * sun.light_energy, light)
+	clouds.sky.set_shader_parameter("moon", smoothstep(0.0, 0.03, minf(absf(clock - RISE), absf(clock - SET))) if night else -1.0)
 	env.ambient_light_energy = 1.0 + 0.8 * dusk * (1.0 - light)
 	_bounce.light_energy = 0.65 * light
 	_bounce.visible = quality == 2 and _dust.visible and light > 0.01
-	env.fog_light_color = _sky.sky_horizon_color
+	env.glow_intensity = lerpf(0.15, 0.45, light)      # nachts ist die Belichtung hoch, da würden Lampen sonst strahlen
+	camera_attributes.auto_exposure_scale = lerpf(0.24, 0.34, light)      # die Nacht bleibt dunkler als der Tag, auch im Licht der Lampen
+	env.fog_light_color = horizon
 	env.fog_light_energy = lerpf(0.6, 0.9, light)
-	RenderingServer.global_shader_parameter_set("sky_light", _sky.sky_horizon_color.lerp(Color.WHITE, 0.3) * lerpf(0.30, 1.0, light))
+	RenderingServer.global_shader_parameter_set("sky_light", horizon.lerp(Color.WHITE, 0.3) * lerpf(0.30, 1.0, light))
 	RenderingServer.global_shader_parameter_set("holo_gain", lerpf(0.35, 1.5, light))
 
 
@@ -257,9 +328,11 @@ func set_quality(q: int) -> void:
 	RenderingServer.environment_set_volumetric_fog_volume_size([48, 72, 96][q], [48, 64, 80][q])
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 4096][q], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
-	sun.directional_shadow_max_distance = [30.0, 45.0, 55.0][q]
+	_far_shadow = [30.0, 45.0, 55.0][q]
+	sun.directional_shadow_max_distance = lerpf(_far_shadow, minf(_far_shadow, 36.0), _calm)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	grass.set_quality(q)
+	clouds.set_quality(q)
 	var vp := get_viewport()
 	# FSR2 rechnet mit weniger Bildpunkten und glättet dabei selbst die Kanten.
 	vp.use_taa = false

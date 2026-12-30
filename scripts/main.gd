@@ -26,6 +26,8 @@ var start := Start.new()
 var mic := Mic.new()
 var flow := Flow.new()
 var gear := Gear.new()
+var railway := Railway.new()
+var arrival := Arrival.new()
 var gadgets := Gadgets.new()
 var chart := Chart.new()
 var marks := Marks.new()
@@ -34,9 +36,11 @@ var board := Board.new()
 var prank := Prank.new()
 var weld := Weld.new()
 var wheel := Wheel.new()
+var doors := Doors.new()
 var jet := JetSound.new()
 var playing := false            ## auf einer Baustelle, nicht im Startbildschirm
 var views: Array[PartView] = []
+var _house: Node3D              ## darin stehen alle Bauteile
 var glass := [-1, -1]
 var ui := CanvasLayer.new()
 var _scan := 0.0
@@ -49,6 +53,8 @@ var _peer_kind := ""            ## wie Gäste gerade hereinkommen: "online" oder
 static func _kind() -> StringName:
 	if (Net.next.has("test") or "kind=test" in OS.get_cmdline_user_args()) and Plan.has_test_world():
 		return Plan.TEST
+	if "kind=station" in OS.get_cmdline_user_args():
+		return Plan.STATION
 	return Plan.BIRDHOUSE if Net.next.has("tutorial") or "kind=birdhouse" in OS.get_cmdline_user_args() else Plan.HOUSE
 
 
@@ -71,11 +77,8 @@ func _ready() -> void:
 			start.trained = true
 	site.join(player.pid)
 	PartView.filter = -1
-	if tutorial:
-		world.spot = Vector4(plan.center.x, plan.center.z, 0.0, 0.0)
-		world.path = Vector4(plan.center.x, plan.center.z, World.DEPOT.x, World.DEPOT.z)
-	if sandbox:                    # Bauplatz um den Block in der Mitte und die Teile rechts daneben
-		world.spot = Vector4(7.5, 5.0, 11.0, 10.0)
+	world.survey(plan)
+	if sandbox:
 		site.money = load(Plan.TEST_WORLD).MONEY
 		add_child(load(Plan.TEST_WORLD).new())
 		yard.raise_scaffold.call_deferred()
@@ -84,16 +87,7 @@ func _ready() -> void:
 	add_child(world)
 	yard.glass = plan.kind != Plan.BIRDHOUSE
 	add_child(yard)
-	var house := Node3D.new()
-	house.name = "House"
-	add_child(house)
-	for p in plan.parts:
-		var v := PartView.new()
-		v.setup(p, site)
-		house.add_child(v)
-		views.append(v)
-		if p.shape == &"glass":
-			glass[0 if p.xform.origin.x < 0.0 else 1] = p.id
+	_raise()
 	player.site = site
 	add_child(player)
 	player.global_position = Vector3(0.2, 0, 28.5)
@@ -131,6 +125,10 @@ func _ready() -> void:
 	ui.add_child(shop)
 	board.setup(site)
 	ui.add_child(board)
+	if Plan.has_dev_tools():         # nie in einem Release, der Ordner scripts/dev fehlt dort
+		var tools: Control = load(Plan.DEV_TOOLS).new()
+		tools.game = self
+		menu.extra["Developer Tools"] = tools
 	menu.setup()
 	ui.add_child(menu)
 	net.name = "Net"              # Bei allen gleich, darüber finden sich die Gegenstellen
@@ -148,6 +146,14 @@ func _ready() -> void:
 	add_child(flow)
 	gear.game = self
 	add_child(gear)
+	railway.game = self
+	add_child(railway)
+	worker.deco = railway
+	arrival.game = self
+	arrival.name = "Cutscenes"
+	add_child(arrival)
+	doors.game = self
+	add_child(doors)
 	gadgets.game = self
 	add_child(gadgets)
 	prank.game = self
@@ -279,12 +285,44 @@ func _ready() -> void:
 
 # --- Baustelle wechseln ---
 
+## Alle Bauteile des Bauplans anzeigen
+func _raise() -> void:
+	if _house:
+		_house.queue_free()
+	_house = Node3D.new()
+	_house.name = "House"
+	add_child(_house)
+	views.clear()                 # worker.gd liest dieselbe Liste
+	glass = [-1, -1]
+	for p in plan.parts:
+		var v := PartView.new()
+		v.setup(p, site)
+		_house.add_child(v)
+		views.append(v)
+		if p.shape == &"glass" and plan.kind == Plan.HOUSE:
+			glass[0 if p.xform.origin.x < 0.0 else 1] = p.id
+
+
+## Eine andere Baustelle herrichten, solange noch niemand darauf spielt. Auch Gäste landen so auf der des Hosts.
+func _switch(kind: StringName) -> bool:
+	if kind not in Plan.SITES or playing or tutorial or sandbox:
+		return false
+	if kind == plan.kind:
+		return true
+	plan = Plan.new(kind)
+	site.replan(plan)
+	world.survey(plan)
+	_raise()
+	chart._sheet.measure()
+	return true
+
+
 ## Neue Baustelle oder Startbildschirm. Eine schon benutzte Szene wird dafür frisch geladen.
 func _go(what: Dictionary) -> void:
 	if not start.trained and (what.has("code") or what.has("address") or what.has("open")):
 		start.say("Finish the birdhouse first, or skip the tutorial")
 		return
-	if not playing and what and plan.kind == Plan.HOUSE and not what.has("tutorial") and not what.has("test"):
+	if not playing and what and plan.kind in Plan.SITES and not what.has("tutorial") and not what.has("test"):
 		_begin(what)
 		return
 	save()
@@ -352,9 +390,9 @@ func _grow_bench() -> void:
 ## Die Stirnlampe mit "Breiter Strahl"
 func _light() -> void:
 	var wide := site.has(player.pid, "ib")
-	player.lamp.spot_angle = 48.0 if wide else 27.0
+	player.lamp.spot_angle = 52.0 if wide else 36.0
 	player.lamp.spot_range = 36.0 if wide else 24.0
-	player.lamp.light_energy = 12.0 if wide else 9.0
+	player.lamp.light_energy = 1.2 if wide else 1.0
 
 
 func _begin(what: Dictionary) -> void:
@@ -374,13 +412,14 @@ func _begin(what: Dictionary) -> void:
 		return
 	if what.has("load"):
 		var w := Saves.read(what.load)
-		if w.is_empty() or not site.from_dict(w.site):
+		if w.is_empty() or not _switch(StringName(str(w.site.get("kind", Plan.HOUSE)))) or not site.from_dict(w.site):
 			_failed("This site can't be opened. It may come from another version")
 			return
 		site.forget_carried()
 		net.world_id = what.load
 		net.world_name = Net.clean(str(w.name), 30)
 	else:
+		_switch(StringName(str(what.get("kind", Plan.HOUSE))))
 		net.world_id = Saves.new_id()
 		net.world_name = what.new
 	site.join(player.pid)
@@ -451,7 +490,7 @@ func _situation() -> PackedStringArray:
 		return ["On the start screen"]
 	var done := views.filter(func(v: PartView) -> bool: return v.done()).size()
 	var at := player.global_position
-	return ["%s, %s, %d of %d parts done" % ["Tutorial" if tutorial else "House", "finished" if site.finished() else "section " + plan.stages[site.stage], done, views.size()],
+	return ["%s, %s, %d of %d parts done" % [plan.title.capitalize(), "finished" if site.finished() else "section " + plan.stages[site.stage], done, views.size()],
 		"Players: %d%s" % [net.people.size(), ", online" if net.active() else ""],
 		"Position: %.1f, %.1f, %.1f, tool %d, quality %d" % [at.x, at.y, at.z, worker.tool + 1, menu.quality]]
 
@@ -506,7 +545,7 @@ func _wire_net() -> void:
 		hud.gift(who, material, count))
 	net.welcomed.connect(func(w: Dictionary) -> void:
 		online.arrived()
-		if not w.get("site") is Dictionary or not site.from_dict(w.site) or not site.players.has(player.pid):
+		if not w.get("site") is Dictionary or not _switch(StringName(str(w.site.get("kind", Plan.HOUSE)))) or not site.from_dict(w.site) or not site.players.has(player.pid):
 			net.leave()
 			_failed("Different game versions. Please update both")
 			return
@@ -594,17 +633,19 @@ func _capture(on: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
 
 
-## Funktaste gedrückt oder losgelassen. Wer kein Funkgerät hat, hört und sendet nichts.
+var _dim := 0.0                  ## Zeitraffer in die Nacht für die Stirnlampe im Tutorial
+
+## Funktaste gedrückt oder losgelassen. Im Tutorial geht das auch allein.
 func _radio(on: bool) -> void:
-	on = on and net.active() and site.has(player.pid, "wt")
+	on = on and (net.active() or plan.kind == Plan.BIRDHOUSE)
 	if on == player.on_air:
 		return
 	player.on_air = on
 	if on:
-		if not net.mates.keys().any(func(pid: int) -> bool: return site.has(pid, "wt")):
-			hud.toast("Nobody else here has a walkie-talkie yet")
+		if net.active() and net.mates.is_empty():
+			hud.toast("Nobody else is here yet")
 		sounds.play("radio_on")
-		mic.set_radio(true)
+		mic.set_radio(net.active())      # allein bleibt das Mikrofon zu
 		return
 	sounds.play("radio_off")
 	await get_tree().create_timer(0.25).timeout      # das letzte Wort noch mitnehmen
@@ -615,12 +656,20 @@ func _radio(on: bool) -> void:
 ## Untergrund unter den Füßen, für den Klang der Schritte
 func _ground() -> String:
 	var at := player.global_position
-	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.DOWN * 0.4, 1)
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.DOWN * 0.4, 1 | Gear.CAR_LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit and hit.collider.has_meta("part"):
-		return "step_wood" if plan.parts[hit.collider.get_meta("part")].material == &"oak" else "step_stone"
+		return "step_wood" if plan.parts[hit.collider.get_meta("part")].kin() == &"oak" else "step_stone"
+	if hit and hit.collider.collision_layer == Gear.CAR_LAYER:
+		return "step_wood"
 	if hit and yard.is_ancestor_of(hit.collider):
 		return "step_stone" if hit.collider.get_meta("supply", -1) == 0 else "step_wood"
+	var here := Vector2(at.x, at.z)
+	var inside := func(q: Vector4) -> bool: return here.x > q.x and here.y > q.y and here.x < q.z and here.y < q.w
+	if plan.pads.any(inside):
+		return "step_stone"
+	if plan.gravel.any(inside):
+		return "step_path"
 	var q2 := world.spot
 	var on_path := absf(at.x) < 1.3 and at.z > world.path.y and at.z < World.DEPOT.z
 	var by_house := Vector2(maxf(absf(at.x - q2.x) - q2.z, 0.0), maxf(absf(at.z - q2.y) - q2.w, 0.0)).length() < 2.0
@@ -640,13 +689,16 @@ func _on_part_changed(id: int) -> void:
 	views[id].refresh()
 	if glass.has(id):
 		_on_glass()
+	if site.is_done(id) and before < plan.parts[id].steps.size():
+		site.field.raise_loose()
 	for i in range(maxi(before, 0), site.step(id)):
 		if plan.parts[id].steps[i].act == Plan.SAW:
 			_drop_offcut(id, i)
 
 
 func _on_glass() -> void:
-	if glass[0] < 0:
+	if glass[0] < 0:         # das bunte Licht gehört zum Haus und bliebe sonst nach einem Wechsel der Baustelle an
+		RenderingServer.global_shader_parameter_set("glass_on", Vector2.ZERO)
 		return
 	RenderingServer.global_shader_parameter_set("glass_on", Vector2(site.step_progress(glass[0], 0), site.step_progress(glass[1], 0)))
 
@@ -680,9 +732,11 @@ func _on_stage_done(stage: int) -> void:
 			add_child(bird)
 			_trained()
 			_graduate()
-		hud.announce("The birdhouse is finished!" if tutorial else "The house is finished!", "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 5.0)
+		hud.announce("The station is finished!" if plan.kind == Plan.STATION else "The %s is finished!" % plan.title, "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 5.0)
 		if not tutorial:
 			_show_board(7.0)
+	elif plan.kind == Plan.STATION and stage == Station.ROOFED - 1 and playing:
+		arrival.arrive(func() -> void: hud.announce("%s finished" % plan.stages[stage], "Next: %s" % plan.stages[stage + 1]))
 	else:
 		hud.announce("%s finished" % plan.stages[stage], "Next: %s" % plan.stages[stage + 1])
 
@@ -709,6 +763,16 @@ func _stage_look(stage: int) -> void:
 			add_child(m)
 		return
 	if sandbox:
+		return
+	if plan.kind == Plan.STATION:
+		if stage == 1 and site.scaffold():
+			yard.raise_scaffold(true)
+		elif stage == 2:
+			yard.drop_scaffold()
+			Station.close_shell(_house, views)
+			_house.add_child(Fittings.pendants())
+		return
+	if plan.kind != Plan.HOUSE:
 		return
 	if stage == 1 and site.scaffold():
 		yard.raise_scaffold()
@@ -740,7 +804,7 @@ func _drop_offcut(id: int, step: int) -> void:
 	var b := RigidBody3D.new()
 	var m := MeshInstance3D.new()
 	m.mesh = Shapes.offcut(v.part, cut)
-	m.material_override = Mats.build(&"rubble" if v.part.material == &"stone" else &"offcut")
+	m.material_override = Mats.build(&"rubble" if v.part.kin() == &"stone" else &"offcut")
 	b.add_child(m)
 	var blocks := [[Vector3(), size]]
 	var curved: bool = cut.mode == &"curve"
@@ -784,12 +848,16 @@ func _process(delta: float) -> void:
 	if playing:
 		site.tick(delta)
 	site.pass_time(delta)
+	_rest(delta)
 	var flying := playing and player.active and player.stun <= 0.0 and (player.jet > 0.0 or player.hovering or player._dash > 0.0)
 	var aside := 0.25 if Vector2(player.velocity.x, player.velocity.z).length() > 1.0 else 0.0
 	jet.fly(flying, 1.0 if player._dash > 0.0 else maxf(aside, player.velocity.y / 4.3))
 	world.grass.walk(player.global_position)
+	world.grass.indoors(site.plan.kind == Plan.STATION and Station.in_hall(site, player.global_position), delta)
 	_tick -= delta
-	world.apply_time(site.clock, _tick <= 0.0)
+	var dim := move_toward(_dim, float(guide.dark()), delta / 3.0)
+	world.apply_time(site.clock if World.is_night(site.clock) else lerpf(site.clock, 0.82, smoothstep(0.0, 1.0, dim)), _tick <= 0.0 or dim != _dim)
+	_dim = dim
 	if _tick <= 0.0:
 		_tick = 0.1
 		sounds.night = 1.0 if World.is_night(site.clock) else 0.0
@@ -807,6 +875,22 @@ func _scanner(on: bool) -> void:
 			continue
 		var here := on and site.is_open(v.part.id) and site.act(v.part.id) == worker.tool and v.global_position.distance_to(player.global_position) < (30.0 if site.has(player.pid, "ig") else 10.0)
 		v.set_scan(here)
+
+
+const PAUSE := 60.0              ## so viele Sekunden ohne Eingabe, dann raucht der Roboter eine
+var _still := 0.0
+
+## Jede Eingabe zählt, auch im Chat und in den Menüs.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey or event is InputEventMouse:
+		_still = 0.0
+
+
+func _rest(delta: float) -> void:
+	var p := player
+	var busy := not playing or p.on_air or mic.sending or worker.action() >= 0 or p.stun > 0.0 or p.warp > 0.0 or not p.is_on_floor() or (p.velocity - p.get_platform_velocity()).length() > 0.3
+	_still = 0.0 if busy else _still + delta
+	p.smoking = _still > PAUSE and site.holds(p.pid) < 0 and not (p.hauling or p.pushing or p.bearing or p.rifle or p.welding or p.hanging() or p.unroll >= 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -837,13 +921,22 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					worker.release()
 			MOUSE_BUTTON_WHEEL_UP:
-				if event.pressed and not prank.aiming:
+				if event.pressed and not prank.aiming and not _browse(-1):
 					_pick(worker.tool - 1)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed and not prank.aiming:
+				if event.pressed and not prank.aiming and not _browse(1):
 					_pick(worker.tool + 1)
 	elif event is InputEventKey and not event.echo:
 		_key(event.physical_keycode, event.pressed)
+
+
+## Vor einem freien Platzhalter blättert das Mausrad durch die Deko.
+func _browse(by: int) -> bool:
+	var spot: int = worker.use.get("spot", -1)
+	if spot < 0 or player.bearing or site.field.freight.at_spot(spot) >= 0:
+		return false
+	railway.turn_choice(spot, by)
+	return true
 
 
 ## Werkzeug wählen. Mit dem Gewehr in der Hand kommt erst das bisherige Werkzeug zurück.
@@ -897,7 +990,7 @@ func _escape() -> void:
 	elif not playing:
 		if menu.visible:
 			menu.closed.emit()
-		elif start.page in ["worlds", "join"]:
+		elif start.page in ["worlds", "join", "pick"]:
 			start.show_page("main")
 	elif start.visible:
 		start.back.emit()
@@ -930,10 +1023,7 @@ func _act(what: String) -> void:
 			elif player.can_act():
 				gadgets.use()
 		"lamp":
-			if site.has(player.pid, "il"):
-				player.lamp.visible = not player.lamp.visible
-			elif worker.can_use():         # bis Version 0.3.1 war E die Taste dafür
-				hud.toast(Keys.text("Press {use} to use things. {lamp} is for the headlamp from the workbench"))
+			player.lamp.visible = not player.lamp.visible
 		"scan":
 			if site.has(player.pid, "is"):
 				_scan = 6.0

@@ -54,6 +54,7 @@ func _init() -> void:
 	_crates(plan)
 	_day()
 	_texts()
+	_shock()
 	# Ein grober Durchlauf: schätzt die Spielzeit und beweist, dass das Haus fertig wird
 	for perfect: float in [0.0, 0.6]:
 		_playthrough(plan, perfect)
@@ -114,6 +115,16 @@ func _crates(plan: Plan) -> void:
 	for i in 60:
 		f.tick(0.1)
 	check(f.load_of(id) == 50, "Die Drohne liefert auch in die getragene Kiste: %d" % f.load_of(id))
+	check(f.things[id].bag == [40, 5, 5], "und bringt nur, was fehlt: %s" % [f.things[id].bag])
+	for i in 20:
+		var empty := [0, 0, 0]
+		Field.even_out(empty, 10)
+		empty.sort()
+		check(empty == [3, 3, 4], "leere Kiste: %s" % [empty]) if i == 0 or empty != [3, 3, 4] else null
+	var short := [9, 9, 2]
+	Field.even_out(short, 10)
+	check(short == [10, 10, 10], "das meiste geht zu dem, was fehlt: %s" % [short])
+	f.things[id].bag = [40, 5, 5]
 	check(f.let_go(1, Transform3D(Basis(), Vector3(5.5, 0, 1.0))) and f.load_of(id) == 50, "Abgestellt mit Inhalt")
 	var again := Site.new(plan)
 	f.set_auto(1, id, false)
@@ -143,6 +154,38 @@ func _crates(plan: Plan) -> void:
 
 
 ## Die Texte der Werkzeuge nennen das Tempo gegenüber der Stufe davor.
+## Stoßwelle und Kettenimpuls erreichen auch große Platten, deren Mitten weiter als 1,5 m auseinander liegen.
+func _shock() -> void:
+	for q: Array in [[Plan.STATION, "Slate field"], [Plan.STATION, "Ridge cap"], [Plan.STATION, "Floor slab"], [Plan.HOUSE, "Slate tiles"], [Plan.HOUSE, "Ridge cap"]]:
+		var s := Site.new(Plan.new(q[0]))
+		s.join(1)
+		s.players[1].bag[Plan.HAMMER] = 50
+		var ids := []
+		for p in s.plan.parts:
+			if p.label == q[1]:
+				ids.append(p.id)
+		for p in s.plan.parts:
+			if p.stage < s.plan.parts[ids[0]].stage or p.id < ids[0] or not ids.has(p.id):
+				if p.stage <= s.plan.parts[ids[0]].stage:
+					s.done[p.id] = p.total()
+		s._check_stage()
+		var id: int = ids.filter(func(i: int) -> bool: return s.is_open(i))[1]
+		var sum := func() -> float: return ids.reduce(func(a: float, i: int) -> float: return a + s.done[i], 0.0)
+		var alone: float = s.work(1, id, Plan.HAMMER, 0.05)
+		check(alone > 0.0 and absf(sum.call() - alone) < 0.001, "%s: ohne Upgrade nur das eine Teil" % q[1])
+		s.players[1].up["hw"] = true
+		var before: float = sum.call()
+		var own: float = s.work(1, id, Plan.HAMMER, 0.05)
+		var extra: float = (sum.call() - before - own) / own
+		check(extra > 0.19, "%s: Stoßwelle bringt %.0f %% dazu" % [q[1], extra * 100.0])
+		s.players[1].up.erase("hw")
+		s.players[1].up["hk"] = true
+		s.done[id] = s.plan.parts[id].total() - 0.01
+		before = sum.call()
+		s.work(1, id, Plan.HAMMER, 0.05)
+		check(sum.call() - before > 0.1, "%s: Kettenimpuls trifft Nachbarn" % q[1])
+
+
 func _texts() -> void:
 	for act in 3:
 		for t in 4:
@@ -188,7 +231,7 @@ func _later(plan: Plan) -> void:
 	check(is_equal_approx(s.rate(1, 0), calm), "Kaffee lässt nach")
 	s.money = 9000.0
 	s._own(1, "e5")
-	check(s.buy(1, "eg") and s.buy(1, "eg") and s.players[1].gold == 2 and s.price(1, "eg") > 0.0, "Mehrfach kaufbar")
+	check(s.buy(1, "eg") and s.buy(1, "eg") and s.gold == 2 and s.price(1, "eg") > 0.0, "Mehrfach kaufbar")
 	for id in ["vk", "r1", "rs", "rd", "rk", "rh", "rc"]:
 		s._own(1, id)
 	s.tick(0.1)
@@ -201,7 +244,7 @@ func _later(plan: Plan) -> void:
 	s.request(1, &"grab", [999])
 	var data: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
 	var copy := Site.new(plan)
-	check(copy.from_dict(data) and copy.field.load_of(crate) == 6 and copy.players[1].gold == 2, "Geräte bleiben gespeichert")
+	check(copy.from_dict(data) and copy.field.load_of(crate) == 6 and copy.gold == 2, "Geräte bleiben gespeichert")
 	# Spielstand bis 0.3.1 mit Schubkarre: Preis zurück, Inhalt in einer Kiste
 	for free: bool in [false, true]:
 		var old: Dictionary = JSON.parse_string(JSON.stringify(s.to_dict()))
@@ -215,7 +258,29 @@ func _later(plan: Plan) -> void:
 		check(copy.from_dict(JSON.parse_string(JSON.stringify(copy.to_dict()))) and copy.money == was + 200.0, "Aber nur einmal")
 	for key in ["field", "wage"]:
 		data.erase(key)
-	data.players["1"].erase("gold")
+	data.erase("gold")
+	var two := Site.new(plan)
+	two.join(1)
+	two.join(2)
+	two._own(1, "h2")
+	two.money = 50.0
+	check(two.price(2, "h2") == 50.0 and two.price(1, "h2") == 60.0 and two.price(2, "s2") == 60.0 and two.price(2, "e1") == 50.0, "Was ein Mitspieler schon hat, kostet ein Viertel weniger")
+	two._own(1, "h4")
+	two.shared["er"] = true
+	check(two.price(2, "h4") == 315.0, "Regular customer kommt noch dazu")
+	two.shared.erase("er")
+	check(two.buy(2, "h2") and two.money == 0.0 and two.has(2, "h2"), "Der Rabatt gilt auch beim Kaufen")
+	# Bis 0.4.0 kaufte jeder seinen Lohn selbst: Es gilt für alle, doppelt Gekauftes kommt zurück
+	var alone: Dictionary = JSON.parse_string(JSON.stringify(data))
+	alone.shared = []
+	alone.money = 100.0
+	alone.players = {}
+	for who in [["1", ["e1", "e2", "eg", "ik", "wt", "sn"], 1], ["2", ["e1", "er", "eg", "ik", "ea", "il", "sn"], 2]]:
+		alone.players[who[0]] = {"up": who[1], "bag": [0, 0, 0], "left": [0, 0, 0], "gold": who[2]}
+	check(copy.from_dict(alone) and copy.has(1, "e2") and copy.has(2, "e2") and copy.gold == 3 and copy.has(1, "er") and copy.has(1, "ea") and copy.has(2, "wt"), "Lohn gilt nach dem Laden für alle")
+	check(copy.money == 100.0 + 45.0 + 72.0 + 200.0 + 90.0 + 90.0, "Doppelt gekaufter Lohn kommt zurück")
+	check(is_equal_approx(copy.pay(1, 0), copy.pay(2, 0)) and is_equal_approx(copy.pay(1, 0), Site.PAY[0] * plan.pay * 1.40), "Alle verdienen gleich viel")
+	check(copy.from_dict(JSON.parse_string(JSON.stringify(copy.to_dict()))) and copy.money == 597.0 and copy.gold == 3, "Aber nur einmal zurück")
 	check(Site.new(plan).from_dict(data), "Spielstand von früher lädt")
 	var mins := 0
 	while s.stage < 2 and mins < 240:
@@ -294,7 +359,7 @@ func _steel(plan: Plan) -> void:
 	s.players[1].bag[0] = 0
 	check(s.pane_set(1, post) and s.act(post) == Plan.HAMMER and not s.costs(post), "Stütze steht und will den Hammer")
 	s.pane_drop(1, Transform3D())
-	for i in 20:
+	for i in 200:
 		s.work(1, post, Plan.HAMMER, 1.0)
 	check(s.is_done(post) and s.players[1].bag[0] == 0, "eingeschlagen, ohne Stein")
 	s.push(1, post + 1)
@@ -333,6 +398,7 @@ func _steel(plan: Plan) -> void:
 	s.pane_drop(2, Transform3D())
 	check(f.things[cart].bag[0] == 3 and f.things[cart].bag[1] == 3 and f.fill(2, cart, 0, 5) == 0 and f.unload(2, cart, 0, 5) == 0, "drei und drei, Steine gehören nicht darauf")
 	check(f.grab(2, cart) and s.busy(2) and not f.stow(2, cart), "schieben")
+	check(not f.rack_cart(2, Site.BEAM, 1) and f.rack_cart(2, Site.BEAM, -1) and f.load_of(cart) == 5 and f.rack_cart(2, Site.BEAM, 1) and f.load_of(cart) == 6 and not f.rack_cart(1, Site.BEAM, 1) and not f.rack_cart(2, Site.GLASS, -1), "am Gestell gleich auf den Wagen laden")
 	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.field.things[cart].bag == f.things[cart].bag, "Wagen im Spielstand")
 	copy.forget_carried()
 	check(copy.field.things[cart].by == 0, "und niemand schiebt ihn nach dem Laden")
@@ -343,6 +409,8 @@ func _steel(plan: Plan) -> void:
 	check(not f.set_crane(1, at), "ohne Kran keine Stelle")
 	s._own(1, "wk")
 	check(not f.set_crane(1, Transform3D(Basis(), Vector3(90, 0, 0))) and f.set_crane(1, at), "Stelle nur in Reichweite")
+	for kind: StringName in [Plan.HOUSE, Plan.STATION]:
+		_crane_reach(kind)
 	s.panes.clear()
 	f.things.clear()
 	for i in 115:
@@ -367,7 +435,7 @@ func _steel(plan: Plan) -> void:
 	check(copy.field.crane.at.origin == at.origin, "Kran im Spielstand")
 	# Der Robo schweißt allein
 	s._own(2, "wr")
-	for i in 9:
+	for i in 90:
 		for k in [1, 2]:
 			if not s.is_done(post + k):
 				s.push(1, post + k)
@@ -376,8 +444,30 @@ func _steel(plan: Plan) -> void:
 	for i in 1600:
 		s.tick(0.25)
 	check(s.is_done(post + 3), "Schweiß-Robo macht den Träger fertig")
-	for id: String in ["weld", "stow", "unstow", "set_crane", "spot_weld"]:
+	for id: String in ["weld", "stow", "unstow", "rack_cart", "set_crane", "spot_weld"]:
 		s.request(1, StringName(id), [9999, -4, NAN, INF])
+
+
+## Der Kran erreicht rund um jedes Glas- und Stahlteil auch die Seite, die am weitesten weg ist, und liefert dann dafür.
+func _crane_reach(kind: StringName) -> void:
+	var s := Site.new(Plan.new(kind))
+	s.join(1)
+	s._own(1, "wk")
+	s._own(1, "wg")
+	var f := s.field
+	var many := 0
+	var missed := 0
+	var far := 0.0
+	for p in s.plan.parts:
+		if not p.steps.any(func(q: Dictionary) -> bool: return q.act == Plan.PLACE):
+			continue
+		var o := p.xform.origin * Vector3(1, 0, 1)
+		var out := (o - Field.CRANE * Vector3(1, 0, 1)).normalized() * (Field.CRANE_NEED - 0.5)
+		f.crane = {}
+		many += 1
+		missed += int(not f.set_crane(1, Transform3D(Basis(), o + out)))
+		far = maxf(far, o.distance_to(Field.CRANE))
+	check(many > 0 and missed == 0, "%s: Kran erreicht alle %d Teile, das fernste nach %.0f m, Reichweite %.0f m" % [kind, many, far, f.crane_far()])
 
 
 ## Kauft wie ein vernünftiger Spieler der Reihe nach. So sieht man, ob das Geld zu knapp oder zu reichlich ist.
@@ -387,7 +477,7 @@ func _playthrough(plan: Plan, quality: float) -> void:
 	var t := 0.0
 	var working := 0.0
 	var trips := 0
-	var wish := ["m0", "h2", "t0", "s2", "d2", "e1", "v0", "h3", "e2", "t1", "s3", "d3", "ta", "m1", "v1", "h4", "e3", "t2", "s4", "d4", "v2", "dg", "sl", "vz", "is", "il"]
+	var wish := ["m0", "h2", "t0", "s2", "d2", "e1", "v0", "h3", "e2", "t1", "s3", "d3", "ta", "m1", "v1", "h4", "e3", "t2", "s4", "d4", "v2", "dg", "sl", "vz", "is"]
 	var shopped := PackedStringArray()
 	var earned := 0.0
 	var ends := PackedStringArray()

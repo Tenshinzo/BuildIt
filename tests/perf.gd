@@ -22,6 +22,9 @@ func _ready() -> void:
 			"done":
 				_build(4)
 				_stand(Vector3(6.4, 0, 8.6), Vector3(0, 2.3, 0))
+			"waiting":            # mit kind=station: der fertige Wartesaal mit seinen Wandlampen
+				_build(4)
+				_stand(Station.TO * Vector3(-4.6, 0.5, 10.3), Station.TO * Vector3(-8, 1.6, 0))
 			"room":
 				_build(4)
 				_stand(Vector3(0.5, 0.3, 2.1), Vector3(0.0, 1.7, -2.9))
@@ -32,7 +35,11 @@ func _ready() -> void:
 			continue
 		var e: Environment = game.world.env
 		var vp := get_viewport()
+		var lamps := game.get_node("House").find_children("*", "OmniLight3D", true, false)
 		var tests := {
+			"Wandlampen": func(on: bool) -> void:
+				for l: OmniLight3D in lamps:
+					l.visible = on,
 			"indirektes Licht (SDFGI)": func(on: bool) -> void: e.sdfgi_enabled = on,
 			"indirektes Licht im Bild (SSIL)": func(on: bool) -> void: e.ssil_enabled = on,
 			"Kontaktschatten in Ecken (SSAO)": func(on: bool) -> void: e.ssao_enabled = on,

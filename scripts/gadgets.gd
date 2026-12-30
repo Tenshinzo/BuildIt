@@ -99,6 +99,8 @@ func hint() -> String:
 		return ""
 	var site: Site = game.site
 	var p: Player = game.player
+	if p.bearing:
+		return "[{carry}]  Set it down"
 	if site.field.hauling(p.pid) >= 0:
 		return "[{carry}]  Set the crate down"
 	if site.field.pushing(p.pid) >= 0:
@@ -186,6 +188,9 @@ func use() -> void:
 	if game.prank.out:
 		game.prank.put_away()
 		return
+	if game.player.bearing:
+		game.railway.set_down()
+		return
 	if f.hands(pid) >= 0:                   # die getragene Kiste abstellen, egal welches Gerät gewählt ist
 		var at := _floor()
 		var cart := f.pushing(pid)
@@ -206,10 +211,13 @@ func carry() -> void:
 	var pid: int = game.player.pid
 	if game.prank.out:
 		return
-	if f.hands(pid) >= 0:
+	if f.hands(pid) >= 0 or game.player.bearing:
 		use()
 		return
 	var aimed: int = game.worker.use.get("thing", -1)
+	if game.worker.use.has("deco"):
+		game.railway.act(game.worker.use)
+		return
 	if game.worker.use.has("cart"):
 		game.worker.stop_weld()
 		game.sounds.play("take_steel" if f.grab(pid, game.worker.use.cart) else "deny")

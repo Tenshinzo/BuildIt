@@ -124,7 +124,7 @@ func _host() -> void:
 	await wait(1.0)
 	flag("ready")
 	var r := await listen("far")
-	check(r[0] < -60.0, "ohne Gerät, %d m weit: nichts zu hören (%.0f dB)" % [roundi(game.player.global_position.distance_to(mate("Mia").global_position)), r[0]])
+	check(r[0] > -60.0, "Funk hat jeder von Anfang an, %d m weit zu hören (%.0f dB)" % [roundi(game.player.global_position.distance_to(mate("Mia").global_position)), r[0]])
 	await until(func() -> bool: return seen("end_off"), "Mia ist fertig", 40.0)
 	game.site._own(game.player.pid, "wt")
 	await wait(2.5)              # der Kaufklang soll nicht mitgemessen werden

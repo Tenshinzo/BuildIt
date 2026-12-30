@@ -4,6 +4,8 @@ extends Node3D
 ## Außerhalb des Blicks fallen ganze Felder weg. Überall steht eine einfache Schicht, zum Betrachter
 ## hin wachsen zwei feinere dazu. Die Halme schrumpfen an der Grenze, darum springt nichts.
 
+signal calmed(to: float)       ## 0 draußen bis 1 im Saal, für alles, was drinnen weniger weit reichen muss
+
 const CELL := 5.0
 const FAR_COUNT := 520        ## Büschel je Feld überall
 const MID_COUNT := 420        ## zusätzlich bis 34 m
@@ -14,11 +16,13 @@ var _far: Array[MultiMesh] = []
 var _mid: Array[MultiMesh] = []
 var _near: Array[MultiMesh] = []
 var _near_cells: Array[MultiMeshInstance3D] = []
+var _mid_cells: Array[MultiMeshInstance3D] = []
+var _calm := 0.0              ## 1 = der Betrachter steht in einem fertigen Saal
 var _mats: Array[ShaderMaterial] = []
 var _flat := {}               ## wo etwas auf dem Gras liegt
 
 
-func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4) -> void:
+func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4, plan: Plan = null) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 3
 	var plain := _tuft(r, 4, 0.016, 0.24, 0.12, false)
@@ -38,13 +42,21 @@ func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4) -> void:
 		m.set_shader_parameter("reach", reach)
 		m.set_shader_parameter("spot", spot)
 		m.set_shader_parameter("path", path)
+		if plan:
+			World.cover(m, plan)
 		_mats.append(m)
-	var span := ceili(64.0 / CELL)
+	var reach_ := World.radius + 18.0
+	var span := ceili(reach_ / CELL)
 	for i in range(-span, span + 1):
 		for j in range(-span, span + 1):
-			var x := i * CELL
-			var z := j * CELL + 10.0
-			if Vector2(x, z - 10.0).length() > 64.0:
+			var x := i * CELL + World.middle.x
+			var z := j * CELL + World.middle.y
+			if Vector2(i, j).length() * CELL > reach_:
+				continue
+			# Mitten auf einem großen Bauplatz wächst nichts
+			if (plan == null or plan.pads.is_empty()) and absf(x - spot.x) < spot.z - 5.0 and absf(z - spot.y) < spot.w - 5.0:
+				continue
+			if plan and _covered(Vector2(x, z), plan.pads + plan.gravel):
 				continue
 			# Das Feld liegt schräg am Hang an
 			var h := World.height(x, z, nz)
@@ -54,9 +66,23 @@ func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4) -> void:
 			var at := Transform3D(Basis(Vector3(1, gx, 0), Vector3.UP, Vector3(0, gz, 1)), Vector3(x, h - 0.01, z))
 			var k := r.randi() % 4
 			_cell(_far[k], _mats[0], at, 0.0)
-			_cell(_mid[(k + 3) % 4], _mats[3], at, 38.0)
+			_mid_cells.append(_cell(_mid[(k + 3) % 4], _mats[3], at, 38.0))
 			_near_cells.append(_cell(_near[(k + 1) % 4], _mats[1], at, 21.0))
 			_cell(blooms[(k + 2) % 4], _mats[2], at, 36.0)
+
+
+## Liegt das ganze Feld unter Pflaster und Kies? Auch wenn sich mehrere Flächen das Feld teilen, wie Bahnsteig und Gleisbett:
+## Dort wächst kein Halm, die Grafikkarte müsste aber trotzdem jeden einzelnen rechnen.
+func _covered(at: Vector2, all: Array) -> bool:
+	var near := all.filter(func(q: Vector4) -> bool: return at.x + CELL > q.x and at.y + CELL > q.y and at.x - CELL < q.z and at.y - CELL < q.w)
+	if near.is_empty():
+		return false
+	for i in 11:
+		for j in 11:
+			var p := at + (Vector2(i, j) / 10.0 - Vector2(0.5, 0.5)) * CELL
+			if not near.any(func(q: Vector4) -> bool: return p.x >= q.x - 0.01 and p.y >= q.y - 0.01 and p.x <= q.z + 0.01 and p.y <= q.w + 0.01):
+				return false
+	return true
 
 
 func _cell(mm: MultiMesh, mat: Material, at: Transform3D, end: float) -> MultiMeshInstance3D:
@@ -134,6 +160,27 @@ func set_quality(q: int) -> void:
 		m.visible_instance_count = int(NEAR_COUNT * [0.0, 0.6, 1.0][q])
 	for c in _near_cells:
 		c.visible = q > 0
+
+
+## Hinter Mauern sieht man die Wiese nur durch die Fenster. Dort reichen die feinen Schichten weniger weit.
+## Die Halme schrumpfen langsam, erst danach fallen die Felder weg.
+func indoors(on: bool, delta: float) -> void:
+	var to := move_toward(_calm, float(on), delta * 0.7)
+	if to == _calm:
+		return
+	var limits := func(near: float, mid: float) -> void:
+		for c in _near_cells:
+			c.visibility_range_end = near
+		for c in _mid_cells:
+			c.visibility_range_end = mid
+	if _calm == 1.0:
+		limits.call(21.0, 38.0)
+	elif to == 1.0:
+		limits.call(12.0, 23.0)
+	_calm = to
+	calmed.emit(to)
+	_mats[1].set_shader_parameter("reach", lerpf(17.0, 8.0, to))
+	_mats[3].set_shader_parameter("reach", lerpf(34.0, 19.0, to))
 
 
 ## Halme weichen den Füßen aus.

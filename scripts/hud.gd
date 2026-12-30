@@ -124,6 +124,7 @@ func setup(s: Site, p: Player, w: Worker) -> void:
 	worker.struck.connect(func(good: bool) -> void:
 		_pop = 1.0
 		_pop_good = good)
+	worker.told.connect(toast)
 	worker.empty.connect(func(m: int) -> void: _alarm[m] = 1.0)
 
 
@@ -318,9 +319,11 @@ func _process(delta: float) -> void:
 	_money.amount = _shown_money
 	if site.finished():
 		var small := site.plan.kind == Plan.BIRDHOUSE
-		_stage.text = "Birdhouse finished" if small else "House finished"
+		var station := site.plan.kind == Plan.STATION
+		_stage.text = "Station building finished" if station else "%s finished" % site.plan.title.capitalize()
+		_bar.max_value = 100
 		_bar.value = 100
-		_count.text = "Someone is moving in" if small else "Walk around and enjoy the light"
+		_count.text = "Someone is moving in" if small else "More tracks and the big hall come in a later update" if station else "Walk around and enjoy the light"
 	else:
 		var n := site.stage_progress(site.stage)
 		_stage.text = "%d/%d  %s" % [site.stage + 1, site.plan.stages.size(), site.plan.stages[site.stage]]
@@ -434,6 +437,8 @@ func _hint() -> String:
 		return "Ouch! That was a long way down"
 	if player.rifle:
 		return ""
+	if player.bearing or worker.use.has("deco") or worker.use.has("spot"):
+		return worker.deco.hint(worker.use)
 	if worker.weld >= 0:
 		if worker.too_far and worker.weld_at.get("seam", -1) >= 0:
 			return "Step closer     [{use}]  Put the welding set back"
@@ -442,7 +447,7 @@ func _hint() -> String:
 		var kind := site.holds(player.pid)
 		if worker.use.has("cart"):
 			var more := "[Left mouse]  Take a second one     " if site.can_hold(player.pid, kind) and site.field.on_cart(worker.use.cart, kind) == kind else ""
-			return more + ("The cart is full" if site.field.load_of(worker.use.cart) >= Field.CART_ROOM else ("[Right mouse]  Put it on the cart" if kind != Site.GLASS else "The cart is for steel only"))
+			return more + ("The cart is full" if site.field.load_of(worker.use.cart) >= Field.CART_ROOM else ("[%s mouse]  Put it on the cart" % ("Right" if more else "Left") if kind != Site.GLASS else "The cart is for steel only"))
 		if worker.use.has("slot"):
 			var part: Plan.Part = site.plan.parts[worker.use.slot]
 			return "[Left mouse]  Fit the %s" % PIECE[kind] if site.fits(player.pid, part.id) else "%s     needs a %s" % [part.label, PIECE[part.piece()]]
@@ -452,7 +457,7 @@ func _hint() -> String:
 			return "[Left mouse]  Take a second one     [Right mouse]  Set the %s down" % PIECE[kind]
 		if site.paired(player.pid):
 			return "[Right mouse]  Let go of your end"
-		return "[Right mouse]  Set the %s down%s" % [PIECE[kind], "     Slow alone. A teammate can take the other end" if site.slowed(player.pid) and net and net.mates else ""]
+		return "%s[Right mouse]  Set the %s down%s" % ["[{use}]  Ride the lift     " if player.on_lift >= 0 and worker.use.has("lift") else "", PIECE[kind], "     Slow alone. A teammate can take the other end" if site.slowed(player.pid) and net and net.mates else ""]
 	if worker.use.has("thing") and site.field.things.has(worker.use.thing):
 		return _thing_hint(worker.use.thing)
 	if player.hauling:
@@ -462,14 +467,27 @@ func _hint() -> String:
 		var m: String = Yard.NAMES[worker.use.supply].to_lower()
 		var load := "This crate is full" if site.space(player.pid) <= 0 else "[Hold left mouse]  Fill with %s" % m
 		return "%s   (%d of %d)\n%s     [Hold right mouse]  Put %s back" % [_inside(id), site.field.load_of(id), site.field.room(id), load, m]
+	var pushed := site.field.pushing(player.pid)
+	if pushed >= 0:
+		var kind: int = worker.use.get("rack", -1)
+		if kind not in [Site.BEAM, Site.PLATE]:
+			return "Push the cart to the steel rack to load it" if site.field.load_of(pushed) == 0 else ""
+		var on := site.field.load_of(pushed)
+		return "Steel cart   (%d of %d)\n%s     [Right mouse]  Put one back" % [on, Field.CART_ROOM, "The cart is full" if on >= Field.CART_ROOM else "[Left mouse]  Load a %s" % PIECE[kind]]
 	if worker.use.has("cart") and site.field.things.has(worker.use.cart):
 		var bag: Array = site.field.things[worker.use.cart].bag
 		var kind := site.field.on_cart(worker.use.cart, worker.use.kind)
-		return "Steel cart   %d beams, %d plates\n%s[{carry}]  Push it" % [bag[0], bag[1], "[Left mouse]  Take a %s     " % PIECE[kind] if kind >= 0 else ""]
+		if kind < 0:
+			return "This steel cart is empty\nBring steel here, or push it to the steel rack     [{carry}]  Push it"
+		return "Steel cart   %d beams, %d plates\n%s[{carry}]  Push it" % [bag[0], bag[1], "[Left mouse]  Take a %s     " % PIECE[kind]]
 	if worker.use.has("weld"):
 		return "%s     [{use}]  Take the welding set" % site.plan.parts[worker.use.weld].label
-	if worker.use.has("lift"):
-		return "[{use}]  Move the lift"
+	if worker.use.has("lift") and not (player.on_lift >= 0 and worker.target >= 0):      # beim Arbeiten auf dem Aufzug zählt der Hinweis zur Arbeit
+		if site.plan.kind == Plan.STATION and worker.use.lift == 0:
+			return "[{use}]  Pump the handcar to the other end"
+		return "[{use}]  Ride the lift" if player.on_lift >= 0 else "[{use}]  Call the lift"
+	if worker.use.has("door") and worker.target < 0:
+		return "[{use}]  %s the doors" % ("Open" if site.field.doors[worker.use.door] else "Close")
 	if worker.use.has("zip"):
 		return "[{use}]  Ride the zip line"
 	if worker.use.has("rack"):
@@ -520,7 +538,7 @@ func _hint() -> String:
 
 func _inside(id: int) -> String:
 	var bag: Array = site.field.things[id].bag
-	return "Crate   %d stone, %d wood, %d screws" % [bag[0], bag[1], bag[2]]
+	return "%s   %d stone, %d wood, %d screws" % ["Handcar" if site.field.things[id].kind == Field.CAR else "Crate", bag[0], bag[1], bag[2]]
 
 
 func _thing_hint(id: int) -> String:
@@ -529,6 +547,8 @@ func _thing_hint(id: int) -> String:
 	if player.hauling:           # von Kiste zu Kiste
 		return inside + "\n[Hold left mouse]  Load     [Hold right mouse]  Unload"
 	inside += "\n" + ("" if worker.target >= 0 else "[Hold left mouse]  Take %s     " % m) + "[Hold right mouse]  Put %s in" % m
+	if site.field.things[id].kind == Field.CAR:
+		return inside
 	inside += "     [{carry}]  Carry"
 	if site.shared.has("vx"):
 		inside += "\n[{drone}]  Drone deliveries: %s" % ("on" if site.field.things[id].auto else "off")

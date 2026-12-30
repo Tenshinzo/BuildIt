@@ -53,6 +53,14 @@ func _show(n: String) -> void:
 	game.hud.visible = n in ["hud", "guide", "shop", "book", "banner"]
 	game.player.active = n in ["hud", "guide", "banner"]
 	match n:
+		"pay", "robots", "mates":
+			var s: Site = game.site
+			s.join(77)
+			for u: String in ["h2", "s2", "s3", "t0"]:
+				s._own(77, u)
+			s._own(77, "e1")
+			game.shop._group = {"pay": "Pay", "robots": "Robots", "mates": "Tools"}[n]
+			game.shop.open()
 		"shop":
 			game.shop.open()
 		"book":

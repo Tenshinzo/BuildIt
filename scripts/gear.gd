@@ -5,7 +5,9 @@ extends Node3D
 
 const BOT_SIZE := 0.55
 const LIFT_SPEED := 1.5
+const LIFT_MORE := 0.36           ## so viel tiefer als das Modell ist die Platte, nach hinten vom Gerüst weg
 const VISITORS := 3
+const CAR_LAYER := 64            ## nur Spieler stoßen an die Draisine. Abgestelltes landet nie darauf, es bliebe sonst in der Luft stehen
 
 var game: Node
 var site: Site
@@ -124,7 +126,7 @@ static var _unlit: StandardMaterial3D
 
 static func _glass(on: bool) -> StandardMaterial3D:
 	if _lit == null:
-		_lit = Mats.glowing(Color(1.0, 0.92, 0.76), 5.0)
+		_lit = Mats.glowing(Color(1.0, 0.92, 0.76), 1.6)
 		_unlit = Mats.paint(Color(0.55, 0.56, 0.54), 0.15)
 	return _lit if on else _unlit
 
@@ -153,7 +155,8 @@ func _spot(to: Node3D, at: Vector3, tilt: float, energy: float, angle: float, re
 	l.light_energy = energy
 	l.spot_angle = angle
 	l.spot_range = reach
-	l.spot_attenuation = 0.8
+	l.spot_attenuation = 0.6
+	l.spot_angle_attenuation = 0.6
 	l.light_specular = 0.3
 	l.light_volumetric_fog_energy = 0.35
 	l.shadow_enabled = true
@@ -175,7 +178,15 @@ func _refresh() -> void:
 		if not f.things.has(id) or f.things[id].kind != _views[id].kind:
 			_views[id].node.queue_free()
 			_views.erase(id)
+	f.riding = _ridden
+	if not _car.is_empty() and not f.has_car():
+		_wave_off()
 	for id: int in f.things:
+		if f.things[id].kind == Field.CAR:
+			if _car.is_empty():
+				_build_car(id)
+			_fill(_car, f.things[id].bag, f.room(id))
+			continue
 		if not _views.has(id):
 			_views[id] = _build(id, f.things[id])
 		var v: Dictionary = _views[id]
@@ -235,10 +246,10 @@ func _build(id: int, q: Dictionary) -> Dictionary:
 			node.add_child(v.sound)
 			v.sound.setup(game.sounds, "cart_loop")
 		Field.LAMP:
-			v.light = _spot(node, Vector3(0, 1.74, -0.10), -0.10, 14.0, 58.0, 18.0)
+			v.light = _spot(node, Vector3(0, 1.74, -0.10), -0.10, 0.8, 58.0, 18.0)
 		Field.MAST:
 			_body(node, Vector3(0, 0.30, 0), Vector3(0.70, 0.62, 0.50), 1)
-			v.light = _spot(node, Vector3(0, 5.8, -0.20), -0.50, 60.0, 58.0, 36.0)
+			v.light = _spot(node, Vector3(0, 5.8, -0.20), -0.50, 1.9, 58.0, 36.0)
 	if v.has("light"):
 		_switch(v)
 	return v
@@ -323,46 +334,212 @@ func _post(to: Node3D, at: Vector3) -> void:
 
 func _build_lifts() -> void:
 	game.yard.open_ends()
+	if site.plan.kind == Plan.STATION:         # einer, der zu allen Ebenen fährt, deshalb vier Rahmen übereinander
+		var x := Station.TO * Transform3D(Basis(Vector3.UP, -PI * 0.5), Station.LIFT)
+		for i in 4:
+			_lift_frame(x.translated_local(Vector3(0, i * 3.2, 0)), i + 1, i > 0, i < 3)
+		_lift_deck(x, 1)
+		return
 	for i in 2:
-		var s := i * 2.0 - 1.0
-		var at := Vector3(s * Field.LIFT_X, 0, Field.LIFT_Z)
-		var frame := Node3D.new()
-		_frames.append(frame)
-		frame.position = at
-		add_child(frame)
-		Blend.put(Blend.SITE, "Aufzug_Rahmen", frame)
-		_body(frame, Vector3(0, 1.6, -0.46), Vector3(1.30, 3.2, 0.12), Yard.USE_LAYER | 1, "lift", i)
-		var deck := AnimatableBody3D.new()
-		var c := CollisionShape3D.new()
-		var b := BoxShape3D.new()
-		b.size = Vector3(1.10, 0.08, 0.98)
-		c.shape = b
-		deck.add_child(c)
-		Blend.put(Blend.SITE, "Aufzug_Plattform", deck)
-		deck.collision_layer = 1
-		deck.collision_mask = 0
-		deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
-		deck.sync_to_physics = false     # sonst springt die Platte beim Aufstellen zurück
-		deck.position = at + Vector3(0, Field.DECK - 0.04 if site.field.lifts[i] else 0.08, 0)
-		add_child(deck)
-		_lifts.append(deck)
+		var x := Transform3D(Basis(), Vector3((i * 2.0 - 1.0) * Field.LIFT_X, 0, Field.LIFT_Z))
+		_lift_frame(x, i)
+		_lift_deck(x, i)
+
+
+## Übereinander gestellt fehlt den oberen Rahmen die Bodenplatte und den unteren der Motor, sonst fährt die Plattform mitten hindurch.
+func _lift_frame(x: Transform3D, value: int, no_foot := false, no_motor := false) -> void:
+	var frame := Node3D.new()
+	_frames.append(frame)
+	frame.transform = x
+	add_child(frame)
+	var model := Blend.put(Blend.SITE, "Aufzug_Rahmen", frame, Transform3D(Basis(), Vector3(0, 0, -LIFT_MORE)))
+	if no_foot or no_motor:
+		model.mesh = Blend.without(model.mesh, func(a: Vector3, b: Vector3, c: Vector3) -> bool:
+			var foot := maxf(a.y, maxf(b.y, c.y)) < 0.045
+			var motor := minf(a.y, minf(b.y, c.y)) > 2.79 and maxf(absf(a.x), maxf(absf(b.x), absf(c.x))) < 0.16
+			return no_foot and foot or no_motor and motor)
+	# Gitter zwischen den Pfosten, genau da, wo man auch anstößt
+	_show(frame, _mesh("lift_grid", func(k: MeshKit) -> void:
+		for i in 12:
+			var at := -0.55 + i * 0.1
+			k.tube(MeshKit.seg(Vector3(at, 0.05, 0), Vector3(at, 3.19, 0)), 0.0045, 6)
+		for i in 32:
+			var y := 0.07 + i * 0.1
+			k.tube(MeshKit.seg(Vector3(-0.59, y, 0.007), Vector3(0.59, y, 0.007)), 0.0045, 6)), Mats.bright(), Transform3D(Basis(), Vector3(0, 0, -0.42 - LIFT_MORE)))
+	_body(frame, Vector3(0, 1.6, -0.43 - LIFT_MORE), Vector3(1.26, 3.2, 0.08), Yard.USE_LAYER | 1, "lift", value)
+
+
+## Auf welcher Platte diese Füße stehen, als Wert für call_lift, sonst -1. Dort fährt man, ohne etwas anvisieren zu müssen.
+func lift_under(feet: Vector3) -> int:
+	for i in _lifts.size():
+		var at := _lifts[i].global_transform.affine_inverse() * feet
+		if absf(at.x) < 0.62 and at.z > -0.55 - LIFT_MORE and at.z < 0.55 and at.y > -0.1 and at.y < 1.3:
+			return 1 + int(site.field.lifts[1]) if site.plan.kind == Plan.STATION else i
+	return -1
+
+
+func _lift_deck(x: Transform3D, i: int) -> void:
+	var deck := AnimatableBody3D.new()
+	var c := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(1.10, 0.08, 0.98 + LIFT_MORE)
+	c.shape = b
+	c.position.z = -LIFT_MORE * 0.5
+	deck.add_child(c)
+	Blend.put(Blend.SITE, "Aufzug_Plattform", deck, Transform3D(Basis().scaled(Vector3(1, 1, 1.0 + LIFT_MORE / 0.98)), Vector3(0, 0, -LIFT_MORE * 0.5)))
+	deck.collision_layer = 1
+	deck.collision_mask = 0
+	deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	deck.sync_to_physics = false     # sonst springt die Platte beim Aufstellen zurück
+	deck.transform = x.translated_local(Vector3(0, _lift_goal(i), 0))
+	add_child(deck)
+	_lifts.append(deck)
+
+
+## Höhe, auf der diese Platte stehen soll
+func _lift_goal(i: int) -> float:
+	if site.plan.kind == Plan.STATION:
+		var level := int(site.field.lifts[1])
+		return 0.08 if level == 0 else Station.DECKS[level - 1] - 0.04
+	return Field.DECK - 0.04 if site.field.lifts[i] else 0.08
 
 
 ## Mit dem Gerüst verschwinden auch die Aufzüge. Wer noch daraufsteht, fährt mit nach unten.
 func _sink_lifts() -> void:
+	var tall := site.plan.kind == Plan.STATION
 	for n: Node3D in _frames + _lifts:
 		var t := n.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-		t.tween_property(n, "position:y", n.position.y - 3.3 if n in _frames else -0.1, Yard.SINK)
+		t.tween_property(n, "position:y", n.position.y - (13.0 if tall else 3.3) if n in _frames else -0.1, Yard.TALL_SINK if tall else Yard.SINK)
 		t.tween_callback(n.queue_free)
 	_frames.clear()
 	_lifts.clear()
 
 
+# --- Draisine ---
+
+var _car := {}                   ## {deck, lever, wheels, fill, sound, x}, x: Weg ab dem Anfang des Gleises, track: das Gleis
+
+func _build_car(id: int) -> void:
+	var deck := AnimatableBody3D.new()
+	deck.collision_layer = CAR_LAYER
+	deck.collision_mask = 0
+	deck.sync_to_physics = false
+	deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	var c := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(3.4, 0.30, 2.7)
+	c.shape = b
+	c.position.y = Station.CAR_DECK - 0.15
+	deck.add_child(c)
+	_show(deck, _mesh("car_wood", func(k: MeshKit) -> void:
+		for i in 9:
+			k.box(Vector3(-1.51 + i * 0.3775, Station.CAR_DECK - 0.03, 0), Vector3(0.366, 0.06, 2.7), Basis(), 0.006, Vector2(i * 0.4, i * 0.9))
+		for z: float in [-0.62, 0.62]:
+			k.box(Vector3(0, Station.CAR_DECK - 0.15, z), Vector3(3.2, 0.18, 0.14), Basis(), 0.01)
+		for x: float in [0.75, 1.55]:              # Ladekasten
+			k.box(Vector3(x, Station.CAR_DECK + 0.19, 0), Vector3(0.04, 0.38, 1.5), Basis(), 0.006)
+		for z: float in [-0.75, 0.75]:
+			k.box(Vector3(1.15, Station.CAR_DECK + 0.19, z), Vector3(0.84, 0.38, 0.04), Basis(), 0.006)), Mats.build(&"offcut"))
+	_show(deck, _mesh("car_steel", func(k: MeshKit) -> void:
+		for x: float in [-1.05, 1.05]:
+			k.tube(PackedVector3Array([Vector3(x, 0.70, -0.78), Vector3(x, 0.70, 0.78)]), 0.035, 10)
+			for z: float in [-0.62, 0.62]:
+				k.box(Vector3(x, 0.70, z), Vector3(0.20, 0.16, 0.16), Basis(), 0.01)
+		for z: float in [-0.16, 0.16]:             # Bock für den Pumphebel
+			k.box(Vector3(-0.45, Station.CAR_DECK + 0.42, z), Vector3(0.10, 0.84, 0.05), Basis(), 0.008)
+		k.box(Vector3(-0.45, Station.CAR_DECK + 0.02, 0), Vector3(0.50, 0.04, 0.50), Basis(), 0.006)), Mats.graphite())
+	var wheels := []
+	for x: float in [-1.05, 1.05]:
+		for z: float in [-0.74, 0.74]:
+			wheels.append(_show(deck, _mesh("car_wheel", func(k: MeshKit) -> void:
+				k.lathe(Vector3.ZERO, [Vector2(0.0, -0.05), Vector2(0.155, -0.05), Vector2(0.17, -0.04), Vector2(0.17, 0.03), Vector2(0.0, 0.03)], 28)
+				for i in 5:
+					k.box(Basis(Vector3.UP, TAU * i / 5.0) * Vector3(0.09, 0.035, 0), Vector3(0.11, 0.02, 0.035), Basis(Vector3.UP, TAU * i / 5.0), 0.004)), Mats.dark(), Transform3D(Basis(Vector3.RIGHT, PI * 0.5 * signf(z)), Vector3(x, 0.70, z))))
+	var lever := Node3D.new()
+	lever.position = Vector3(-0.45, Station.CAR_DECK + 0.80, 0)
+	deck.add_child(lever)
+	_show(lever, _mesh("car_lever", func(k: MeshKit) -> void:
+		k.tube(PackedVector3Array([Vector3(-0.80, 0.04, 0), Vector3(0, 0.0, 0), Vector3(0.80, 0.04, 0)]), 0.032, 10)
+		for x: float in [-0.80, 0.80]:
+			k.tube(PackedVector3Array([Vector3(x, 0.04, -0.42), Vector3(x, 0.04, 0.42)]), 0.024, 10)), Mats.safety())
+	_body(deck, Vector3(-0.45, Station.CAR_DECK + 0.45, 0), Vector3(1.7, 0.95, 0.9), Yard.USE_LAYER, "lift", 0)
+	_body(deck, Vector3(1.15, Station.CAR_DECK + 0.20, 0), Vector3(0.84, 0.42, 1.54), Yard.USE_LAYER | CAR_LAYER, "thing", id)
+	_car = {"deck": deck, "lever": lever, "wheels": wheels, "x": 1.0 if site.field.lifts[0] else 0.0, "track": site.field.car_track()}
+	var box := Node3D.new()
+	box.position = Vector3(1.15, Station.CAR_DECK, 0)
+	box.rotation.y = PI * 0.5
+	deck.add_child(box)
+	_car.fill = _heaps(box, Vector3(1.40, 0.40, 0.70), 0.02)
+	_car.sound = MoveSound.new()
+	deck.add_child(_car.sound)
+	_car.sound.setup(game.sounds, "cart_loop")
+	deck.position = Station.car_at(false, _car.track).lerp(Station.car_at(true, _car.track), _car.x)
+	add_child(deck)
+
+
+func _ridden() -> bool:
+	return on_car(game.player.global_position) or game.net.mates.keys().any(func(pid: int) -> bool: return on_car(game.net.mates[pid].global_position))
+
+
+## Steht jemand auf der Draisine?
+func on_car(at: Vector3) -> bool:
+	if _car.is_empty():
+		return false
+	var q: Vector3 = at - (_car.deck as Node3D).position
+	return absf(q.x) < 2.0 and absf(q.z) < 1.2 and q.y > 0.5 and q.y < 3.5
+
+
+## Der Bahnsteig ist fertig: Sie rollt leer in die Ferne und verschwindet dort.
+func _wave_off() -> void:
+	var deck: Node3D = _car.deck
+	if not Station.platform_done(site, Station.SERVED[_car.track]):          # anderer Spielstand
+		deck.queue_free()
+		_car = {}
+		return
+	deck.collision_layer = 0
+	for b in deck.find_children("*", "StaticBody3D", true, false):
+		b.collision_layer = 0
+	for n: Node3D in _car.fill:
+		n.visible = false
+	var t := create_tween()
+	t.tween_property(deck, "position", Station.car_at(true, _car.track) + Station.TO.basis * Vector3(90, 0, 0), 14.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_callback(deck.queue_free)
+	game.hud.toast("Platform %d is finished. The handcar rolls off and leaves the track to the trains" % (Station.SERVED[_car.track] + 1))
+	_car = {}
+
+
+## Fährt mit sanftem Anfahren und Bremsen zum anderen Ende. Bei jedem Mitspieler rechnet das eigene Bild, das Ziel kommt vom Host.
+func _roll(delta: float) -> void:
+	var from := Station.car_at(false, _car.track)
+	var to := Station.car_at(true, _car.track)
+	var far := from.distance_to(to)
+	var at: float = _car.x * float(_car.get("far", far))          # das Gleis kann inzwischen länger sein
+	_car.far = far
+	var goal := far if site.field.lifts[0] else 0.0
+	var speed: float = _car.get("speed", 0.0)
+	var left := goal - at
+	var most := minf(Station.CAR_SPEED, sqrt(2.0 * 5.0 * absf(left))) * signf(left)
+	speed = move_toward(speed, most, 5.0 * delta) if absf(left) > 0.02 else 0.0
+	if absf(left) <= 0.02:
+		at = goal
+	at = clampf(at + speed * delta, 0.0, far)
+	_car.speed = speed
+	_car.x = at / far
+	(_car.deck as Node3D).position = from.lerp(to, _car.x)
+	_car.sound.move(absf(speed) / Station.CAR_SPEED)
+	for w: Node3D in _car.wheels:
+		w.global_rotate(Vector3.BACK, speed * delta / 0.17 * (1.0 if to.x < from.x else -1.0))
+	(_car.lever as Node3D).rotation.z = 0.28 * sin(at * 1.4)
+
+
 func _physics_process(delta: float) -> void:
+	if not _car.is_empty():
+		_roll(delta)
 	for i in _lifts.size():
-		var goal := Field.DECK - 0.04 if site.field.lifts[i] else 0.08
+		var goal := _lift_goal(1 if site.plan.kind == Plan.STATION else i)
 		if absf(_lifts[i].position.y - goal) > 0.001:
 			_lifts[i].position.y = move_toward(_lifts[i].position.y, goal, LIFT_SPEED * delta)
+	game.player.on_lift = lift_under(game.player.global_position)
 
 
 func _build_mark() -> Node3D:
@@ -430,6 +607,8 @@ func _process(delta: float) -> void:
 		return
 	var night := World.is_night(site.clock)
 	if night != _night or _shine != float(night):
+		if night != _night:
+			get_tree().call_group("night", "set_visible", night)
 		_night = night
 		_shine = move_toward(_shine, float(night), delta)
 		for v: Dictionary in _views.values():
@@ -531,23 +710,27 @@ var _grips: Array[Arm] = []
 
 # --- Kran ---
 
-const TOWER := 17.0
-const TRAVEL := 13.8               ## Höhe der Last beim Schwenken
+const TOWER := 17.0                ## so hoch ist er mindestens, über hohen Gebäuden höher
+const HANG := 3.2                  ## so tief unter dem Ausleger hängt die Last beim Schwenken
+var _tower := TOWER
 var _crane := {}                   ## {jib, trolley, rope, hook, load, mark, sound, angle, far, drop}
 
 
 func _build_crane() -> void:
+	_tower = TOWER
+	for p in site.plan.parts:          # die Last schwenkt über alles hinweg
+		_tower = maxf(_tower, ceilf(p.xform.origin.y + 1.5 + HANG))
 	var root := Node3D.new()
 	root.position = Field.CRANE
 	add_child(root)
 	var mast := MeshKit.new()
 	for x: float in [-0.45, 0.45]:
 		for z: float in [-0.45, 0.45]:
-			mast.box(Vector3(x, TOWER * 0.5, z), Vector3(0.10, TOWER, 0.10), Basis(), 0.01)
-	var n := 14
+			mast.box(Vector3(x, _tower * 0.5, z), Vector3(0.10, _tower, 0.10), Basis(), 0.01)
+	var n := roundi(_tower / 1.2)
 	for i in n:
-		var y := TOWER * i / n
-		var up := TOWER / n
+		var y := _tower * i / n
+		var up := _tower / n
 		for k in 4:
 			var turn := Basis(Vector3.UP, k * PI * 0.5)
 			mast.tube(PackedVector3Array([turn * Vector3(-0.45, y, 0.45), turn * Vector3(0.45, y + up, 0.45)]), 0.022, 6)
@@ -557,20 +740,21 @@ func _build_crane() -> void:
 	base.box(Vector3(0, 0.20, 0), Vector3(2.4, 0.40, 2.4), Basis(), 0.03)
 	_show(root, base.mesh(), Mats.graphite())
 	_body(root, Vector3(0, 0.20, 0), Vector3(2.4, 0.40, 2.4), 1)
-	_body(root, Vector3(0, TOWER * 0.5, 0), Vector3(1.0, TOWER, 1.0), 1)
+	_body(root, Vector3(0, _tower * 0.5, 0), Vector3(1.0, _tower, 1.0), 1)
 	var jib := Node3D.new()                 # zeigt nach -z
-	jib.position.y = TOWER
+	jib.position.y = _tower
 	root.add_child(jib)
 	var arm := MeshKit.new()
-	var long := Field.CRANE_FAR + 1.0
+	var long := site.field.crane_far() + 1.0
+	var bays := roundi(long / 1.5)
 	for x: float in [-0.40, 0.40]:
 		arm.box(Vector3(x, 0.10, -long * 0.5), Vector3(0.09, 0.09, long), Basis(), 0.01)
 		arm.box(Vector3(x, 0.10, 4.0), Vector3(0.09, 0.09, 8.0), Basis(), 0.01)
 	arm.box(Vector3(0, 0.95, -long * 0.5), Vector3(0.09, 0.09, long), Basis(), 0.01)
-	for i in 26:
-		var a := -long * i / 26.0
-		var b := -long * (i + 0.5) / 26.0
-		var c := -long * (i + 1) / 26.0
+	for i in bays:
+		var a := -long * i / bays
+		var b := -long * (i + 0.5) / bays
+		var c := -long * (i + 1) / bays
 		for x: float in [-0.40, 0.40]:
 			arm.tube(PackedVector3Array([Vector3(x, 0.10, a), Vector3(0, 0.95, b), Vector3(x, 0.10, c)]), 0.020, 6)
 	arm.tube(PackedVector3Array([Vector3(0, 0.1, 0), Vector3(0, 3.4, 0)]), 0.10, 8)
@@ -606,7 +790,7 @@ func _build_crane() -> void:
 	var sound := MoveSound.new()
 	hook.add_child(sound)
 	sound.setup(game.sounds, "crane_loop")
-	_crane = {"jib": jib, "trolley": trolley, "rope": rope, "hook": hook, "load": load, "mark": mark, "sound": sound, "angle": 0.6, "far": 8.0, "high": TRAVEL, "kind": -1}
+	_crane = {"jib": jib, "trolley": trolley, "rope": rope, "hook": hook, "load": load, "mark": mark, "sound": sound, "angle": 0.6, "far": 8.0, "high": _tower - HANG, "kind": -1}
 
 
 ## Wo der Haken gerade hingehört, in der Welt: beim Regal am Lager warten, heben, schwenken, ablassen und wieder zurück
@@ -625,7 +809,7 @@ func _hook_goal(c: Dictionary) -> Vector3:
 		k = c.t / idle
 	k = clampf(k, 0.0, 1.0)
 	var turn := smoothstep(0.18, 0.68, k)
-	var high := maxf(a.lerp(b, turn).y, lerpf(a.y, TRAVEL, smoothstep(0.0, 0.22, k)) if k < 0.5 else lerpf(TRAVEL, b.y, smoothstep(0.62, 0.98, k)))
+	var high := maxf(a.lerp(b, turn).y, lerpf(a.y, _tower - HANG, smoothstep(0.0, 0.22, k)) if k < 0.5 else lerpf(_tower - HANG, b.y, smoothstep(0.62, 0.98, k)))
 	var from := Vector2(a.x - Field.CRANE.x, a.z - Field.CRANE.z)
 	var to := Vector2(b.x - Field.CRANE.x, b.z - Field.CRANE.z)
 	var way := Vector2.from_angle(lerp_angle(from.angle(), to.angle(), turn)) * maxf(2.0, lerpf(from.length(), to.length(), turn))
@@ -637,7 +821,7 @@ func _move_crane(delta: float) -> void:
 		return
 	var c := site.field.crane
 	_crane.mark.visible = not c.is_empty()
-	var goal := Vector3(Field.CRANE.x + 2.0, TRAVEL, Field.CRANE.z - 9.0)
+	var goal := Vector3(Field.CRANE.x + 2.0, _tower - HANG, Field.CRANE.z - 9.0)
 	if not c.is_empty():
 		_crane.mark.global_transform = c.at
 		goal = _hook_goal(c)
@@ -782,10 +966,11 @@ func _move_bot(b: Dictionary, v: Dictionary, delta: float) -> void:
 	r.velocity = Basis(Vector3.UP, -v.yaw) * Vector3(moved.x, 0, moved.z) / BOT_SIZE + Vector3(0, moved.y, 0)
 	var part: Plan.Part = site.plan.parts[b.part] if working else null
 	var floats := working and not Field.stands(part)
-	r.climbing = working and Field.hangs(part, site.plan.kind)
+	r.climbing = working and Field.hangs(part, site.plan.kind, b.act)
 	r.grounded = not (floats or r.climbing or now[2].x > 0.0)
 	r.hover = floats
 	r.thrust = 0.35 if floats else now[2].y
+	r.ledge = now.slice(3)
 	v.jet.fly(floats or now[2].x > 0.0 and r.thrust > 0.05, r.thrust)
 	r.animate(delta)
 
@@ -831,12 +1016,19 @@ func _invite(nr: int) -> void:
 	var r := Robot.new(Robot.COLORS[[4, 5, 7][nr % 3]])
 	r.scale = Vector3.ONE * [0.95, 0.88, 0.78][nr % 3]
 	add_child(r)
-	r.global_position = Vector3(3.0 + nr, 0, 30.0)
-	_guests.append({"robot": r, "goal": 0, "path": PackedVector3Array(), "far": 0.0, "rest": 0.5 + nr * 4.0, "yaw": 0.0})
+	var start: int = [2, 4, 3][nr % 3]            # am Bahnhof hinter dem Gebäude, sonst hinter dem Lager
+	r.global_position = _path_point(start) if site.plan.kind == Plan.STATION else Vector3(3.0 + nr, 0, 30.0)
+	_guests.append({"robot": r, "node": start, "last": -1, "path": PackedVector3Array(), "far": 0.0, "rest": 0.5 + nr * 4.0, "yaw": 0.0})
 	var on := {}
 	for u in Robot.VISIBLE:
 		on[u] = false
 	r.equip(on, [0, 0, 0])
+
+
+func _path_point(nr: int) -> Vector3:
+	var at := Station.TO * Vector3(Station.WALKS[nr].x, 0, Station.WALKS[nr].y)
+	at.y = Station.deck(site, at)
+	return at
 
 
 ## Sie schlendern ums Haus, bleiben stehen und schauen. In fertigen Räumen gehen sie auch hinein.
@@ -844,14 +1036,20 @@ func _move_guests(delta: float) -> void:
 	for g: Dictionary in _guests:
 		var r: Robot = g.robot
 		var before := r.global_position
-		var look := Vector3(0, 1.8, 0) - before
+		var look := (site.plan.center if site.plan.kind == Plan.STATION else Vector3.ZERO) + Vector3(0, 1.8, 0) - before
 		if g.rest > 0.0:
 			g.rest -= delta
 			if g.rest <= 0.0:
 				var spots := [Vector3(-4.9, 0, 6.2), Vector3(4.9, 0, 6.2), Vector3(5.0, 0, -5.2), Vector3(-5.0, 0, -5.2), Vector3(1.5, 0, 18.0), Vector3(-0.6, 0, 19.0)]
 				if site.stage >= 3 and site.plan.kind == Plan.HOUSE:
 					spots.append_array([Vector3(0.0, Plan.FLOOR, 0.8), Vector3(-1.2, Plan.FLOOR, -1.6)])
-				g.path = site.field.route(before, spots[randi() % spots.size()] + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)))
+				if site.plan.kind == Plan.STATION:         # nur auf festem Boden, immer von Punkt zu Punkt
+					var to := Station.stroll(site, g.node, g.last)
+					g.last = g.node
+					g.node = to
+					g.path = PackedVector3Array([before, _path_point(to)])
+				else:
+					g.path = site.field.route(before, spots[randi() % spots.size()] + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)))
 				g.far = 0.0
 		else:
 			g.far += delta * 1.25
@@ -860,6 +1058,11 @@ func _move_guests(delta: float) -> void:
 			look = now[1]
 			if now[1] == Vector3.ZERO:
 				g.rest = randf_range(5.0, 12.0)
+				if site.plan.kind == Plan.STATION and randf() < 0.6:
+					g.rest = 0.05            # meist schlendern sie gleich weiter
+		if site.plan.kind == Plan.STATION:           # Auch wer steht, kommt auf neuen Boden hinauf, statt darin zu stecken.
+			var y := Station.deck(site, r.global_position)
+			r.global_position.y = move_toward(before.y, y, delta * 1.6) if absf(y - before.y) < 0.3 else y
 		var v := (r.global_position - before) / maxf(delta, 0.001)
 		if Vector2(look.x, look.z).length() > 0.05:
 			g.yaw = lerp_angle(g.yaw, atan2(-look.x, -look.z), 1.0 - exp(-delta * 4.0))

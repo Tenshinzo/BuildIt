@@ -30,6 +30,8 @@ var walked := 0.0
 var auto_move := Vector2.ZERO  ## für die Testläufe
 var pushing := false             ## schiebt den Stahlwagen, setzt auch gear.gd
 var hauling := false             ## trägt eine Materialkiste, setzt gear.gd
+var bearing := false             ## trägt ein Dekostück, setzt railway.gd
+var aloft := false               ## und zwar über dem Kopf
 var loaded := false              ## trägt gerade sichtbar Glas oder Stahl, setzt panes.gd
 var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
 var hand := Vector3.INF        ## wo die rechte Hand das Werkzeug hält, für den Schatten
@@ -67,6 +69,8 @@ var rifle := false             ## hat das Schubsgewehr in der Hand, setzt prank.
 var zoom := 0.0                ## Blick durchs Zielfernrohr, 0 bis 1, setzt prank.gd
 var settling := false          ## nach dem Chat: Tasten vom Tippen zählen erst wieder, wenn alle losgelassen sind
 var on_air := false            ## spricht gerade ins Funkgerät, setzt main.gd
+var on_lift := -1              ## steht auf der Platte eines Aufzugs, setzt gear.gd
+var smoking := false           ## steht schon lange still und raucht eine, setzt main.gd
 var _soft := 0.0               ## geschubst: so lange tut kein Sturz weh und das Glas bleibt heil. Läuft nur am Boden ab.
 var toss := 0.0                ## wirft gerade Material
 var auto_jet := false          ## für die Testläufe
@@ -98,7 +102,7 @@ func _ready() -> void:
 	c.position.y = 0.89
 	add_child(c)
 	collision_layer = 0
-	collision_mask = 1
+	collision_mask = 1 | Gear.CAR_LAYER
 	floor_max_angle = deg_to_rad(50)
 	floor_snap_length = 0.25
 	cam.top_level = true
@@ -108,12 +112,14 @@ func _ready() -> void:
 	cam.far = 400.0
 	add_child(cam)
 	lamp.light_color = Color(1.0, 0.87, 0.68)
-	lamp.light_energy = 9.0
-	lamp.spot_angle = 27.0
+	lamp.light_energy = 1.0              # nachts ist die Belichtung hoch: mehr blendet und wäre heller als der Tag
+	lamp.spot_angle = 36.0
+	lamp.spot_angle_attenuation = 0.35   # weicher Rand
 	lamp.spot_range = 24.0
-	lamp.spot_attenuation = 0.9
+	lamp.spot_attenuation = 0.5          # nah nicht grell, weiter weg noch hell genug
+	lamp.light_specular = 0.3
 	lamp.shadow_enabled = true
-	lamp.light_volumetric_fog_energy = 0.7
+	lamp.light_volumetric_fog_energy = 0.5
 	lamp.position = Vector3(0.0, 0.16, 0.05)
 	lamp.visible = false
 	lamp.shadow_caster_mask &= ~BodyShadow.LAYER
@@ -154,7 +160,7 @@ func speed() -> float:
 	var v := WALK * (1.1 if site.has(pid, "m0") else 1.0)
 	if site.has(pid, "m1") and Keys.down("sprint"):
 		v *= 1.5
-	if hauling or pushing:
+	if hauling or pushing or bearing:
 		v = minf(v, WALK) * 0.75
 	elif site.paired(pid):         # im Gleichschritt mit dem anderen
 		v = WALK
@@ -232,21 +238,27 @@ func _physics_process(delta: float) -> void:
 	if air and is_on_floor() and _top - global_position.y > FALL:
 		stun = clampf(1.6 + (_top - global_position.y) * 0.35, 2.4, 4.0)
 		crashed.emit(_top - global_position.y)
-	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	var moved := Vector2(global_position.x - before.x, global_position.z - before.z)
+	if is_on_floor():                # auf der Draisine zählt nur, was man selbst geht
+		moved -= Vector2(get_platform_velocity().x, get_platform_velocity().z) * delta
+	_walk(moved.length())
+	# Auf der Baustelle bleiben
+	var c := Vector2(global_position.x, global_position.z) - World.middle
+	if c.length() > World.radius - 8.0:
+		c = c.limit_length(World.radius - 8.0) + World.middle
+		global_position = Vector3(c.x, global_position.y, c.y)
+	if global_position.y < -5.0:
+		global_position = World.DEPOT
+		_top = global_position.y
+
+
+func _walk(moved: float) -> void:
 	walked += moved
 	if is_on_floor():
 		_stride += moved
 		if _stride > 1.9:
 			_stride = 0.0
 			stepped.emit()
-	# Auf der Baustelle bleiben
-	var c := Vector2(global_position.x, global_position.z - 10.0)
-	if c.length() > World.RADIUS - 8.0:
-		c = c.limit_length(World.RADIUS - 8.0)
-		global_position = Vector3(c.x, global_position.y, c.y + 10.0)
-	if global_position.y < -5.0:
-		global_position = World.DEPOT
-		_top = global_position.y
 
 
 ## Zu zweit tragen: Wer wegläuft, wird gebremst, und beide rücken sanft auf den richtigen Abstand.

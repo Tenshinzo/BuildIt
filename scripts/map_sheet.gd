@@ -15,6 +15,12 @@ var _shapes: Array = []          ## je Bauteil die vier Ecken im Grundriss
 
 func _ready() -> void:
 	size = SIZE
+	measure()
+
+
+## Grundrisse aller Bauteile, neu nach einem Wechsel der Baustelle
+func measure() -> void:
+	_shapes.clear()
 	for p: Plan.Part in game.plan.parts:
 		var x := p.xform
 		var h := p.size * 0.5

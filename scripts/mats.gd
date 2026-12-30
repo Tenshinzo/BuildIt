@@ -12,10 +12,37 @@ const BUILD := {
 	&"oak": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "vary": 0.10}],
 	&"offcut": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "vary": 0.0, "carried": true}],
 	&"rubble": ["plain", {"scale": 0.7, "normal_strength": 0.7, "base": Color(0.66, 0.68, 0.70), "calm": 0.8, "rough_mul": 1.05, "vary": 0.0, "carried": true}],
+	&"walnut": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.43, 0.29, 0.19), "calm": 0.62, "rough_mul": 0.8, "vary": 0.08}],
+	&"mahogany": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.55, 0.29, 0.19), "calm": 0.70, "rough_mul": 0.7, "vary": 0.06}],
+	&"maple": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.90, 0.75, 0.54), "calm": 0.80, "rough_mul": 0.8, "vary": 0.06}],
+	&"limestone": ["plain", {"scale": 0.7, "normal_strength": 0.7, "base": Color(0.83, 0.77, 0.66), "calm": 0.8, "rough_mul": 1.0, "vary": 0.07}],
 	&"steel": ["plain", {"scale": 0.8, "base": Color(0.30, 0.345, 0.40), "calm": 0.95, "rough_mul": 0.62, "normal_strength": 0.35, "vary": 0.05, "age": 0.04}],
+	&"iron": ["plain", {"scale": 0.8, "base": Color(0.115, 0.13, 0.145), "calm": 0.96, "rough_mul": 0.6, "normal_strength": 0.3, "vary": 0.03, "age": 0.04}],
+	&"gravel": ["gravel", {"scale": 0.625, "normal_strength": 1.4, "tint": Color(1.18, 1.17, 1.15), "age": 0.15, "vary": 0.05}],
+	&"pebble": ["plain", {"scale": 1.6, "normal_strength": 1.0, "base": Color(0.40, 0.385, 0.365), "calm": 0.55, "rough_mul": 1.1, "age": 0.15, "vary": 0.16}],
 	&"slate": ["plain", {"scale": 0.9, "base": Color(0.20, 0.215, 0.24), "calm": 0.95, "rough_mul": 0.9, "normal_strength": 0.5, "vary": 0.12, "age": 0.05}],
 	&"slate_plain": ["plain", {"scale": 1.0, "base": Color(0.14, 0.15, 0.17), "calm": 1.0, "rough_mul": 0.7, "normal_strength": 0.2, "age": 0.05}],
 }
+
+## Oberflächen, die ein Modell selbst mitbringt (MeshKit.tone). So hat ein einziges Teil mehrere Hölzer, Lack und Messing
+## und braucht trotzdem nur einen Zeichenaufruf. Der Alphawert sagt dem Shader, was es ist.
+const STAIN := 0.8               ## gebeiztes Holz, die Maserung bleibt
+const LACQUER := 0.6             ## Lack, Leder, Papier, Glasur
+const VEINED := 0.4              ## polierter Marmor
+const METAL := 0.2
+const WALNUT := Color(0.40, 0.27, 0.18, STAIN)
+const MAHOGANY := Color(0.52, 0.27, 0.18, STAIN)
+const HONEY := Color(0.86, 0.70, 0.48, STAIN)
+const EBONY := Color(0.20, 0.16, 0.14, STAIN)
+const GREEN := Color(0.16, 0.31, 0.26, LACQUER)
+const CREAM := Color(0.90, 0.86, 0.76, LACQUER)
+const OXBLOOD := Color(0.45, 0.13, 0.11, LACQUER)
+const LEATHER := Color(0.48, 0.29, 0.17, LACQUER)
+const SOOT := Color(0.13, 0.14, 0.14, LACQUER)
+const WHITE_MARBLE := Color(0.91, 0.90, 0.87, VEINED)
+const GREEN_MARBLE := Color(0.20, 0.30, 0.26, VEINED)
+const BRASS := Color(0.90, 0.70, 0.40, METAL)
+const CAST := Color(0.30, 0.31, 0.32, METAL)
 
 static var _cache := {}
 
@@ -61,6 +88,19 @@ static func glass() -> ShaderMaterial:
 		m.shader = load("res://shaders/glass.gdshader")
 		_cache["glass"] = m
 	return _cache["glass"]
+
+
+## Klares Fensterglas, das Glas des Hauses ist ein buntes Fenster
+static func clear() -> StandardMaterial3D:
+	if not _cache.has("clear"):
+		var m := StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.62, 0.78, 0.80, 0.18)
+		m.roughness = 0.06
+		m.metallic_specular = 0.6
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_cache["clear"] = m
+	return _cache["clear"]
 
 
 static func metal(rough: float, color: Color) -> StandardMaterial3D:

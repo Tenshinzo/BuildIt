@@ -37,7 +37,7 @@ func _ready() -> void:
 	for i in 5:
 		s.play("step_grass"); await _wait(0.45)
 	check(await _stand(Vector3(0, 0.05, 12)) == "step_path", "Weg klingt nach Kies")
-	check(await _stand(Vector3(4.0, 0.05, 0)) == "step_path", "Erde am Haus klingt nach Kies")
+	check(await _stand(Vector3(4.0, 0.05, 0)) == "step_stone", "Beton am Haus klingt nach Stein")
 	for i in 5:
 		s.play("step_path"); await _wait(0.45)
 	for m in 3:

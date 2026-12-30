@@ -3,7 +3,7 @@ extends PanelContainer
 ## Startbildschirm und Mehrspieler-Fenster: Name und Helm, Baustellen, Beitreten, Freunde einladen.
 ## Zeigt nur an und meldet Wünsche über Signale, die Arbeit macht main.gd.
 
-signal play(what: Dictionary)      ## {"load": id}, {"new": Name}, {"code": …} oder {"address": …, "port": …}
+signal play(what: Dictionary)      ## {"load": id}, {"new": Name, "kind": Bauplan}, {"code": …} oder {"address": …, "port": …}
 signal profile_changed
 signal settings
 signal voice                       ## Einstellungen zum Sprachchat
@@ -235,7 +235,7 @@ func _main() -> void:
 		var b := _button("Continue  “%s”" % Net.clean(str(recent.name), 30), func() -> void: play.emit({"load": recent.id}))
 		UiKit.primary(b)
 	else:
-		UiKit.primary(_button("Start building", func() -> void: play.emit({"new": "My first house"})))
+		UiKit.primary(_button("Start building", show_page.bind("pick")))
 	_button("Building sites", show_page.bind("worlds"))
 	_button("Join friends", show_page.bind("join"))
 	_button("Tutorial", func() -> void: play.emit({"tutorial": true}))
@@ -262,7 +262,7 @@ func _worlds() -> void:
 		list.add_child(h)
 		var names := (w.people.values() as Array).map(func(p: Dictionary) -> String: return Net.clean(str(p.get("name", "")), Net.NAME_LENGTH))
 		var who := ", ".join(names.slice(0, 4))
-		var b := _button("%s\n%d %% built   |   %s   |   %s" % [Net.clean(str(w.name), 30), roundi(float(w.part) * 100.0), Saves.when(int(w.saved)), who], func() -> void: play.emit({"load": w.id}), h)
+		var b := _button("%s\n%s   |   %d %% built   |   %s   |   %s" % [Net.clean(str(w.name), 30), KINDS.get(str(w.site.get("kind", Plan.HOUSE)), KINDS.house)[0], roundi(float(w.part) * 100.0), Saves.when(int(w.saved)), who], func() -> void: play.emit({"load": w.id}), h)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 17)
@@ -279,14 +279,64 @@ func _worlds() -> void:
 			Saves.discard(w.id)
 			show_page("worlds")
 			say("“%s” is in the recycle bin" % Net.clean(str(w.name), 30)))
-	var h := _line()
-	var e := _field(h, "", "Name of a new site", 30)
-	var start := func(_t := "") -> void:
-		var n := Net.clean(e.text, 30)
-		play.emit({"new": n if n else "New site"})
-	e.text_submitted.connect(start)
-	_button("Create", start, h)
+	UiKit.primary(_button("New building site", show_page.bind("pick")))
 	_button("Back", show_page.bind("main"))
+
+
+## Die Baustellen zur Auswahl: Kennung -> [Name, Dauer, Beschreibung]
+const KINDS := {
+	"house": ["Small house", "About 1 hour", "Stone, oak and slate. Walls, a roof to climb on, stained glass and a small steel carport."],
+	"station": ["Train station", "About 4 to 5 hours so far", "A long, old-fashioned station of stone and wood. Two platforms, track 1 with a handcar, and the station building. The rest follows in later updates."],
+}
+
+
+## Welches Bauwerk? Ein Klick auf eine Karte fängt an.
+func _pick() -> void:
+	_title("Choose a building site", "Each site keeps its own money and upgrades. You can work on as many as you like.")
+	var h := _line()
+	var l := UiKit.label("Name", 19)
+	l.custom_minimum_size.x = 90
+	h.add_child(l)
+	var e := _field(h, "", "Name of the site (optional)", 30)
+	var cards := _line()
+	cards.add_theme_constant_override("separation", 14)
+	for kind: StringName in Plan.SITES:
+		var q: Array = KINDS[String(kind)]
+		var b := UiKit.button("")
+		b.name = String(kind)
+		b.custom_minimum_size = Vector2(350, 392)
+		b.pressed.connect(func() -> void:
+			var n := Net.clean(e.text, 30)
+			play.emit({"new": n if n else _fresh_name(q[0]), "kind": kind}))
+		var v := VBoxContainer.new()
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 14)
+		v.add_theme_constant_override("separation", 7)
+		b.add_child(v)
+		var t := TextureRect.new()
+		t.texture = load("res://textures/site_%s.webp" % kind)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		t.custom_minimum_size = Vector2(322, 200)
+		v.add_child(t)
+		v.add_child(UiKit.sign_label(q[0], 28, UiKit.BRASS))
+		v.add_child(UiKit.label(q[1], 18, UiKit.GOOD))
+		v.add_child(UiKit.wrap(q[2], 16, UiKit.PAPER, 322))
+		for c: Control in v.get_children():
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cards.add_child(b)
+	_button("Back", show_page.bind("main"))
+
+
+## "Train station", beim zweiten Mal "Train station 2"
+static func _fresh_name(base: String) -> String:
+	var taken := Saves.all().map(func(w: Dictionary) -> String: return str(w.name))
+	var n := base
+	var i := 2
+	while n in taken:
+		n = "%s %d" % [base, i]
+		i += 1
+	return n
 
 
 func _join() -> void:
@@ -338,7 +388,7 @@ func _wait() -> void:
 ## Nach dem Vogelhaus
 func _graduate() -> void:
 	_title("Well done!", "You know every tool now. The birdhouse was practice, so its money and upgrades stay here. You can host your own site or join your friends.")
-	UiKit.primary(_button("Build a house", func() -> void: play.emit({"new": "My first house" if Saves.all().is_empty() else "New site"})))
+	UiKit.primary(_button("Choose a building site", show_page.bind("pick")))
 	_button("Start screen", func() -> void: play.emit({}))
 	_button("Look at the birdhouse a little longer", func() -> void: back.emit())
 
@@ -349,7 +399,7 @@ func _friends() -> void:
 		_button("Back to the site", func() -> void: back.emit())
 		return
 	if net.state == Net.SOLO:
-		_title("Friends", "Open this site and up to %d friends can build with you. The money is shared, tools and upgrades belong to the player who buys them." % (Net.MAX_PLAYERS - 1))
+		_title("Friends", "Open this site and up to %d friends can build with you. The money and everything that raises your pay are shared, tools belong to the player who buys them." % (Net.MAX_PLAYERS - 1))
 		_button("Open for friends", func() -> void:
 			say("Opening ...")
 			invite.emit())

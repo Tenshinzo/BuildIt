@@ -22,9 +22,10 @@ signal paid(kind: String, amount: float)       ## Geld, das nicht direkt aus der
 const FORMAT := 1
 const RATE := [[1.0, 1.7, 2.8, 4.5, 7.0], [0.65, 1.0, 1.5, 2.2, 3.4], [0.65, 1.0, 1.5, 2.2, 3.4], [], [1.0, 1.5, 2.3]]     ## Punkte pro Sekunde je Tätigkeit und Stufe
 const TOOL_UPGRADE := [["h2", "h3", "h4", "h5"], ["s2", "s3", "s4", "s5"], ["d2", "d3", "d4", "d5"]]
-const PAY: Array[float] = [0.7, 1.6, 3.5, 7.0, 9.0] ## Muttern pro Punkt, spätere Abschnitte zahlen besser
+const PAY: Array[float] = [0.7, 1.6, 3.5, 7.0, 9.0] ## Muttern pro Punkt am Haus, spätere Abschnitte zahlen besser. Andere Baupläne haben eigene Löhne in wages
 const HEAD_START := 0.35                       ## so weit ist die nächste Schraube nach perfektem Timing schon drin
-const UNIT_SECONDS := 5.0                      ## So lange reicht ein Stück Material
+const USE := 1.35                              ## Grundverbrauch an Stein, Holz und Schrauben, hier nachstellen
+const UNIT_SECONDS := 5.0 / USE                ## So lange reicht ein Stück Material
 const BONUS := 0.5                             ## Bestes Timing: 50 % mehr Tempo
 const BAG := 30
 const COFFEE := 180.0
@@ -53,6 +54,8 @@ var peaceful := false                         ## niemand kann andere schubsen, s
 var panes := {}
 var tally := Tally.new()                       ## Werte für die Tafel am Ende
 var _next_pane := 1
+const FOLLOW := 0.75                           ## Preis eines persönlichen Upgrades, das ein Mitspieler schon hat, als Anteil
+var gold := 0                                 ## so oft wurde die Goldene Kelle gekauft
 var shared := {}                               ## Upgrades, die auf der Baustelle stehen und für alle gelten
 var field := Field.new(self)                   ## Kisten, Lampen, Robos und alles andere, was herumsteht
 var crew := []                                 ## wer gerade da ist, leer heißt alle
@@ -69,15 +72,26 @@ func _init(p: Plan) -> void:
 	done.resize(p.parts.size())
 
 
+## Andere Baustelle, noch ohne Arbeit. Alles, was mit diesem Site-Objekt verbunden ist, bleibt es.
+func replan(p: Plan) -> void:
+	plan = p
+	done.clear()
+	done.resize(p.parts.size())
+	turned.clear()
+	_hands.clear()
+	stage = 0
+	field.forget_plan()
+
+
 func join(pid: int) -> void:
 	if not players.has(pid):
 		players[pid] = _fresh()
 
 
 ## boost: Tempo durch Kaffee, Schwung und Mitspieler. whirl: Schwungrad beim Schrauben, 0 bis 1.
-## gift: geschenktes Material, das noch in der Tasche ist, mit seinem Zuschlag. gold: so oft die Goldene Kelle gekauft.
+## gift: geschenktes Material, das noch in der Tasche ist, mit seinem Zuschlag.
 static func _fresh() -> Dictionary:
-	return {"up": {}, "bag": [0, 0, 0], "left": [0.0, 0.0, 0.0], "gift": [0, 0, 0], "extra": [0.0, 0.0, 0.0], "using": [0.0, 0.0, 0.0], "gold": 0,
+	return {"up": {}, "bag": [0, 0, 0], "left": [0.0, 0.0, 0.0], "gift": [0, 0, 0], "extra": [0.0, 0.0, 0.0], "using": [0.0, 0.0, 0.0],
 		"boost": 1.0, "whirl": 0.0, "coffee": 0.0, "double": 0.0, "drone": 0.0,
 		"flow": 0.0, "last": -100.0, "act": -1, "variety": -100.0, "hits": 0, "snap": -100.0, "snap_part": -1, "told": 1.0}
 
@@ -89,7 +103,7 @@ func present() -> Array:
 # --- Abfragen ---
 
 func has(pid: int, upgrade: String) -> bool:
-	return players[pid].up.has(upgrade) or shared.has(upgrade)
+	return players[pid].up.has(upgrade) or shared.has(upgrade) or Upgrades.BASIC.has(upgrade)
 
 
 func rate(pid: int, act: int) -> float:
@@ -116,7 +130,7 @@ func bundle(pid: int, id: int) -> int:
 ## Sägeblätter für besondere Teile: Bögen und Stein
 func _blade(pid: int, id: int) -> float:
 	var p := plan.parts[id]
-	return (1.4 if p.cut_of(step(id)).get("mode") == &"curve" and has(pid, "sb") else 1.0) * (1.5 if p.material == &"stone" and has(pid, "sd") else 1.0)
+	return (1.4 if p.cut_of(step(id)).get("mode") == &"curve" and has(pid, "sb") else 1.0) * (2.5 if p.kin() == &"stone" and has(pid, "sd") else 1.0)
 
 
 func _bits(pid: int, n: int) -> int:
@@ -135,7 +149,7 @@ func tier(pid: int, act: int) -> int:
 
 ## Muttern pro Punkt an diesem Bauteil
 func pay(pid: int, id: int) -> float:
-	return PAY[plan.parts[id].stage] * plan.pay * (1.0 + Upgrades.sum(self, pid, {"e1": 0.10, "e2": 0.15, "e3": 0.25, "e4": 0.25, "e5": 0.30}) + 0.05 * players[pid].gold)
+	return plan.wages[plan.parts[id].stage] * plan.pay * (1.0 + Upgrades.sum(self, pid, {"e1": 0.10, "e2": 0.15, "e3": 0.25, "e4": 0.25, "e5": 0.30}) + 0.05 * gold)
 
 
 ## Zuschläge, die von der Arbeit selbst abhängen
@@ -149,10 +163,17 @@ func minute_wage() -> float:
 	return 60.0 * earned / busy_for if busy_for > 5.0 else 0.0
 
 
+## Hat ein anderer in diesem Spielstand das persönliche Upgrade schon? Auch wer gerade nicht da ist, zählt.
+func follows(pid: int, id: String) -> bool:
+	return players.keys().any(func(other: int) -> bool: return other != pid and players[other].up.has(id))
+
+
 func price(pid: int, id: String) -> float:
 	var full: float = Upgrades.find(id).price
 	if id == "eg":
-		full *= pow(1.5, players[pid].gold)
+		full *= pow(1.5, gold)
+	if follows(pid, id):
+		full = roundf(full * FOLLOW / 10.0) * 10.0
 	return floorf(full * (0.9 if id != "er" and has(pid, "er") else 1.0))
 
 
@@ -194,7 +215,7 @@ func add(pid: int, material: int, count: int) -> void:
 
 ## Beide Hände voll: Glas, Stahl, Kiste oder Stahlwagen
 func busy(pid: int) -> bool:
-	return carrying(pid) >= 0 or field.hands(pid) >= 0
+	return carrying(pid) >= 0 or field.hands(pid) >= 0 or field.freight.carried(pid) >= 0
 
 
 ## Hat hier gerade jemand selbst Hand angelegt?
@@ -470,9 +491,26 @@ func twins(pid: int, id: int) -> Array[int]:
 func _neighbours(id: int) -> Array[int]:
 	var out: Array[int] = []
 	for p in plan.parts:
-		if p.id != id and is_open(p.id) and act(p.id) == Plan.HAMMER and p.xform.origin.distance_to(plan.parts[id].xform.origin) < NEXT_TO:
+		if p.id != id and is_open(p.id) and act(p.id) == Plan.HAMMER and (p.xform.origin.distance_to(plan.parts[id].xform.origin) < NEXT_TO or _touching(p, plan.parts[id])):
 			out.append(p.id)
 	return out
+
+
+## Liegen zwei Teile Kante an Kante? Bei großen Platten und Steinen sind die Mitten dafür zu weit auseinander. Nur über Eck zählt nicht.
+static func _touching(a: Plan.Part, b: Plan.Part) -> bool:
+	if a.xform.origin.distance_to(b.xform.origin) > (a.size.length() + b.size.length()) * 0.5 + 0.1:
+		return false
+	for q: Array in [[a, b], [b, a]]:
+		var box: AABB = (q[0].xform.affine_inverse() * q[1].xform) * AABB(q[1].size * -0.5, q[1].size)
+		var beside := 0
+		for i in 3:
+			var gap: float = maxf(box.position[i] - q[0].size[i] * 0.5, -q[0].size[i] * 0.5 - box.end[i])
+			if gap > 0.1:
+				return false
+			beside += int(gap > -0.03)
+		if beside > 1:
+			return false
+	return true
 
 
 ## Arbeit eines Robos für seinen Besitzer
@@ -802,18 +840,18 @@ func _check_stage() -> void:
 
 ## Am Haus stehen die Gerüste nur, solange am Dach gebaut wird.
 func scaffold() -> bool:
-	return plan.kind == Plan.HOUSE and stage == 2 or plan.kind == Plan.TEST
+	return plan.kind in Plan.SITES and stage == 2 or plan.kind == Plan.TEST
 
 
 ## Das Gerüst ist weg: Was darauf stand, kommt heil auf den Boden.
 func _clear_scaffold() -> void:
-	if plan.kind != Plan.HOUSE or stage < 3:
+	if plan.kind not in Plan.SITES or stage < 3:
 		return
 	field.clear_scaffold()
 	for id: int in panes:
 		var at: Vector3 = panes[id].at.origin
-		if panes[id].by == 0 and Field.on_scaffold(at):
-			pane_sink(id, Vector3(at.x, 0, at.z))
+		if panes[id].by == 0 and field.on_scaffold(at):
+			pane_sink(id, Vector3(at.x, field.ground(at), at.z))
 
 
 func take(pid: int, material: int, count := 1) -> int:
@@ -1169,9 +1207,9 @@ func buy(pid: int, id: String) -> bool:
 func _own(pid: int, id: String) -> void:
 	if Upgrades.find(id).get("shared", false):
 		shared[id] = true
+		gold += int(id == "eg")
 	else:
 		players[pid].up[id] = true
-		players[pid].gold += int(id == "eg")
 	field._roster = 0.0          # Robos kommen gleich
 	player_changed.emit(pid)
 	bought.emit(pid, id)
@@ -1187,9 +1225,11 @@ func request(pid: int, what: StringName, a: Array) -> void:
 		&"put_back": [TYPE_INT, TYPE_INT], &"give": [TYPE_INT, TYPE_INT, TYPE_INT], &"buy": [TYPE_STRING],
 		&"pane_take": [TYPE_INT], &"pane_lift": [TYPE_INT], &"pane_drop": [TYPE_TRANSFORM3D, TYPE_FLOAT], &"pane_return": [], &"pane_break": [TYPE_TRANSFORM3D], &"pane_set": [TYPE_INT], &"pane_join": [TYPE_INT], &"pane_leave": [],
 		&"weld": [TYPE_INT, TYPE_INT, TYPE_FLOAT, TYPE_FLOAT], &"spot_weld": [TYPE_INT, TYPE_INT], &"coffee": [], &"run_on": [TYPE_INT, TYPE_INT]}
-	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"stow": [TYPE_INT], &"unstow": [TYPE_INT, TYPE_INT], &"set_crane": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
-		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}
+	var things := {&"place": [TYPE_INT, TYPE_TRANSFORM3D], &"grab": [TYPE_INT], &"set_auto": [TYPE_INT, TYPE_BOOL], &"let_go": [TYPE_TRANSFORM3D], &"stow": [TYPE_INT], &"rack_cart": [TYPE_INT, TYPE_INT], &"unstow": [TYPE_INT, TYPE_INT], &"set_crane": [TYPE_TRANSFORM3D], &"unload": [TYPE_INT, TYPE_INT, TYPE_INT], &"fill": [TYPE_INT, TYPE_INT, TYPE_INT],
+		&"set_zip": [TYPE_VECTOR3, TYPE_VECTOR3], &"call_lift": [TYPE_INT], &"swing": [TYPE_INT], &"order": [TYPE_VECTOR3], &"call_drone": [TYPE_INT, TYPE_INT], &"unroll": [TYPE_TRANSFORM3D], &"roll_up": []}
+	var deco := {&"order_deco": [TYPE_INT, TYPE_INT], &"take_deco": [TYPE_INT], &"put_deco": [TYPE_INT], &"drop_deco": [TYPE_TRANSFORM3D]}
 	kinds.merge(things)
+	kinds.merge(deco)
 	if not kinds.has(what) or a.map(func(v: Variant) -> int: return typeof(v)) != kinds[what]:
 		return
 	var material: int = {&"take": 0, &"put_back": 0, &"give": 1, &"unload": 1, &"fill": 1, &"call_drone": 1}.get(what, -1)
@@ -1198,7 +1238,9 @@ func request(pid: int, what: StringName, a: Array) -> void:
 	for v: Variant in a:             # Mengen und Nummern sind nie negativ
 		if v is int and v < 0:
 			return
-	if things.has(what):
+	if deco.has(what):
+		field.freight.callv(what, [pid] + a)
+	elif things.has(what):
 		field.callv(what, [pid] + a)
 	else:
 		callv(what, [pid] + a)
@@ -1265,8 +1307,8 @@ func to_dict() -> Dictionary:
 	var who := {}
 	for pid: int in players:
 		var p: Dictionary = players[pid]
-		who[str(pid)] = {"up": p.up.keys(), "bag": p.bag.duplicate(), "left": p.left.duplicate(), "gold": p.gold}
-	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "turns": _named(pack_turns(turned.keys())), "money": money, "clock": clock, "shared": shared.keys(), "panes": pack_panes(), "field": field.pack(), "wage": [earned, busy_for], "peaceful": peaceful, "players": who, "tally": tally.pack()}
+		who[str(pid)] = {"up": p.up.keys(), "bag": p.bag.duplicate(), "left": p.left.duplicate()}
+	return {"format": FORMAT, "plan": Plan.VERSION, "kind": String(plan.kind), "done": Array(done), "turns": _named(pack_turns(turned.keys())), "money": money, "clock": clock, "shared": shared.keys(), "gold": gold, "panes": pack_panes(), "field": field.pack(), "wage": [earned, busy_for], "peaceful": peaceful, "players": who, "tally": tally.pack()}
 
 
 ## Schlüssel als Text, wie sie auch aus dem JSON zurückkommen
@@ -1290,7 +1332,18 @@ func from_dict(d: Dictionary) -> bool:
 			points += 1.0        # vor Version 2 gab es das Einsetzen noch nicht
 		if int(d.plan) < 3 and plan.parts[i].was > 0.0:      # Teile, die seit Version 3 länger dauern
 			points *= plan.parts[i].total() / plan.parts[i].was
+		var prior := plan.parts[i].prior
+		if int(d.plan) < 5 and prior > 0.0:
+			points *= plan.parts[i].total() / prior
+		elif int(d.plan) < 6 and plan.parts[i].held > 0.0:
+			points *= plan.parts[i].total() / plan.parts[i].held
+		elif int(d.plan) < 8 and plan.parts[i].last > 0.0:
+			points *= plan.parts[i].total() / plan.parts[i].last
 		done[i] = clampf(points, 0.0, plan.parts[i].total())
+	for i in range(known, plan.parts.size()):          # was zu einem schon fertigen Abschnitt dazukam, ist mit ihm fertig
+		var beside := range(known).filter(func(k: int) -> bool: return plan.parts[k].stage == plan.parts[i].stage)
+		if not beside.is_empty() and plan.parts[i].since > int(d.plan) and beside.all(func(k: int) -> bool: return is_done(k)):
+			done[i] = plan.parts[i].total()
 	turned.clear()
 	_take_turns(d.get("turns", {}))
 	money = float(d.money)
@@ -1298,6 +1351,7 @@ func from_dict(d: Dictionary) -> bool:
 	peaceful = bool(d.get("peaceful", false))
 	players.clear()
 	shared.clear()
+	gold = int(d.get("gold", 0))
 	unpack_panes(d.get("panes", []))
 	var wage: Array = d.get("wage", [0.0, 0.0])
 	earned = float(wage[0])
@@ -1308,7 +1362,13 @@ func from_dict(d: Dictionary) -> bool:
 		var p: Dictionary = d.players[key]
 		var up := {}
 		for u in p.up:
-			if Upgrades.find(str(u)).get("shared", false):       # der Kaffee gehörte früher einem allein
+			var known_one := Upgrades.find(str(u))
+			var less := 0.9 if "er" in p.up and str(u) != "er" else 1.0
+			if Upgrades.BASIC.has(str(u)):           # hat jetzt jeder
+				money += floorf(Upgrades.BASIC[str(u)] * less)
+			elif known_one.get("shared", false):     # Kaffee, Lohn und Karte gehörten früher einem allein
+				if shared.has(str(u)) and str(u) != "eg":        # mehrere hatten es: Die übrigen bekommen ihren Preis zurück
+					money += floorf(known_one.get("was", known_one.price) * less)
 				shared[str(u)] = true
 			else:
 				up[str(u)] = true
@@ -1316,7 +1376,7 @@ func from_dict(d: Dictionary) -> bool:
 		me.up = up
 		me.bag = [int(p.bag[0]), int(p.bag[1]), int(p.bag[2])]
 		me.left = [float(p.left[0]), float(p.left[1]), float(p.left[2])]
-		me.gold = int(p.get("gold", 0))
+		gold += int(p.get("gold", 0))        # Goldene Kellen aller Mitspieler zusammen
 		players[int(key)] = me
 	stage = 0
 	while stage < plan.stages.size() and stage_progress(stage).x == stage_progress(stage).y:

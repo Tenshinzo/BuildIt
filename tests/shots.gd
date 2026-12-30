@@ -18,6 +18,8 @@ func _ready() -> void:
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().use_taa = true
 	Engine.max_fps = 0
+	game.arrival.running = true      # die Zwischensequenz soll nicht dazwischenkommen
+	game.arrival.set_process(false)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	DirAccess.make_dir_recursive_absolute("res://shots")
 	var t0 := Time.get_ticks_msec()
@@ -30,7 +32,7 @@ func _ready() -> void:
 ## Alles bis Abschnitt "stage" fertig und darin "extra" Teile. Schon Gebautes zählt mit.
 func _build(stage: int, extra := 0) -> void:
 	var s: Site = game.site
-	extra -= s.stage_progress(stage).x if stage < 4 and s.stage == stage else 0
+	extra -= s.stage_progress(stage).x if stage < s.plan.stages.size() and s.stage == stage else 0
 	for m in 3:
 		s.players[1].bag[m] = 9999
 	while s.stage < stage or extra > 0:
@@ -47,6 +49,19 @@ func _build(stage: int, extra := 0) -> void:
 			s.push(1, id)
 	for m in 3:
 		s.players[1].bag[m] = 10
+
+
+## Alle Platzhalter voll, dazu ein wartender Zug, mit der Angabe "deco". Mit trains=4 steht auf jedem Gleis einer.
+func _deco() -> void:
+	var f: Freight = game.site.field.freight
+	if not opts.has("deco") or not f.pieces.is_empty():
+		return
+	for k in Freight.SPOTS.size():
+		var c := Freight.choices(k)
+		f.pieces[k + 1] = {"item": c[k % c.size()], "state": Freight.PLACED, "spot": k, "by": 0, "at": Freight.spot_at(game.plan, k)}
+	for k in int(opts.get("trains", "1")):
+		f.pieces[5 + k].state = Freight.RIDING
+		f.trains[k] = {"piece": 5 + k, "t": Freight.ARRIVE}
 
 
 func _open(act: int) -> int:
@@ -158,6 +173,43 @@ func _shot(name: String) -> void:
 				_stand(c + Vector3(0.75, 0, 1.55), c + Vector3(0.0, 1.55, 0.3))
 			else:
 				_stand(c + Vector3(1.5, 0, 2.3), c + Vector3(0, 1.35, 0))
+		"hall":                     # mit kind=test, die ganze Halle mit hall=full
+			_stand(Vector3(1.5, 0.56, -13.5), Vector3(-3.0, 7.5, -30))
+		"hallout":
+			_stand(Vector3(-27, 0, 3), Vector3(0, 7, -22))
+		"station0", "station1", "station2", "station3", "station6":       # mit kind=station: leer, Gleis 1 fertig, Bahnsteige fertig (Gerüst steht), auch das Empfangsgebäude, alles fertig
+			_build(int(name.right(1)))
+			_stand(Station.TO * Vector3(6.2, 0.6, 4.2), Station.TO * Vector3(24, 1.3, 7.0))
+		"roomhall", "roomwait", "roomtickets", "roomnight":       # mit kind=station: die fertigen Säle mit Möbeln und Lampen
+			_build(6)
+			var q: Array = {"roomwait": [Vector3(-4.6, 0.5, 10.3), Vector3(-8, 1.6, 0)], "roomtickets": [Vector3(-4.6, 0.5, 23.8), Vector3(-9.5, 1.7, 30)]}.get(name, [Vector3(-3.4, 0.5, 21.5), Vector3(-8.6, 2.3, 8)])
+			if name == "roomnight":
+				game.site.clock = 0.95
+			game.hud.visible = false
+			game.board.modulate.a = 0.0
+			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
+		# mit kind=station: Bahnsteig 1 und 3 und der Vorplatz vor den Loks am fertigen Bahnhof, mit "deco" steht ein Zug da
+		"platform", "platformnight", "platform3", "platform3night", "court", "courtnight":
+			_build(6)
+			if name.ends_with("night"):
+				game.site.clock = 0.95
+			game.hud.visible = false
+			game.board.modulate.a = 0.0
+			var q: Array = {"platform3": [Vector3(9.0, 0.6, 31.5), Vector3(24, 1.6, 20.0)], "court": [Vector3(3.0, 0.6, 17.0), Vector3(16, 2.4, 17.0)]}.get(name.trim_suffix("night"), [Vector3(5.0, 0.6, 3.6), Vector3(26, 1.6, 7.0)])
+			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
+		# mit kind=station deco: neben der Lok, unter der Rauchfahne und mittendrin
+		"lok", "loknight", "fahne", "fahnenight", "imrauch", "imrauchnight":
+			_build(6)
+			if name.ends_with("night"):
+				game.site.clock = 0.95
+			game.hud.visible = false
+			game.board.modulate.a = 0.0
+			p.set_physics_process(false)
+			var q: Array = {"lok": [Vector3(8.6, 0.6, 5.0), Vector3(14.5, 2.2, 8.0)], "fahne": [Vector3(10.6, 0.6, 5.2), Vector3(13.6, 6.2, 8.2)], "imrauch": [Vector3(13.0, 5.6, 7.7), Vector3(15.6, 7.2, 8.6)]}[name.trim_suffix("night")]
+			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
+		"stationhall":                    # mit kind=station: in der fertigen Halle des Empfangsgebäudes
+			_build(3)
+			_stand(Station.TO * Vector3(-2, 0.2, 30), Station.TO * Vector3(-9, 3.6, 8))
 		"shadow":
 			game.site.clock = 0.60
 			_stand(Vector3(9.0, 0, 20.0), Vector3(9.0, 0, 20.0) - game.world.sun.global_basis.z * Vector3(2.6, 0, 2.6))
@@ -179,6 +231,7 @@ func _shot(name: String) -> void:
 		p.auto_move = Vector2.ZERO
 	if name not in ["shop", "book"]:
 		game.shop.visible = false
+	_deco()
 	for i in 30:
 		await get_tree().process_frame
 	if name in ["hammer", "saw", "plank", "screw", "scaffold"]:
@@ -189,6 +242,15 @@ func _shot(name: String) -> void:
 			p.face(w.cut.pos)
 	if name == "birdnear":
 		game.start.close()
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	for i in 90:
+		await get_tree().process_frame
+	var gs := []
+	for i in 60:
+		await get_tree().process_frame
+		gs.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
+	gs.sort()
+	print("%s GPU %.2f ms" % [name, gs[30]])
 	# Bildrate über eine Sekunde
 	var a := Time.get_ticks_usec()
 	var n := 0

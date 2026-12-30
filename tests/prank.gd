@@ -50,7 +50,7 @@ func _host() -> void:
 	flag("far")
 	await until(func() -> bool: return seen("done"), "Funk geprüft", 30.0)
 	var m := mate("Mia")
-	check(m.radio.received == 0 and m.voice.received == 0, "ohne Funkgerät hört der Host aus der Ferne nichts")
+	check(m.radio.received > 0 and m.voice.received == 0, "der Host hört aus der Ferne über Funk, den hat jeder")
 	await wait(3.0)
 
 

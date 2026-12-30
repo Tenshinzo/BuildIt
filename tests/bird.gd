@@ -92,6 +92,21 @@ func _build() -> void:
 		turn += 1
 		if game.guide.current() == "bench" and not s.has(1, "m0"):
 			await _bench()
+		if game.guide.current() == "lamp" and not game.guide._check.visible:
+			await _wait(4.0)
+			check(game.world.sun.light_energy < 1.0, "Beim Lampenschritt wird es dunkel")
+			await tap(KEY_E)
+			check(p.lamp.visible, "Stirnlampe an")
+			await _wait(0.5)
+			await tap(KEY_E)
+			await _wait(6.0)
+			check(not p.lamp.visible and tips.has("lamp") and game.world.sun.light_energy > 2.0, "Lampe aus, es ist wieder Tag")
+		if game.guide.current() == "radio" and not game.guide._check.visible:
+			key(KEY_Q, true)
+			await _wait(1.0)
+			check(p.on_air, "Walkie-Talkie geht im Tutorial auch allein")
+			key(KEY_Q, false)
+			await _wait(2.0)
 		var id := -1
 		for q in s.plan.parts:
 			if s.is_open(q.id):
@@ -134,5 +149,5 @@ func _build() -> void:
 	var bird: Array = game.get_children().filter(func(n: Node) -> bool: return n is Bird)
 	check(bird.size() == 1 and bird[0].global_position.distance_to(bird[0].perch) < 0.05, "Der Vogel sitzt auf der Stange")
 	check(game.start.visible and game.start.page == "graduate" and not p.active, "Fenster zum Abschluss")
-	for id in ["walk", "supply", "hammer", "saw", "screw", "bird_walls", "bird_roof", "bench"]:
+	for id in ["walk", "supply", "hammer", "saw", "screw", "bird_walls", "lamp", "radio", "bird_roof", "bench"]:
 		check(tips.has(id), "Tutorial-Schritt %s kam" % id)

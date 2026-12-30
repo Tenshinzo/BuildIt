@@ -7,6 +7,7 @@ extends RefCounted
 ## Leerobjekt "Griff": Mitte der Hand, die lokale y-Achse läuft am Griff entlang. "Dreht": was sich bewegt.
 
 const FACE := 0.104
+const THROW := {2: 0.034, 3: 0.046, 4: 0.042}      ## so weit fährt der Kopf der elektrischen Hämmer ins Gehäuse
 const FILES := {
 	0: "Hammer", 1: "Mallet", 2: "Electric_hammer", 3: "Jackhammer", 4: "Impulse_hammer",
 	10: "Saw", 11: "Japanese_saw", 12: "Jigsaw", 13: "Circular_saw", 14: "Laser_saw",
@@ -35,10 +36,71 @@ static func _load(key: int) -> Dictionary:
 	for i: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var moving := hub != null and hub.is_ancestor_of(i)
 		Blend.dress(i.mesh)
-		m.parts.append([i.mesh, _inside(i, hub if moving else scene), moving])
+		var rest := i.mesh
+		if not moving and (key in THROW or key == 21):
+			var cut := _split(i.mesh, key == 21)
+			rest = cut[0]
+			m.parts.append([cut[1], _inside(i, scene), "Spin" if key == 21 else "Head"])
+		m.parts.append([rest, _inside(i, hub if moving else scene), "Spin" if moving else ""])
 	scene.free()
 	_made[key] = m
 	return m
+
+
+## Trennt ab, was sich bewegt, in Blender aber mit dem Gehäuse ein Teil ist: [Rest, Beweglich].
+## Beim Hammer ist es alles, was vorn bis zur Schlagfläche reicht, bei der Ratsche die Klinge samt Rad unten.
+static func _split(mesh: ArrayMesh, blade: bool) -> Array[ArrayMesh]:
+	var axis := 1 if blade else 0
+	var edge := 0.110 if blade else -0.080
+	var names: Array = mesh.get_meta("names")
+	var out: Array[ArrayMesh] = [ArrayMesh.new(), ArrayMesh.new()]
+	var called := [[], []]
+	for f in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(f)
+		var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var least := INF
+		for v in at:
+			least = minf(least, v[axis])
+		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var both := [index, PackedInt32Array()]
+		if least < edge:
+			# Was zusammenhängt, bleibt zusammen. Punkte an derselben Stelle gelten als einer.
+			var same := {}
+			var up := PackedInt32Array()
+			up.resize(at.size())
+			for i in at.size():
+				up[i] = same.get_or_add(at[i].snappedf(0.0001), i)
+			var top := func(i: int) -> int:
+				while up[i] != i:
+					up[i] = up[up[i]]
+					i = up[i]
+				return i
+			for i in range(0, index.size(), 3):
+				var r: int = top.call(index[i])
+				up[top.call(index[i + 1])] = r
+				up[top.call(index[i + 2])] = top.call(r)
+			var front := {}
+			for i in at.size():
+				if at[i][axis] < edge:
+					front[top.call(i)] = true
+			var rest := PackedInt32Array()
+			var own := PackedInt32Array()
+			for i in range(0, index.size(), 3):
+				if front.has(top.call(index[i])):
+					own.append_array(index.slice(i, i + 3))
+				else:
+					rest.append_array(index.slice(i, i + 3))
+			both = [rest, own]
+		for k in 2:
+			if both[k].is_empty():
+				continue
+			a[Mesh.ARRAY_INDEX] = both[k]
+			out[k].add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			out[k].surface_set_material(out[k].get_surface_count() - 1, mesh.surface_get_material(f))
+			called[k].append(names[f])
+	for k in 2:
+		out[k].set_meta("names", called[k])
+	return out
 
 
 static func _inside(n: Node3D, root: Node3D) -> Transform3D:
@@ -59,7 +121,7 @@ static func hub(act: int, tier: int) -> Vector3:
 	return _load(act * 10 + tier).spin
 
 
-## Stufe 0 und 1 sind Handwerkzeuge, 2 und 3 elektrisch. Was sich dreht, hängt am Knoten "Spin".
+## Stufe 0 und 1 sind Handwerkzeuge, 2 und 3 elektrisch. Was sich dreht, hängt am Knoten "Spin", was stößt, an "Head".
 static func make(act: int, tier: int) -> Node3D:
 	var m := _load(act * 10 + tier)
 	var out := Node3D.new()
@@ -67,10 +129,13 @@ static func make(act: int, tier: int) -> Node3D:
 	spin.name = "Spin"
 	spin.position = m.spin
 	out.add_child(spin)
+	var head := Node3D.new()      # Kopf der elektrischen Hämmer
+	head.name = "Head"
+	out.add_child(head)
 	for q: Array in m.parts:
 		var i := MeshInstance3D.new()
 		i.mesh = q[0]
 		i.transform = q[1]
 		i.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		(spin if q[2] else out).add_child(i)
+		({"": out, "Spin": spin, "Head": head}[q[2]] as Node3D).add_child(i)
 	return out

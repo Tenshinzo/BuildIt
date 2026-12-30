@@ -51,6 +51,8 @@ const LIST := {
 	"shove_shot": [3, -13.0, 2, true],
 	"shove_hit": [3, -12.0, 2, true],
 	"bonk": [3, -12.0, 2, true],
+	"train_whistle": [1, -18.0, 1, false],
+	"train_hiss": [1, -19.0, 2, true],
 	"radio_on": [1, -26.0, 2, false],
 	"radio_off": [1, -26.0, 2, false],
 }
@@ -68,6 +70,7 @@ const LOOPS := {
 	"laser_loop": [-15.0, true],
 	"crane_loop": [-13.0, true],
 	"cart_loop": [-14.0, true],
+	"train_loop": [-12.0, true],
 }
 ## Meldungen der Oberfläche hallen nicht im Raum.
 const FLAT: Array[String] = ["deny", "perfect", "done", "stage", "buy", "radio_on", "radio_off", "weld_done", "marker"]

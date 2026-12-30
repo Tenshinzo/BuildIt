@@ -4,7 +4,7 @@ extends RefCounted
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
-const VERSION := 4          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl
+const VERSION := 10          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof. 6: Stein wird nur noch schräg gesägt. 7: Innenausbau am Bahnhof. 8: schmalere Tore. 9: Straßenlaternen am Bahnhof. 10: Gleise 2 bis 4 und Bahnsteig 3
 
 const HAMMER := 0
 const SAW := 1
@@ -15,9 +15,14 @@ const PANE := Vector3(0.75, 1.76, 0.02)      ## Maße einer Scheibe
 const GIRDER := Vector3(2.60, 0.16, 0.12)    ## Maße eines Stahlträgers
 const SHEET := Vector3(1.30, 1.30, 0.03)     ## Maße einer Stahlplatte
 
+## Verwandte Baustoffe: Sie sehen anders aus, klingen und verhalten sich aber wie Eiche oder Stein.
+const KIN := {&"walnut": &"oak", &"mahogany": &"oak", &"maple": &"oak", &"limestone": &"stone"}
+
 const HOUSE := &"house"
 const BIRDHOUSE := &"birdhouse"
 const TEST := &"test"
+const STATION := &"station"
+const SITES: Array[StringName] = [HOUSE, STATION]          ## die Baustellen zur Auswahl, alle anderen Pläne sind Tutorial und Testwelt
 const TEST_WORLD := "res://scripts/dev/test_world.gd"      ## fehlt in jedem Export, siehe export_presets.cfg
 
 # Maße in Metern. Boden oben bei FLOOR, Mauerkrone bei STONE_TOP, Balkenlage bei PLATE.
@@ -46,12 +51,22 @@ class Part:
 	var was := 0.0                         ## Punkte vor Version 3, für alte Spielstände. 0 heißt unverändert
 	var screws: Array[Transform3D] = []    ## Schraubenkopf zeigt nach +Y
 	var seams: Array[Dictionary] = []      ## Schweißnähte {a, b, n}: Anfang, Ende und Normale in lokalen Koordinaten. Gegenüberliegende stehen nebeneinander
+	var steps_at: Array[AABB] = []         ## Stufen, die fest am Teil hängen, in lokalen Koordinaten
 	var plates: Array = []                 ## [Transform3D, Größe] der Beschläge
 	var solid := true                      ## Spieler stößt dagegen
 	var area := 0                          ## Bereich auf der Karte, siehe Plan.areas
 	var high := -1                         ## 1: Robos brauchen Kletterfüße, 2: Schwebemodul, -1: nach der Höhe im Haus
+	var prior := 0.0                       ## Punkte vor Version 5, wenn sich die Arbeitsgänge seitdem geändert haben
+	var held := 0.0                        ## dasselbe für Version 6
+	var last := 0.0                        ## dasselbe für Version 8
 	var since := 1                         ## Version, seit der es das Teil gibt
 	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
+	var trim := &""                        ## Metall am Teil, siehe Shapes.trim. Leer: richtet sich nach der Form
+	var shy := false                       ## Hologramm erst zeigen, wenn man an dem Teil arbeiten kann
+
+	## Holz ist &"oak" und Stein &"stone", egal welche Sorte
+	func kin() -> StringName:
+		return KIN.get(material, material)
 
 	func total() -> float:
 		var sum := 0.0
@@ -61,7 +76,7 @@ class Part:
 
 	## Was hier eingesetzt wird: Site.GLASS, BEAM oder PLATE
 	func piece() -> int:
-		return Site.BEAM if shape == &"girder" else (Site.PLATE if shape == &"sheet" else Site.GLASS)
+		return Site.BEAM if shape in [&"girder", &"rails"] else (Site.PLATE if shape == &"sheet" else Site.GLASS)
 
 	## Die Sägelinie zu diesem Arbeitsgang, leer wenn hier nicht gesägt wird
 	func cut_of(step: int) -> Dictionary:
@@ -81,6 +96,17 @@ var center := Vector3()                    ## Mitte der Baustelle
 var parts: Array[Part] = []
 ## Lohn in diesem Projekt, 1.0 ist das Tempo des Hauses. Für ein etwa zehnmal so großes Bauwerk ist rund 0.15 vorgesehen.
 var pay := 1.0
+var wages: Array[float] = Site.PAY         ## Muttern pro Punkt je Abschnitt
+var tracks: Array[float] = []             ## Gleise, die hinter der Baustelle schon fertig in die Ferne laufen (z im Levelplan)
+var pads: Array[Vector4] = []              ## fertig betonierte Flächen, kleinste und größte Ecke in x und z
+var gravel: Array[Vector4] = []            ## Kiesflächen, genauso
+var title := "house"                       ## wie das Bauwerk in Texten heißt
+# Das Gelände: Mitte und Radius der ebenen Fläche, dazu der festgetretene Bauplatz (Mitte und halbe Größe)
+var middle := Vector2(0, 10)
+var radius := 46.0
+var spot := Vector4(0, 0, 3.0, 3.6)
+var groups := {}                           ## Teile, die Station immer wieder zusammen abfragt
+var _firsts := {}
 
 
 ## Die Testwelt gibt es nur beim Start aus dem Projektordner.
@@ -88,15 +114,31 @@ static func has_test_world() -> bool:
 	return OS.has_feature("editor") and ResourceLoader.exists(TEST_WORLD)
 
 
+## Ebenso die Seite "Developer Tools" im Menü
+const DEV_TOOLS := "res://scripts/dev/dev_tools.gd"
+
+static func has_dev_tools() -> bool:
+	return OS.has_feature("editor") and ResourceLoader.exists(DEV_TOOLS)
+
+
 func _init(what := HOUSE) -> void:
 	kind = what
 	if kind == TEST:
+		title = "test block"
+		spot = Vector4(7.5, 5.0, 11.0, 10.0)      # um den Block in der Mitte und die Teile rechts daneben
 		load(TEST_WORLD).fill(self)
 		return
+	if kind == STATION:
+		Station.fill(self)
+		return
+	if kind == HOUSE:
+		pads = [Vector4(-4.7, -4.6, 4.7, 6.2), Vector4(4.7, 0.9, 9.6, 5.1)]
 	levels = [{"name": "Ground floor", "from": -1.0, "to": PLATE + 0.25}, {"name": "Roof", "from": PLATE + 0.25, "to": 30.0}]
 	if kind == BIRDHOUSE:
 		stages = ["Stand", "Walls", "Roof"]
 		center = Vector3(0, 0, 13.5)
+		title = "birdhouse"
+		spot = Vector4(center.x, center.z, 0.0, 0.0)
 		_birdhouse()
 		_areas_by_stage()
 		return
@@ -115,6 +157,18 @@ func _areas_by_stage() -> void:
 	areas = stages
 	for p in parts:
 		p.area = p.stage
+
+
+## Nummer des ersten Teils mit diesem Namen in diesem Abschnitt
+func first(label: String, stage: int) -> int:
+	var key := "%s%d" % [label, stage]
+	if not _firsts.has(key):
+		_firsts[key] = -1
+		for p in parts:
+			if p.label == label and p.stage == stage:
+				_firsts[key] = p.id
+				break
+	return _firsts[key]
 
 
 func total_points() -> float:
@@ -155,9 +209,35 @@ func _cross_cut(p: Part, dir: Vector3, stub := 0.22) -> void:
 	p.cuts.append({"mode": &"cross", "dir": dir, "stub": stub})
 
 
-## Sägen längs an der Kante, für Dielen und Bretter
-func _long_cut(p: Part, a: Vector3, b: Vector3, stub_dir: Vector3) -> void:
-	p.cuts.append({"mode": &"long", "a": a, "b": b, "dir": stub_dir})
+## Sägen längs an der Kante, für Dielen und Bretter. "face" ist die Seite, auf der die Linie liegt.
+func _long_cut(p: Part, a: Vector3, b: Vector3, stub_dir: Vector3, face := Vector3.UP) -> void:
+	p.cuts.append({"mode": &"long", "a": a, "b": b, "dir": stub_dir, "face": face})
+
+
+## Eine Latte, die erst mit diesem Sägegang entsteht: die Linie läuft an ihr entlang. layer zählt die Lagen des Teils, siehe Shapes.
+func _slat_cut(p: Part, layer: int, a: Vector3, b: Vector3, stub_dir: Vector3, face := Vector3.UP) -> void:
+	_long_cut(p, a, b, stub_dir, face)
+	p.cuts[-1].layer = layer
+
+
+## Streben, die erst mit diesem Sägegang entstehen. Gesägt wird quer an jedem Ende aus ends: [Ort, Richtung der Strebe]
+func _brace_cut(p: Part, layer: int, ends: Array) -> void:
+	p.cuts.append({"mode": &"brace", "layer": layer, "ends": ends, "a": ends[0][0], "b": ends[-1][0], "dir": Vector3.DOWN, "face": Vector3.BACK})
+
+
+## Eine Ecke schräg absägen: das Dreieck corner, corner + u, corner + v fällt auf ganzer Länge w weg.
+## Die Linie a b liegt auf der Seite face, nur von dort kommt man an sie heran.
+func _wedge_cut(p: Part, corner: Vector3, u: Vector3, v: Vector3, w: Vector3, a: Vector3, b: Vector3, face: Vector3) -> void:
+	p.cuts.append({"mode": &"long", "a": a, "b": b, "dir": -(u + v).normalized(), "face": face, "waste": [corner, u, v, w]})
+
+
+## Fase an einer Kante eines Quaders. face und other: die beiden Seiten, die sich dort treffen. deep: so weit reicht sie auf face und auf other
+func _chamfer(p: Part, face: Vector3, other: Vector3, deep: Vector2) -> void:
+	var h := p.size * 0.5
+	var w := face.cross(other).abs() * p.size
+	var corner := (face + other) * h
+	var line := corner - other * deep.x + face * 0.001
+	_wedge_cut(p, corner, -other * deep.x, -face * deep.y, w, line - w * 0.47, line + w * 0.47, face)
 
 
 ## Sägen im Bogen, für die Form "arch": der Schnitt folgt der gewölbten Oberkante
@@ -189,9 +269,9 @@ func _foundation() -> void:
 	for s: float in [-1.0, 1.0]:
 		for i in 7:
 			stones.append(_add("Foundation stone", 0, &"stone", Vector3(0.55, 0.30, 0.90), Vector3(s * 2.475, y, -2.785 + i * 0.928), &"stone", [[HAMMER, 5]]))
-			if i == 0 or i == 6:       # Ecksteine: erst setzen, dann bündig sägen
+			if i == 0 or i == 6:       # Ecksteine: erst setzen, dann die Ecke schräg absägen
 				_heavy(stones[-1], [[HAMMER, 12], [SAW, 8]], 5.0)
-				_cross_cut(stones[-1], Vector3.FORWARD if i == 0 else Vector3.BACK, 0.16)
+				_chamfer(stones[-1], Vector3.FORWARD if i == 0 else Vector3.BACK, Vector3(s, 0, 0), Vector2(0.15, 0.15))
 	for s: float in [-1.0, 1.0]:
 		for i in 5:
 			stones.append(_add("Foundation stone", 0, &"stone", Vector3(0.86, 0.30, 0.55), Vector3(-1.76 + i * 0.88, y, s * 2.975), &"stone", [[HAMMER, 5]]))
@@ -242,8 +322,7 @@ func _walls() -> void:
 			_stone_row(row, -ez, ez, s * HALF_X, false, 7 if long_side else 6, below, here)
 			if row == 2:
 				for q: Part in [here[-7], here[-1]]:
-					_heavy(q, [[HAMMER, 12], [SAW, 8]], 6.0)
-					_cross_cut(q, Vector3.FORWARD if q == here[-7] else Vector3.BACK, 0.16)
+					_heavy(q, [[HAMMER, 20]], 6.0)
 		if row == 2:   # Platz fürs Fenster
 			_stone_row(row, -ex, -0.85, -HALF_Z, true, 2, below, here)
 			_stone_row(row, 0.85, ex, -HALF_Z, true, 2, below, here)
@@ -375,9 +454,9 @@ func _interior() -> void:
 			frame.screws.append(_screw_at(Vector3(x, y, 0.08), Vector3.BACK))
 	for s: float in [-1.0, 1.0]:
 		var g := _add("Stained glass", 3, &"glass", PANE, Vector3(s * 0.40, 2.05, -HALF_Z), &"glass", [[PLACE, 1], [SCREW, 8]], [frame])
-		for x: float in [-0.33, 0.33]:
-			for y: float in [-0.80, 0.80]:
-				g.screws.append(_screw_at(Vector3(x, y, 0.02), Vector3.BACK))
+		for x: float in [-0.353, 0.353]:       # durch die Leisten im Rahmen, neben der Glaskante
+			for y: float in [-0.75, 0.75]:
+				g.screws.append(_screw_at(Vector3(x, y, Shapes.LIP_Z), Vector3.BACK))
 
 	var door := _add("Door", 3, &"door", Vector3(1.04, 2.06, 0.06), Vector3(-0.56, FLOOR + 1.05, 2.22), &"oak", [[SAW, 8], [SCREW, 8]], [], Basis(Vector3.UP, PI * 0.5 - 0.06))
 	_heavy(door, [[SAW, 14], [SCREW, 16]], 16.0)
@@ -403,6 +482,18 @@ func _interior() -> void:
 
 # --- Stahl ---
 
+## Löcher im Boden, in die Stahlstützen kommen: kleinste und größte Ecke in x und z
+func holes() -> Array[Vector4]:
+	var out: Array[Vector4] = []
+	for p in parts:
+		if p.steps.size() > 1 and p.steps[0].act == PLACE and p.steps[1].act == HAMMER:
+			var o := p.xform.origin
+			var h := (p.xform.basis.y * p.size.y + p.xform.basis.z * p.size.z).abs() * 0.5 + Vector3.ONE * 0.018
+			out.append(Vector4(o.x - h.x, o.z - h.z, o.x + h.x, o.z + h.z))
+	return out
+
+
+
 const WELD_SPEED := 0.20      ## Meter Naht je Punkt
 const SHORT := 0.35           ## bis hierher gilt eine Naht als kurz
 
@@ -418,11 +509,14 @@ func girder(label: String, stage: int, at: Vector3, basis: Basis, normal: Vector
 	return p
 
 
+const DRIVE := 45.0          ## so mühsam ist es, eine Stütze einzuschlagen. Mit dem ersten Hammer etwa eine halbe Minute
 const DEEP := 0.30           ## so tief steckt eine Stütze am Ende im Boden
 
 ## Stahlstütze: wird hingestellt und mit dem Hammer in den Boden geschlagen. at ist die Stelle am Boden.
 func post(label: String, stage: int, at: Vector3) -> Part:
-	return _add(label, stage, &"girder", GIRDER, at + Vector3(0, GIRDER.x * 0.5 - DEEP, 0), &"steel", [[PLACE, 1], [HAMMER, 6]], [], Basis(Vector3.BACK, PI * 0.5))
+	var p := _add(label, stage, &"girder", GIRDER, at + Vector3(0, GIRDER.x * 0.5 - DEEP, 0), &"steel", [[PLACE, 1], [HAMMER, DRIVE]], [], Basis(Vector3.BACK, PI * 0.5))
+	p.prior = 7.0
+	return p
 
 
 const POST := GIRDER.x - DEEP       ## Höhe einer fertigen Stütze

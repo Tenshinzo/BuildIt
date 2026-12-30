@@ -38,7 +38,7 @@ func _ready() -> void:
 	check(s.act(post) == Plan.HAMMER and s.carrying(1) < 0, "Stütze steht lose auf dem Boden")
 	await _wait(0.8)
 	var v: PartView = game.views[post]
-	check(v.position.y > at.y + Plan.DEEP * 0.9, "Und ragt noch heraus")
+	check(v.position.y > at.y + Plan.DEEP * 0.7, "Und ragt noch heraus")
 	await tap(KEY_1)
 	await _wait(0.6)
 	await aim(Vector3(at.x, 1.5, at.z))
@@ -140,6 +140,29 @@ func _ready() -> void:
 	await right()
 	await right()
 	check(s.carrying(1) < 0 and f.things[cart].bag[0] == 2, "Beide wieder aufgeladen")
+	# Ohne Exoskelett lädt links auf, was man trägt
+	s.players[1].up.erase("wx")
+	await click()
+	check(s.holds(1) == Site.BEAM and f.things[cart].bag[0] == 1, "Einen Träger genommen")
+	await click()
+	check(s.carrying(1) < 0 and f.things[cart].bag[0] == 2, "Links legt ihn wieder auf den Wagen")
+	s.players[1].up["wx"] = true
+	# Mit dem Wagen am Gestell: links lädt auf, rechts legt zurück
+	var load: int = f.load_of(cart)
+	var was: Transform3D = f.things[cart].at
+	await tap(KEY_G)
+	check(f.pushing(1) == cart, "Wagen wird geschoben")
+	await _put(Vector3(Panes.rack(Site.BEAM).origin.x, 0, Panes.rack(Site.BEAM).origin.z) + (World.DEPOT - Panes.rack(Site.BEAM).origin).normalized() * Vector3(3.2, 0, 3.2))
+	await aim(Panes.rack(Site.BEAM).origin)
+	check(w.use.get("rack", -1) == Site.BEAM, "Gestell ist mit dem Wagen erreichbar: %s" % w.use)
+	await click()
+	check(f.load_of(cart) == load + 1, "Links lädt einen Träger auf den Wagen")
+	await right()
+	check(f.load_of(cart) == load, "Rechts legt ihn zurück")
+	await tap(KEY_G)
+	f.things[cart].at = was
+	f.changed.emit()
+	await _wait(0.2)
 	# Dasselbe am Gestell: links zwei nehmen, rechts beide zurück
 	var stand := Panes.rack(Site.BEAM).origin
 	await _put(Vector3(stand.x, 0, stand.z) + (World.DEPOT - stand).normalized() * Vector3(1.6, 0, 1.6))

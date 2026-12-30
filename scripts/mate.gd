@@ -59,8 +59,11 @@ func _ready() -> void:
 	_label.visibility_range_end = 60.0
 	add_child(_label)
 	_lamp.light_color = Color(1.0, 0.87, 0.68)
-	_lamp.light_energy = 7.0
-	_lamp.spot_angle = 27.0
+	_lamp.light_energy = 1.1
+	_lamp.spot_angle = 36.0
+	_lamp.spot_angle_attenuation = 0.35
+	_lamp.spot_attenuation = 0.5
+	_lamp.light_specular = 0.3
 	_lamp.spot_range = 18.0
 	_lamp.position = Vector3(0, 1.72, -0.24)
 	_lamp.visible = false
@@ -116,7 +119,7 @@ static func pack(p: Player, w: Worker, tint: int) -> PackedByteArray:
 	if p.hook != Vector3.INF:
 		for i in 3:
 			b.encode_half(43 + i * 2, p.hook[i] - p.global_position[i])
-	b[49] = int(p.rifle) | int(p.on_air) << 1 | int(p.welding) << 2 | int(p.welding and p.arc) << 3
+	b[49] = int(p.rifle) | int(p.on_air) << 1 | int(p.welding) << 2 | int(p.welding and p.arc) << 3 | int(p.smoking) << 4
 	return b
 
 
@@ -205,6 +208,7 @@ func _process(delta: float) -> void:
 	robot.talking = voice.talking > 0.0 or radio.talking > 0.0
 	robot.rifle = bool(s.extra & 1)
 	robot.on_air = bool(s.extra & 2)
+	robot.smoking = bool(s.extra & 16)
 	robot.welding = bool(s.extra & 4)
 	robot.arc = robot.welding and bool(s.extra & 8)
 	_listen()
@@ -252,7 +256,8 @@ func _moves(s: Dictionary, delta: float) -> void:
 	robot.swap = _swap
 	robot.jet = 1.0 if s.more & 1 else 0.0
 	robot.hover = bool(s.more & 2)
-	robot.haul = site != null and site.field.hands(pid) >= 0
+	robot.haul = site != null and (site.field.hands(pid) >= 0 or site.field.freight.carried(pid) >= 0)
+	robot.aloft = site != null and site.field.freight.aloft(pid)
 	_jet.fly(robot.jet > 0.0 or robot.hover, maxf(robot.jet, 0.25 if Vector2(robot.velocity.x, robot.velocity.z).length() > 1.0 else 0.0))
 	robot.hang = bool(s.more & 8)
 	robot.drink = _drink

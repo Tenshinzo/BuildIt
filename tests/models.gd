@@ -21,7 +21,7 @@ func _init() -> void:
 		var tris := 0
 		for q: Array in m.parts:
 			var x: Transform3D = q[1]
-			if q[2]:
+			if q[2] == "Spin":
 				x.origin += m.spin
 			var box: AABB = x * (q[0] as Mesh).get_aabb()
 			all = box if all.size == Vector3.ZERO else all.merge(box)
@@ -36,7 +36,7 @@ func _init() -> void:
 			Plan.SAW: check(all.position.x < 0.0 and all.end.x > 0.0 and all.position.y > -0.09 and all.position.y < 0.01, "%s: Sägeblatt am Ursprung" % name)
 			Plan.SCREW: check(absf(all.position.y) < 0.006, "%s: Spitze bei %.3f statt 0" % [name, all.position.y])
 		if tier > 1:
-			check(m.parts.any(func(q: Array) -> bool: return q[2]) or act == Plan.HAMMER, name + " hat ein bewegliches Teil")
+			check(m.parts.any(func(q: Array) -> bool: return q[2] != "") or act == Plan.HAMMER, name + " hat ein bewegliches Teil")
 		print("%s: %d Teile, %d Dreiecke, %.0f x %.0f x %.0f mm" % [name, m.parts.size(), tris, all.size.x * 1000, all.size.y * 1000, all.size.z * 1000])
 	var wanted := {
 		Blend.FIGURE: Robot.BONES.values() + ["Hand_links", "Guertel", "Helm", "Augen", "Mund", "Benommen", "Stern", "Oberarm_rechts", "Unterarm_rechts", "Faust",

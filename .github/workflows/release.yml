@@ -17,7 +17,7 @@ concurrency:
 jobs:
   bauen:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable
     steps:
@@ -59,13 +59,14 @@ jobs:
           done
           cp licenses/*.txt fonts/OFL-*.txt build/windows/Licenses/
           cp sounds/QUELLEN.md build/windows/Licenses/Sounds.md
+          cp models/deco/QUELLEN.md build/windows/Licenses/Models.md
           (cd build/windows && zip -qr ../BuildIt-Windows.zip .)
       - name: Prüfen
         run: |
           godot="$HOME/godot/Godot_v4.8-stable_linux.x86_64"
           run() {
             local log
-            log=$(timeout 480 "$godot" --headless "${@:2}" 2>&1) || { echo "$log"; echo "FEHLER in $1"; return 1; }
+            log=$(timeout 720 "$godot" --headless "${@:2}" 2>&1) || { echo "$log"; echo "FEHLER in $1"; return 1; }
             echo "$log"
             ! grep -q "SCRIPT ERROR" <<< "$log"
           }
@@ -73,6 +74,8 @@ jobs:
           node server/test/report.mjs
           run report --main-pack build/windows/BuildIt.exe -- run=report & pids+=($!)
           run Regeln --path . -s tests/site.gd & pids+=($!)
+          run Bahnhof --path . -s tests/station.gd & pids+=($!)
+          run Lieferungen --path . -s tests/freight.gd & pids+=($!)
           run Update --path . -s tests/update.gd & pids+=($!)
           for t in reach climb glass gadgets play sound fixes metal "bird kind=birdhouse" "first user=neu fresh"; do
             run "$t" --main-pack build/windows/BuildIt.exe -- run=$t & pids+=($!)
@@ -80,13 +83,25 @@ jobs:
           # Aus einem leeren Ordner: findet das Spiel hier die Testwelt nicht, fehlt sie wirklich im Paket
           exe="$PWD/build/windows/BuildIt.exe"
           (cd "$(mktemp -d)" && run "Testwelt versteckt" --main-pack "$exe" -- run=first user=release fresh release) & pids+=($!)
+          run "Developer Tools" --path . -- run=devtools user=dev & pids+=($!)
           run "sandbox" --path . -- run=sandbox kind=test & pids+=($!)
           run hold --fixed-fps 97 --main-pack build/windows/BuildIt.exe -- run=hold & pids+=($!)
+          for p in "${pids[@]}"; do wait "$p"; done
+          pids=()
+          # Der Bahnhof ist groß, deshalb eine eigene Gruppe, sonst reicht die Zeit je Test nicht
+          run "train" --path . -- run=train kind=station & pids+=($!)
+          run "steps" --path . -- run=steps kind=station & pids+=($!)
+          run "reach kind=station" --path . -- run=reach kind=station & pids+=($!)
           for p in "${pids[@]}"; do wait "$p"; done
           pids=()
           # Mehrspieler: drei Spiele gleichzeitig, wegen der Linux-Fassung von WebRTC aus dem Projektordner
           for u in host mia tom; do
             run "net $u" --path . -- run=net user=$u & pids+=($!)
+          done
+          for p in "${pids[@]}"; do wait "$p"; done
+          pids=()
+          for u in host mia; do
+            run "visit $u" --path . -- run=visit user=$u & pids+=($!)
           done
           for p in "${pids[@]}"; do wait "$p"; done
           pids=()
@@ -102,6 +117,11 @@ jobs:
           pids=()
           for u in host mia tom; do
             run "chat $u" --path . -- run=chat user=$u & pids+=($!)
+          done
+          for p in "${pids[@]}"; do wait "$p"; done
+          pids=()
+          for u in host mia tom; do
+            run "round $u" --path . -- run=round user=$u & pids+=($!)
           done
           for p in "${pids[@]}"; do wait "$p"; done
       - uses: actions/upload-artifact@v4

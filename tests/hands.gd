@@ -24,7 +24,7 @@ func _ready() -> void:
 	game._settings()
 	game.hud.visible = false
 	await get_tree().process_frame
-	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own", "things", "map", "leap", "haul", "warp", "move", "mate"]:
+	for what in ["gear", "work", "flow", "feet", "glass", "hold", "long", "moves", "own", "things", "map", "leap", "haul", "warp", "move", "mate", "ledge", "smoke"]:
 		if only.is_empty() or what in only:
 			await call(what)
 	get_tree().quit()
@@ -549,6 +549,100 @@ func leap() -> void:
 	_go(Vector3(13.3, -0.5, 26.7), Vector3(13.6, 0.7, 25.6))
 	await shot("table", 40)
 	table.queue_free()
+	game.worker.visible = true
+
+
+## Helfer-Robo steigt auf eine Bahnsteigkante und wieder herunter
+func ledge() -> void:
+	game.worker.visible = false
+	var none := {}
+	for u in Robot.VISIBLE:
+		none[u] = false
+	var step := MeshInstance3D.new()
+	step.mesh = BoxMesh.new()
+	step.mesh.size = Vector3(9.0, 0.53, 1.6)
+	step.position = Vector3(8.0, 0.265, 23.0)
+	game.add_child(step)
+	var all := []
+	for i in 8:
+		var r := Robot.new(Robot.COLORS[i])
+		game.add_child(r)
+		r.scale = Vector3.ONE * 0.55
+		r.rotation.y = 0.0 if i < 5 else PI
+		r.boots = true
+		r.equip(none, [0, 0, 0])
+		all.append(r)
+	var worst := 0.0
+	for f in 260:
+		for i in 8:
+			var r: Robot = all[i]
+			var x := 5.4 + i * 0.75
+			var path := PackedVector3Array([Vector3(x, 0, 25.4), Vector3(x, 0, 23.95), Vector3(x, 0.53, 23.70), Vector3(x, 0.53, 22.6)])
+			if i > 4:
+				path.reverse()
+			var at_edge: float = path[0].distance_to(path[1]) + Field._span(path[1], path[2], true) * [0.2, 0.4, 0.6, 0.8, 2.0, 0.3, 0.5, 0.7][i]
+			var now := Field.along(path, minf(f * 0.016 * Field.BOT_SPEED, at_edge))
+			if f > 0:
+				worst = maxf(worst, absf(now[0].y - r.position.y))
+			r.velocity = Basis(Vector3.UP, -r.rotation.y) * (now[0] - r.position) / 0.016 / 0.55 if f > 0 else Vector3.ZERO
+			r.position = now[0]
+			r.ledge = now.slice(3)
+			r.animate(0.016)
+	print("ledge: ", "OK" if worst < 0.05 else "FEHLER", " höchstens %.3f m je Bild" % worst)
+	if DisplayServer.get_name() == "headless":
+		return
+	_go(Vector3(11.6, -0.6, 26.2), Vector3(8.0, 0.65, 23.7))
+	await shot("ledge", 30)
+	for r: Robot in all:
+		r.queue_free()
+	step.queue_free()
+	game.worker.visible = true
+
+
+## Pause: Anzünden, Zigarette in der Hand, am Mund und Ausatmen. Der Wechsel kommt mit dem Paket der Mitspieler an.
+func smoke() -> void:
+	var p: Player = game.player
+	var m := Mate.new()
+	game.add_child(m)
+	_go(Vector3(8, 0.05, 27), Vector3(8, 1.6, 20))
+	game._still = game.PAUSE + 1.0
+	for i in 60:
+		m.receive(Mate.pack(p, game.worker, 0))
+		await get_tree().create_timer(0.016).timeout
+	var on: bool = p.smoking and m.robot.smoking and m.robot._cig.visible
+	var view := p.cam.global_transform
+	for i in 20:
+		await get_tree().process_frame
+	var calm := view.is_equal_approx(p.cam.global_transform)
+	var e := InputEventMouseMotion.new()
+	e.relative = Vector2(3, 0)
+	Input.parse_input_event(e)
+	for i in 60:
+		m.receive(Mate.pack(p, game.worker, 0))
+		await get_tree().create_timer(0.016).timeout
+	print("smoke: ", "OK" if on and calm and not p.smoking and not m.robot._cig.visible else "FEHLER", " an %s, Kamera ruhig %s, danach aus %s" % [on, calm, not p.smoking])
+	m.queue_free()
+	if DisplayServer.get_name() == "headless":
+		return
+	game.worker.visible = false
+	var all := []
+	for i in 4:
+		var r := Robot.new(Robot.COLORS[i])
+		game.add_child(r)
+		r.position = Vector3(6.8 + i * 0.8, 0, 24.6)
+		r.rotation.y = PI - 0.45
+		r.smoking = true
+		all.append(r)
+	_go(Vector3(8, 0, 27.0), Vector3(8, 1.15, 24.6))
+	var ends := [1.5, 5.5, 8.3, 10.9]
+	for f in 700:
+		for i in 4:
+			if (all[i] as Robot)._puff < ends[i] or f > 640:
+				all[i].animate(0.016)
+		await get_tree().process_frame
+	await shot("smoke", 1)
+	for r: Robot in all:
+		r.queue_free()
 	game.worker.visible = true
 
 
