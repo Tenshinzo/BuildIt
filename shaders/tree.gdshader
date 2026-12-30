@@ -34,12 +34,12 @@ void fragment() {
 	vec3 s = mix(textureGrad(shape, a, dx, dy), textureGrad(shape, b, dx, dy), between).rgb;
 	vec2 n = s.xy * 2.0 - 1.0;
 	float deep = sqrt(max(1.0 - dot(n, n), 0.0));
-	n += vec2((UV.x - 0.5) * 1.3, 0.25);      // der Baum im Ganzen ist rund, sonst flimmern die Nadeln
-	NORMAL = normalize((VIEW_MATRIX * vec4(side * n.x + vec3(0.0, n.y, 0.0) + front * (deep + 0.2), 0.0)).xyz);
-	ALBEDO = c.rgb * kind.z * mix(vec3(0.58, 0.95, 1.75), vec3(0.84, 1.0, 1.15), kind.w * kind.w) * mix(0.75, 1.0, s.b);
+	n += vec2((UV.x - 0.5) * 2.0, 0.30);      // der Baum im Ganzen ist rund, sonst flimmern die Nadeln
+	NORMAL = normalize((VIEW_MATRIX * vec4(side * n.x + vec3(0.0, n.y, 0.0) + front * (deep * 0.8 + 0.15), 0.0)).xyz);
+	ALBEDO = c.rgb * kind.z * mix(vec3(0.66, 1.0, 1.40), vec3(0.84, 1.0, 1.15), kind.w * kind.w) * mix(0.42, 1.12, smoothstep(0.15, 0.95, s.b)) * mix(1.08, 0.72, UV.y);      // innen und unten dunkler, sonst wirkt der Baum ausgeschnitten
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.15;
 	AO = s.b;
-	AO_LIGHT_AFFECT = 0.35;
+	AO_LIGHT_AFFECT = 0.2;
 	BACKLIGHT = c.rgb * kind.z * vec3(0.5, 0.75, 0.4);
 }
