@@ -8,29 +8,16 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT = os.path.join(ROOT, "textures", "train")
-FONT = os.path.join(ROOT, "fonts", "LilitaOne-Regular.ttf")
-W, H = 4096, 2048
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"      # klassische Schrift, steckt nur gerechnet im Blatt
+W, H = 4096, 1152
 rng = np.random.default_rng(1885)
 
 ## Name: x, y, Breite, Höhe in Bildpunkten und Größe in Metern. Dieselbe Liste steht in scripts/rolling_stock.gd.
 SHEET = {
-    "cab": (0, 0, 820, 563, 1.60, 1.10),
-    "tank": (840, 0, 1075, 317, 2.10, 0.62),
-    "rear": (1935, 0, 1160, 512, 2.28, 1.00),
-    "beam": (3110, 0, 980, 140, 2.10, 0.30),
-    "roof": (3110, 160, 980, 735, 2.60, 1.95),
-    "boiler": (0, 580, 1240, 1308, 3.10, 3.27),
-    "smokebox": (1260, 580, 240, 1380, 0.60, 3.45),
-    "door": (1520, 580, 640, 640, 1.10, 1.10),
-    "backhead": (2180, 580, 560, 504, 1.00, 0.90),
-    "gauge": (2760, 580, 160, 160, 0.16, 0.16),
-    "plate": (2760, 760, 330, 92, 0.62, 0.17),
-    "works": (2760, 872, 160, 104, 0.26, 0.17),
-    "frame": (1520, 1240, 1560, 88, 5.30, 0.18),
-    "sill": (1520, 1348, 1560, 60, 5.98, 0.23),
-    "board": (1520, 1428, 1560, 124, 5.90, 0.42),
-    "end": (1520, 1572, 640, 124, 2.30, 0.42),
-    "deck": (3110, 915, 980, 1130, 2.40, 2.76),
+    "cab": (0, 0, 820, 563, 1.20, 0.98), "rear": (840, 0, 1160, 512, 2.56, 0.92), "backhead": (2020, 0, 560, 504, 1.00, 0.90),
+    "number": (2600, 0, 512, 512, 0.32, 0.32), "deck": (3116, 0, 980, 1130, 2.40, 2.76),
+    "sill": (0, 600, 1560, 60, 5.98, 0.23), "board": (0, 680, 1560, 124, 5.90, 0.42), "end": (0, 824, 640, 124, 2.30, 0.42),
+    "gauge": (660, 824, 160, 160, 0.16, 0.16), "works": (840, 824, 160, 104, 0.26, 0.17),
 }
 
 A = np.full((H, W, 3), 0.08, np.float32)
@@ -240,111 +227,30 @@ def livery(p, x0, y0, x1, y1, left=-1.0, right=9.0):
     p.line(x0 + 0.018, y0 + 0.018, x1 - 0.018, y1 - 0.018, 0.0045, CREAM, 0.045)
 
 
-# Führerhaus: Seite mit Tür. Hinten (rechts im Bild) ist die Tür.
-p = Panel("cab", GREEN, 0.26)
-livery(p, 0.075, 0.09, 0.80, 0.99, right=0.885)
-livery(p, 0.945, 0.09, 1.49, 0.99, left=0.885)
-p.seam(np.abs(p.dist(0.885, 0.028, 1.552, 1.055, 0.03)), 0.007, 0.006)
-for y in (0.20, 0.88):                            # Scharniere
-    d = p.dist(0.835, y - 0.022, 0.985, y + 0.022, 0.02)
-    p.paint(step(-0.001, 0.001, d), BLACK, 0.45, 0.0, 0.007)
-    p.near = np.maximum(p.near, np.exp(-np.abs(d) / 0.006))
-    p.rivets([(0.915, y), (0.960, y)], 0.008, 0.004)
-p.row(0.03, 0.03, 0.835, 0.03); p.row(0.03, 1.07, 1.57, 1.07); p.row(0.03, 0.10, 0.03, 1.0)
-p.coat(); p.streaks(0.20); p.grime(0.65); p.rust(0.55); p.scratches(70)
-p.chips(np.minimum(p.edge(), np.abs(p.dist(0.885, 0.028, 1.552, 1.055, 0.03)) + 0.012), 0.52); p.dust(0.16, 0.45)
-p.done()
-
-# Wasserkasten mit Beschriftung
-p = Panel("tank", GREEN, 0.25)
-livery(p, 0.075, 0.075, 2.025, 0.545)
-p.text("BUILDIT", 1.05, 0.305, 0.27, GOLD, (0.30, 0.035, 0.025), 0.30, 0.45, wide=2.6)
-p.row(0.03, 0.03, 2.07, 0.03, 0.068); p.row(0.03, 0.59, 2.07, 0.59, 0.068)
-p.row(0.03, 0.10, 0.03, 0.52, 0.068); p.row(2.07, 0.10, 2.07, 0.52, 0.068)
-p.coat(); p.streaks(0.42); p.grime(0.6); p.rust(0.6); p.scratches(80); p.chips(p.edge(), 0.50); p.dust(0.10, 0.40)
+# Führerhaus: glänzend schwarz, Goldschrift, unten vom Gleis eingestaubt
+JET = (0.095, 0.097, 0.102)
+p = Panel("cab", JET, 0.17)
+p.line(0.055, 0.055, 1.145, 0.925, 0.006, GOLD, 0.05, 0.30, 0.35)
+p.text("BUILDIT", 0.60, 0.33, 0.155, GOLD, (0.24, 0.022, 0.016), 0.28, 0.5, wide=1.6)
+p.text("1", 0.60, 0.65, 0.26, GOLD, (0.24, 0.022, 0.016), 0.28, 0.5)
+p.row(0.022, 0.022, 1.178, 0.022, 0.055, r=0.007, high=0.004); p.row(0.022, 0.958, 1.178, 0.958, 0.055, r=0.007, high=0.004)
+p.coat(0.16); p.streaks(0.10); p.grime(0.35); p.rust(0.30); p.scratches(50, light=0.04); p.chips(p.edge(), 0.30); p.dust(0.14, 0.50)
 p.done()
 
 # Rückwand mit Nummer
-p = Panel("rear", GREEN, 0.27)
-livery(p, 0.085, 0.085, 2.195, 0.905)
-p.text("1", 1.14, 0.485, 0.46, GOLD, (0.30, 0.035, 0.025), 0.30, 0.45)
-p.line(0.80, 0.18, 1.48, 0.80, 0.010, GOLD, 0.30, 0.30, 0.35)
-p.row(0.03, 0.03, 2.25, 0.03); p.row(0.03, 0.97, 2.25, 0.97); p.row(0.03, 0.1, 0.03, 0.9); p.row(2.25, 0.1, 2.25, 0.9)
-p.coat(); p.streaks(0.25); p.grime(0.7); p.rust(0.55); p.scratches(90); p.chips(p.edge(), 0.52); p.dust(0.17, 0.5)
+p = Panel("rear", JET, 0.20)
+p.text("1", 1.28, 0.47, 0.42, GOLD, (0.24, 0.022, 0.016), 0.28, 0.5)
+p.row(0.03, 0.03, 2.53, 0.03, 0.06, r=0.007, high=0.004); p.row(0.03, 0.89, 2.53, 0.89, 0.06, r=0.007, high=0.004)
+p.coat(0.16); p.streaks(0.22); p.grime(0.5); p.rust(0.45); p.scratches(70, light=0.05); p.chips(p.edge(), 0.40); p.dust(0.16, 0.6)
 p.done()
 
-# Pufferbohle
-p = Panel("beam", RED, 0.34)
-p.line(0.045, 0.045, 2.055, 0.255, 0.008, CREAM, 0.02)
-p.text("No. 1", 0.33 + 0.38, 0.152, 0.135, CREAM, (0.12, 0.012, 0.01)); p.text("8 t", 1.40, 0.152, 0.11, CREAM, (0.12, 0.012, 0.01))
-for x in (0.33, 1.05, 1.77):                      # Schrauben rund um Puffer und Kupplung
-    p.rivets([(x + sx * 0.135, 0.15 + sy * 0.09) for sx in (-1, 1) for sy in (-1, 1)], 0.013, 0.007)
-p.row(0.03, 0.022, 2.07, 0.022, 0.12, r=0.008); p.row(0.03, 0.278, 2.07, 0.278, 0.12, r=0.008)
-p.coat(); p.grime(0.8); p.rust(0.8); p.scratches(60, 0.06); p.chips(p.edge(), 0.62); p.dust(0.06, 0.45)
-p.done()
-
-# Dach: geteertes Blech, zum Schornstein hin (oben im Bild) verrußt
-p = Panel("roof", (0.165, 0.168, 0.172), 0.62)
-for x in (0.65, 1.30, 1.95):
-    p.z += np.exp(-((p.X - x) / 0.010) ** 2) * 0.008
-    p.near = np.maximum(p.near, np.exp(-np.abs(p.X - x) / 0.018))
-for y in (0.05, 0.98, 1.90):
-    p.row(0.03, y, 2.57, y, 0.065)
-p.coat(0.22); p.grime(0.5); p.rust(0.8); p.streaks(0.25, (0.30, 0.29, 0.28)); p.scratches(60)
-p.chips(p.edge(), 0.45); p.soot(np.exp(-p.Y / 0.75), 0.85)
-p.done()
-
-# Kessel, abgewickelt: links die Rauchkammer, oben und unten im Bild ist der Scheitel, die Mitte ist unten
-p = Panel("boiler", GREEN, 0.22)
-top = np.minimum(p.Y, p.mh - p.Y)                 # Weg vom Scheitel nach unten
-for x in (0.10, 0.82, 1.62, 2.42, 3.02):          # Kesselbänder: Messing, daneben je eine feine Linie
-    d = np.abs(p.X - x)
-    band = 1 - step(0.026, 0.028, d)
-    p.paint(band, (0.80, 0.58, 0.27), 0.24, 0.95, 0.006)
-    p.near = np.maximum(p.near, np.exp(-np.abs(d - 0.028) / 0.007))
-    for o in (0.045,):
-        p.paint((1 - step(0.0028, 0.0042, np.abs(d - o))) * step(0.08, 0.2, p.mid), CREAM, 0.35)
-for x in (0.45, 1.20, 2.00, 2.75):                # Stöße des Mantels
-    p.seam(np.abs(p.X - x), 0.003, 0.0012)
-for y in np.arange(0.545, 3.2, 0.545):            # Schraubenköpfe längs
-    p.row(0.18, y, 2.95, y, 0.145, r=0.007, high=0.003)
-p.coat()
-run = noise(p.h, p.w, 13, 1.2, (1.0, 1.0))
-fall = noise(1, p.w, 9, 1.0) * np.ones((p.h, 1), np.float32)
-p.paint(step(0.62, 0.95, fall) * np.exp(-top / 0.55) * (0.4 + 0.6 * run) * 0.34, (0.50, 0.49, 0.45), 0.7)      # Kalk läuft vom Scheitel beidseits herab
-p.grime(0.55); p.scratches(60)
-p.soot(np.exp(-p.X / 0.30) * 0.8 + np.exp(-top / 0.16) * np.exp(-p.X / 1.4) * 0.9, 0.85)
-p.chips(np.minimum(p.X, p.mw - p.X), 0.42)
-p.dust(0.0001, 0); p.paint(np.exp(-np.abs(p.Y - p.mh / 2) / 0.22) * 0.55 * (0.5 + p.mid * 0.6), (0.16, 0.135, 0.105), 0.85, 0.0)
-p.done()
-
-# Rauchkammer: schwarze Ofenfarbe, vom Feuer matt und stellenweise rostig gebrannt
-p = Panel("smokebox", (0.150, 0.150, 0.155), 0.60, 0.15)
-for x in (0.035, 0.085, 0.525, 0.570):
-    p.row(x, 0.03, x, 3.42, 0.072, r=0.012, high=0.006)
-p.seam(np.abs(p.X - 0.06), 0.004, 0.003); p.seam(np.abs(p.X - 0.55), 0.004, 0.003)
-p.coat(0.30)
-burn = step(0.50, 0.80, p.mid * 0.6 + p.big * 0.4)
-p.paint(burn * 0.55, (0.20, 0.105, 0.060), 0.88, 0.0)
-p.grime(0.5); p.rust(0.7); p.soot(np.exp(-np.minimum(p.Y, p.mh - p.Y) / 0.30), 0.8); p.scratches(30)
-p.done()
-
-# Rauchkammertür, rund
-p = Panel("door", (0.155, 0.155, 0.160), 0.58, 0.15)
-r = np.hypot(p.X - 0.55, p.Y - 0.55)
-p.z += np.sqrt(np.clip(1 - (r / 0.46) ** 2, 0, 1)) * 0.02
-p.seam(np.abs(r - 0.425), 0.008, 0.008)
-p.rivets([(0.55 + np.cos(a) * 0.500, 0.55 + np.sin(a) * 0.500) for a in np.arange(24) * np.pi / 12], 0.014, 0.008)
-for y in (0.36, 0.74):                            # Türbänder
-    d = p.dist(0.10, y - 0.028, 0.86, y + 0.028, 0.026)
-    p.z += step(-0.001, 0.002, d) * 0.010
-    p.near = np.maximum(p.near, np.exp(-np.abs(d) / 0.008))
-    p.rivets([(x, y) for x in (0.24, 0.40, 0.56, 0.72, 0.82)], 0.010, 0.006)
-p.coat(0.30)
-p.paint(step(0.52, 0.82, p.mid * 0.6 + p.big * 0.4) * 0.5, (0.21, 0.11, 0.060), 0.88, 0.0)
-hot = np.exp(-np.abs(r - 0.425) / 0.030) * (0.4 + p.fine)
-p.paint(np.clip(hot, 0, 1) * 0.45, (0.33, 0.29, 0.25), 0.9, 0.0)      # Asche an der Dichtung
-p.grime(0.6); p.rust(0.7); p.scratches(30); p.soot(np.exp(-p.Y / 0.35), 0.65)
+# Rundes Nummernschild der Rauchkammer: rot, Ziffer und Perlrand erhaben
+p = Panel("number", (0.44, 0.045, 0.030), 0.38)
+r = np.hypot(p.X - 0.16, p.Y - 0.16)
+p.paint(step(0.118, 0.121, r), (0.16, 0.155, 0.15), 0.42, 0.6, 0.003)
+p.rivets([(0.16 + np.cos(a) * 0.137, 0.16 + np.sin(a) * 0.137) for a in np.arange(44) * np.pi / 22], 0.0052, 0.0035)
+p.text("1", 0.16, 0.163, 0.155, (0.20, 0.19, 0.175), None, 0.40, 0.7, 0.004)
+p.coat(0.2); p.grime(0.8); p.rust(0.5); p.scratches(20, light=0.05)
 p.done()
 
 # Stehkesselrückwand im Führerstand mit Feuertür
@@ -377,7 +283,7 @@ p.paint(step(0.6, 1, p.big) * 0.3, (0.55, 0.47, 0.33))
 p.done()
 
 # Schilder aus Messing: erhabene Schrift auf dunklem Grund
-for name, rows in (("plate", [("CENTRAL", 0.085, 0.105)]), ("works", [("BUILDIT", 0.052, 0.060), ("WORKS No. 1", 0.108, 0.034), ("2026", 0.138, 0.022)])):
+for name, rows in (("works", [("BUILDIT", 0.054, 0.042), ("WORKS No. 1", 0.104, 0.025), ("2026", 0.137, 0.018)]),):
     p = Panel(name, (0.075, 0.018, 0.015), 0.5)
     rim = 1 - step(0.007, 0.009, p.dist(0.004, 0.004, p.mw - 0.004, p.mh - 0.004, 0.016))
     p.paint(np.clip(rim, 0, 1), (0.82, 0.60, 0.28), 0.24, 0.95, 0.003)
@@ -387,19 +293,10 @@ for name, rows in (("plate", [("CENTRAL", 0.085, 0.105)]), ("works", [("BUILDIT"
     p.paint(step(0.62, 0.95, p.mid) * 0.35, (0.20, 0.13, 0.07), 0.7, 0.3)      # angelaufen
     p.done()
 
-# Rahmen unter dem Laufblech
-p = Panel("frame", BLACK, 0.42, 0.05)
-p.line(0.03, 0.022, 5.27, 0.158, 0.008, RED, 0.02)
-p.row(0.06, 0.048, 5.24, 0.048, 0.10, r=0.011, high=0.006); p.row(0.06, 0.132, 5.24, 0.132, 0.10, r=0.011, high=0.006)
-p.coat(0.2); p.grime(0.6); p.rust(0.8); p.scratches(80); p.chips(p.edge(), 0.55); p.dust(0.07, 0.65)
-oil = step(0.55, 0.9, noise(p.h, p.w, 40, 1.0, (0.4, 1.0)))
-p.paint(oil * 0.55 * step(0.05, 0.2, p.Y), (0.018, 0.015, 0.012), 0.14, 0.0)      # Öl glänzt
-p.done()
-
 # Langträger des Wagens
-p = Panel("sill", (0.16, 0.068, 0.045), 0.6)
+p = Panel("sill", (0.115, 0.110, 0.108), 0.55)
 p.row(0.05, 0.045, 5.93, 0.045, 0.14, r=0.012, high=0.006); p.row(0.05, 0.185, 5.93, 0.185, 0.14, r=0.012, high=0.006)
-p.text("BUILDIT RAILWAY", 1.15, 0.118, 0.105, CREAM); p.text("10 t", 3.55, 0.118, 0.105, CREAM); p.text("No. 7", 5.10, 0.118, 0.105, CREAM)
+p.text("BUILDIT RAILWAY", 2.25, 0.118, 0.105, CREAM); p.text("10 t", 3.30, 0.118, 0.105, CREAM); p.text("No. 7", 4.00, 0.118, 0.105, CREAM)
 p.coat(0.2); p.grime(0.7); p.rust(0.9); p.scratches(90); p.chips(p.edge(), 0.62); p.dust(0.08, 0.6)
 p.done()
 
@@ -434,7 +331,7 @@ def planks(p, count, along_x, paint_, bare_amount, seed_shift=0.0):
 
 
 p = Panel("board", CREAM, 0.7); planks(p, 2, True, (0.205, 0.066, 0.045), 0.40)
-p.text("BUILDIT", 1.35, 0.215, 0.26, CREAM, None, 0.6, wide=2.0); p.text("7", 4.65, 0.215, 0.26, CREAM, None, 0.6)
+p.text("BUILDIT", 1.515, 0.215, 0.135, CREAM, None, 0.6, wide=1.0); p.text("No. 7", 4.375, 0.215, 0.15, CREAM, None, 0.6)
 p.grime(0.7); p.rust(0.7); p.streaks(0.25); p.scratches(120, 0.2, 0.08); p.dust(0.08, 0.45); p.done()
 p = Panel("end", CREAM, 0.7); planks(p, 2, True, (0.205, 0.066, 0.045), 0.42)
 p.grime(0.7); p.rust(0.7); p.streaks(0.25); p.scratches(60, 0.2, 0.08); p.dust(0.08, 0.45); p.done()

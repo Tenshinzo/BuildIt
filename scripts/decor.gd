@@ -216,12 +216,12 @@ static func make(i: int, packed := false) -> Node3D:
 		"engine":
 			_show(n, "engine_base", _solid(Color(0.27, 0.15, 0.08), 0.40, 0.15), func(k: MeshKit) -> void: k.box(Vector3(0, 0.03, 0), Vector3(0.80, 0.06, 0.34), Basis(), 0.012))
 			_show(n, "engine_rail", Mats.bright(), func(k: MeshKit) -> void:
-				for z: float in [-0.076, 0.076]:
+				for z: float in [-0.065, 0.065]:
 					k.box(Vector3(0, 0.068, z), Vector3(0.74, 0.016, 0.010), Basis(), 0.002)
 				for r in 13:
 					k.box(Vector3(-0.36 + r * 0.06, 0.062, 0), Vector3(0.022, 0.006, 0.23), Basis(), 0.001))
 			var small := RollingStock.engine(true)
-			small.transform = Transform3D(Basis(Vector3.UP, PI * 0.5).scaled(Vector3.ONE * 0.104), Vector3(0, 0.076, 0))
+			small.transform = Transform3D(Basis(Vector3.UP, PI * 0.5).scaled(Vector3.ONE * 0.086), Vector3(-0.075, 0.076, 0))
 			n.add_child(small)
 		"chandelier": _chandelier(n)
 		"builder":

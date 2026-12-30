@@ -65,7 +65,7 @@ func run_train(key: int, t: float, delta: float) -> void:
 	v.turn = (x - Freight.engine_at(Freight.ARRIVE)) / RollingStock.BIG + PI * 0.75      # im Stand liegt das Gestänge unten und ist gut zu sehen
 	RollingStock.pose(v.engine, v.turn)
 	RollingStock.pose(v.wagon, v.turn)
-	v.steam.amount_ratio = clampf(0.25 + speed * 0.12, 0.0, 1.0)
+	v.steam.run(-step / maxf(delta, 0.001) if absf(step) < 5.0 else 0.0, delta)
 	if not v.called and t > 1.0:
 		v.called = true
 		v.whistle.play()
@@ -98,7 +98,7 @@ func _build_train(x: float) -> Dictionary:
 	wagon.position.z = Freight.WAGON
 	n.add_child(wagon)
 	var body := StaticBody3D.new()
-	for q: Array in [[Vector3(0, 1.4, 0), Vector3(2.3, 2.8, 5.8)], [Vector3(0, 0.45, Freight.WAGON), Vector3(2.4, 0.86, 6.3)]]:
+	for q: Array in [[Vector3(0, 1.75, -0.4), Vector3(2.7, 3.5, 6.8)], [Vector3(0, 0.6, -4.35), Vector3(2.7, 1.2, 1.3)], [Vector3(0, 0.45, Freight.WAGON), Vector3(2.4, 0.86, 6.3)]]:
 		var c := CollisionShape3D.new()
 		var s := BoxShape3D.new()
 		s.size = q[1]
@@ -110,8 +110,9 @@ func _build_train(x: float) -> Dictionary:
 	var sound := MoveSound.new()
 	n.add_child(sound)
 	sound.setup(game.sounds, "train_loop")
-	var steam := _steam()
-	steam.position = Vector3(0, 2.75, -2.20)
+	var steam := Smoke.new()
+	steam.world = game.world
+	steam.position = RollingStock.STACK
 	n.add_child(steam)
 	var out := {"node": n, "sound": sound, "x": x, "turn": 0.0, "body": body, "steam": steam, "off": false, "called": false, "hissed": false,
 		"engine": engine, "wagon": wagon}
@@ -126,52 +127,10 @@ func _build_train(x: float) -> Dictionary:
 	return out
 
 
-static var _puff: ShaderMaterial
-
-
-## Dampf aus vielen ungleichen Wolken, die drehen, zerfasern und verwehen
-func _steam() -> GPUParticles3D:
-	if _puff == null:
-		_puff = ShaderMaterial.new()
-		_puff.shader = load("res://shaders/steam.gdshader")
-		var nz := FastNoiseLite.new()
-		nz.frequency = 0.013
-		nz.fractal_octaves = 5
-		nz.seed = 8
-		var t := NoiseTexture2D.new()
-		t.width = 256
-		t.height = 256
-		t.seamless = true
-		t.generate_mipmaps = true
-		t.noise = nz
-		_puff.set_shader_parameter("noise", t)
-	var p: GPUParticles3D = Cigarette._smoke(56, 3.0, 0.30, 2.1, Vector2(1.3, 2.7), 13.0)
-	p.local_coords = false
-	p.emitting = true
-	p.randomness = 0.6
-	p.lifetime = 3.0
-	p.draw_order = GPUParticles3D.DRAW_ORDER_VIEW_DEPTH
-	p.visibility_aabb = AABB(Vector3(-20, -3, -20), Vector3(40, 16, 40))
-	(p.draw_pass_1 as QuadMesh).material = _puff
-	var m: ParticleProcessMaterial = p.process_material
-	m.direction = Vector3.UP
-	m.gravity = Vector3(0.45, 0.35, 0.2)
-	m.angle_min = -180.0
-	m.angle_max = 180.0
-	m.angular_velocity_min = -22.0
-	m.angular_velocity_max = 22.0
-	m.scale_min = 0.6
-	m.scale_max = 1.5
-	(m.scale_curve as CurveTexture).curve.set_point_value(0, 0.24)
-	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	m.emission_sphere_radius = 0.07
-	return p
-
-
 ## Steht die eigene Figur auf dem Gleis neben oder im Zug?
 func _beside(node: Node3D, more: float) -> bool:
 	var q: Vector3 = node.global_transform.affine_inverse() * game.player.global_position
-	return absf(q.x) < 1.62 and q.y < 2.6 and q.y > -1.0 and q.z > -3.2 - more and q.z < Freight.WAGON + 3.6 + more
+	return absf(q.x) < 1.72 and q.y < 3.6 and q.y > -1.0 and q.z > -5.1 - more and q.z < Freight.WAGON + 3.6 + more
 
 
 ## Wer auf dem Gleis steht, wird sanft auf den Bahnsteig gestellt, bevor der Zug da ist.

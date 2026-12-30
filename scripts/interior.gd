@@ -224,19 +224,24 @@ func _ticket_office() -> void:
 		_shelf("Luggage rack", TICKETS, Vector3(IN_X.y, 0, z), Vector3.LEFT)
 
 
-## Lampen an den Pfosten der Durchgänge und an der Täfelung zwischen den Fenstern
+const LAMPS := 2.35                 ## Mitte aller Wandlampen über dem Boden: auf dem Stein über der Täfelung, vom Boden aus erreichbar
+
+## Lampen im Stein: neben den Durchgängen, zwischen den Fenstern und über den Regalen, alle gleich hoch
 func _lamps() -> void:
-	for p: Plan.Part in plan.parts.filter(func(q: Plan.Part) -> bool: return q.label == "Arch post"):
-		var o := Station.TO.affine_inverse() * p.xform.origin
+	var walls := plan.parts.filter(func(p: Plan.Part) -> bool: return p.label == "Partition stone")
+	for post: Plan.Part in plan.parts.filter(func(q: Plan.Part) -> bool: return q.label == "Arch post"):
+		var o := Station.TO.affine_inverse() * post.xform.origin
+		var x := OPEN.x - 0.17 if o.x < -7.0 else OPEN.y + 0.17
+		var on := walls.filter(func(p: Plan.Part) -> bool:
+			var q := Station.TO.affine_inverse() * p.xform.origin
+			return absf(q.z - o.z) < 0.1 and absf(q.x - x) < p.size.x * 0.5 and absf(q.y - Station.TOP - LAMPS) < COURSE)
 		for f: float in [-1.0, 1.0]:
-			var area := HALL if signf(17.0 - o.z) == f else (WAITING if o.z < 17.0 else TICKETS)
-			_lamp(Vector3(o.x, 2.35, o.z + f * 0.23), Vector3(0, 0, f), area, [p])
+			_lamp(Vector3(x, LAMPS, o.z + f * DEEP * 0.5), Vector3(0, 0, f), HALL if signf(17.0 - o.z) == f else (WAITING if o.z < 17.0 else TICKETS), on)
 	for x: float in [IN_X.x, IN_X.y]:
-		var out := Vector3(signf(-7.0 - x), 0, 0)
 		for z: float in [0.3, 6.5, 33.7]:
-			_lamp(Vector3(x, 1.45, z) + out * (PANEL.y + 0.002), out, WAITING if z < 17.0 else TICKETS, _behind(Vector3(x, 0, z), 0.0))
-	for z: float in [IN_Z.x, IN_Z.y]:            # über den Regalen hinter Theke und Schaltern
-		_lamp(Vector3(-7, 2.35, z), Vector3(0, 0, signf(17.0 - z)), WAITING if z < 17.0 else TICKETS, _behind(Vector3(-7, 0, z), 0.0))
+			_lamp(Vector3(x, LAMPS, z), Vector3(signf(-7.0 - x), 0, 0), WAITING if z < 17.0 else TICKETS, _behind(Vector3(x, 0, z), 0.0))
+	for z: float in [IN_Z.x, IN_Z.y]:
+		_lamp(Vector3(-7, LAMPS, z), Vector3(0, 0, signf(17.0 - z)), WAITING if z < 17.0 else TICKETS, _behind(Vector3(-7, 0, z), 0.0))
 
 
 func _lamp(at: Vector3, out: Vector3, area: int, need: Array) -> void:
