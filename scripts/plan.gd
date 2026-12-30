@@ -4,7 +4,7 @@ extends RefCounted
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
-const VERSION := 9          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof. 6: Stein wird nur noch schräg gesägt. 7: Innenausbau am Bahnhof. 8: schmalere Tore. 9: Straßenlaternen am Bahnhof
+const VERSION := 10          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof. 6: Stein wird nur noch schräg gesägt. 7: Innenausbau am Bahnhof. 8: schmalere Tore. 9: Straßenlaternen am Bahnhof. 10: Gleise 2 bis 4 und Bahnsteig 3
 
 const HAMMER := 0
 const SAW := 1
@@ -105,6 +105,7 @@ var title := "house"                       ## wie das Bauwerk in Texten heißt
 var middle := Vector2(0, 10)
 var radius := 46.0
 var spot := Vector4(0, 0, 3.0, 3.6)
+var groups := {}                           ## Teile, die Station immer wieder zusammen abfragt
 var _firsts := {}
 
 

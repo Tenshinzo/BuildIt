@@ -8,23 +8,25 @@ enum { SMALL, FLOOR_, STATUE, HANGING }      ## passt auf Tische und Theken, auf
 
 ## size ist, wo man anstößt. Blätter ragen darüber hinaus und lassen einen durch. model: Ordner in models/deco mit Größe und Drehung
 const LIST: Array[Dictionary] = [
-	{"id": "aloe", "name": "Little aloe", "price": 60, "fits": [SMALL], "size": Vector3(0.24, 0.36, 0.24), "model": ["aloe", 1.35, 0.0]},
-	{"id": "flowers", "name": "Bowl of tulips", "price": 110, "fits": [SMALL], "size": Vector3(0.58, 0.66, 0.58)},
-	{"id": "blue", "name": "Porcelain vase", "price": 140, "fits": [SMALL, FLOOR_], "size": Vector3(0.32, 0.55, 0.32), "model": ["blue_vase", 1.25, 0.0]},
-	{"id": "brass", "name": "Brass vase", "price": 160, "fits": [SMALL], "size": Vector3(0.23, 0.70, 0.23), "model": ["brass_vase", 1.0, 0.0]},
-	{"id": "engine", "name": "Model engine", "price": 380, "fits": [SMALL], "size": Vector3(0.80, 0.42, 0.38)},
-	{"id": "arrow", "name": "Arrowhead plant", "price": 150, "fits": [FLOOR_], "size": Vector3(0.56, 1.10, 0.56), "model": ["nephthytis", 1.3, 0.0]},
-	{"id": "palm", "name": "Potted palm", "price": 170, "fits": [FLOOR_], "size": Vector3(0.54, 1.75, 0.54)},
-	{"id": "globe", "name": "Brass globe", "price": 300, "fits": [FLOOR_], "size": Vector3(0.60, 1.12, 0.60)},
-	{"id": "urn", "name": "Stone urn", "price": 220, "fits": [STATUE, FLOOR_], "size": Vector3(0.54, 0.92, 0.46)},
-	{"id": "bust", "name": "Marble bust", "price": 450, "fits": [STATUE], "size": Vector3(0.50, 0.93, 0.54), "model": ["bust", 1.8, 0.0]},
-	{"id": "horse", "name": "Rearing horse", "price": 600, "fits": [STATUE], "size": Vector3(0.66, 0.92, 0.44), "model": ["horse", 4.2, 0.0]},
-	{"id": "builder", "name": "The Builder", "price": 750, "fits": [STATUE], "size": Vector3(0.62, 1.90, 0.56)},
-	{"id": "guard", "name": "The Guard", "price": 900, "fits": [STATUE], "size": Vector3(0.62, 1.90, 0.56)},
-	{"id": "chandelier", "name": "Grand chandelier", "price": 1200, "fits": [HANGING], "size": Vector3(1.0, 0.94, 1.0), "packed": true},
+	{"id": "aloe", "name": "Little aloe", "fits": [SMALL], "size": Vector3(0.24, 0.36, 0.24), "model": ["aloe", 1.35, 0.0]},
+	{"id": "flowers", "name": "Bowl of tulips", "fits": [SMALL], "size": Vector3(0.58, 0.66, 0.58)},
+	{"id": "blue", "name": "Porcelain vase", "fits": [SMALL, FLOOR_], "size": Vector3(0.32, 0.55, 0.32), "model": ["blue_vase", 1.25, 0.0]},
+	{"id": "brass", "name": "Brass vase", "fits": [SMALL], "size": Vector3(0.23, 0.70, 0.23), "model": ["brass_vase", 1.0, 0.0]},
+	{"id": "engine", "name": "Model engine", "fits": [SMALL], "size": Vector3(0.80, 0.42, 0.38)},
+	{"id": "arrow", "name": "Arrowhead plant", "fits": [FLOOR_], "size": Vector3(0.56, 1.10, 0.56), "model": ["nephthytis", 1.3, 0.0]},
+	{"id": "palm", "name": "Potted palm", "fits": [FLOOR_], "size": Vector3(0.54, 1.75, 0.54)},
+	{"id": "globe", "name": "Brass globe", "fits": [FLOOR_], "size": Vector3(0.60, 1.12, 0.60)},
+	{"id": "urn", "name": "Stone urn", "fits": [STATUE, FLOOR_], "size": Vector3(0.54, 0.92, 0.46)},
+	{"id": "bust", "name": "Marble bust", "fits": [STATUE], "size": Vector3(0.50, 0.93, 0.54), "model": ["bust", 1.8, 0.0]},
+	{"id": "horse", "name": "Rearing horse", "fits": [STATUE], "size": Vector3(0.66, 0.92, 0.44), "model": ["horse", 4.2, 0.0]},
+	{"id": "builder", "name": "The Builder", "fits": [STATUE], "size": Vector3(0.62, 1.90, 0.56)},
+	{"id": "guard", "name": "The Guard", "fits": [STATUE], "size": Vector3(0.62, 1.90, 0.56)},
+	{"id": "chandelier", "name": "Grand chandelier", "fits": [HANGING], "size": Vector3(1.0, 0.94, 1.0), "packed": true},
 ]
 
 const TALL := 0.95                   ## Höheres liegt quer über den Armen
+const CLEAR := 1.34                  ## höher reicht nichts vor den Augen
+const OVER := 1.98                   ## Unterkante über dem Helm
 
 
 static var _m := {}
@@ -34,9 +36,16 @@ static var _m := {}
 static func held(i: int) -> Transform3D:
 	var s: Vector3 = LIST[i].size
 	var z := -0.34 - s.z * 0.5
+	if overhead(i):
+		return Transform3D(Basis(Vector3.UP, PI), Vector3(0, OVER, 0))
 	if s.y > TALL:
-		return Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(s.y * 0.5, 0.80 + s.x * 0.5, z))
-	return Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.80, z))
+		return Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(s.y * 0.5, minf(0.80, CLEAR - s.x) + s.x * 0.5, z))
+	return Transform3D(Basis(Vector3.UP, PI), Vector3(0, minf(0.80, CLEAR - s.y), z))
+
+
+## Die große Kiste trägt man über dem Kopf, sonst sieht man nichts mehr.
+static func overhead(i: int) -> bool:
+	return LIST[i].has("packed")
 
 
 # --- Modelle ---

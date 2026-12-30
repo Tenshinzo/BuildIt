@@ -32,7 +32,7 @@ func _ready() -> void:
 ## Alles bis Abschnitt "stage" fertig und darin "extra" Teile. Schon Gebautes zählt mit.
 func _build(stage: int, extra := 0) -> void:
 	var s: Site = game.site
-	extra -= s.stage_progress(stage).x if stage < 4 and s.stage == stage else 0
+	extra -= s.stage_progress(stage).x if stage < s.plan.stages.size() and s.stage == stage else 0
 	for m in 3:
 		s.players[1].bag[m] = 9999
 	while s.stage < stage or extra > 0:
@@ -176,11 +176,11 @@ func _shot(name: String) -> void:
 			_stand(Vector3(1.5, 0.56, -13.5), Vector3(-3.0, 7.5, -30))
 		"hallout":
 			_stand(Vector3(-27, 0, 3), Vector3(0, 7, -22))
-		"station0", "station1", "station2", "station3":       # mit kind=station: leer, Gleis 1 fertig, Bahnsteige fertig (Gerüst steht), auch das Empfangsgebäude fertig
+		"station0", "station1", "station2", "station3", "station6":       # mit kind=station: leer, Gleis 1 fertig, Bahnsteige fertig (Gerüst steht), auch das Empfangsgebäude, alles fertig
 			_build(int(name.right(1)))
 			_stand(Station.TO * Vector3(6.2, 0.6, 4.2), Station.TO * Vector3(24, 1.3, 7.0))
 		"roomhall", "roomwait", "roomtickets", "roomnight":       # mit kind=station: die fertigen Säle mit Möbeln und Lampen
-			_build(4)
+			_build(6)
 			var q: Array = {"roomwait": [Vector3(-4.6, 0.5, 10.3), Vector3(-8, 1.6, 0)], "roomtickets": [Vector3(-4.6, 0.5, 23.8), Vector3(-9.5, 1.7, 30)]}.get(name, [Vector3(-3.4, 0.5, 21.5), Vector3(-8.6, 2.3, 8)])
 			if name == "roomnight":
 				game.site.clock = 0.95
@@ -188,7 +188,7 @@ func _shot(name: String) -> void:
 			game.board.modulate.a = 0.0
 			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
 		"platform", "platformnight":      # mit kind=station: Bahnsteig 1 am fertigen Bahnhof, mit "deco" steht ein Zug da
-			_build(4)
+			_build(6)
 			if name == "platformnight":
 				game.site.clock = 0.95
 			game.hud.visible = false
@@ -196,7 +196,7 @@ func _shot(name: String) -> void:
 			_stand(Station.TO * Vector3(5.0, 0.6, 3.6), Station.TO * Vector3(26, 1.6, 7.0))
 		# mit kind=station deco: neben der Lok, unter der Rauchfahne und mittendrin
 		"lok", "loknight", "fahne", "fahnenight", "imrauch", "imrauchnight":
-			_build(4)
+			_build(6)
 			if name.ends_with("night"):
 				game.site.clock = 0.95
 			game.hud.visible = false

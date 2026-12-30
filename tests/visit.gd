@@ -38,7 +38,7 @@ func _host() -> void:
 	var f := s.field.freight
 	await until(func() -> bool: return f.at_spot(5) >= 0, "Mia hat bestellt", 25.0)
 	var id := f.at_spot(5)
-	check(s.money < 5000, "bezahlt")
+	check(s.money >= 5000, "Deko kostet nichts")
 	await until(func() -> bool: return f.pieces[id].state == Freight.LOOSE and f.pieces[id].by > 1, "Mia trägt", 30.0)
 	await wait(0.5)
 	check(not f.take_deco(game.player.pid, id), "Der Host kann es ihr nicht wegnehmen")

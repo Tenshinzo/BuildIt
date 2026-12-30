@@ -44,6 +44,7 @@ func _process(delta: float) -> void:
 	_show_pieces(f, delta)
 	_show_ghosts(f)
 	game.player.bearing = f.carried(game.player.pid) >= 0
+	game.player.aloft = f.aloft(game.player.pid)
 
 
 # --- Züge ---
@@ -52,7 +53,7 @@ func _process(delta: float) -> void:
 func run_train(key: int, t: float, delta: float) -> void:
 	var track := maxi(key, 0)
 	if not _trains.has(key):
-		_trains[key] = _build_train(Freight.engine_at(t))
+		_trains[key] = _build_train(Freight.engine_at(t), track)
 		_trains[key].hissed = t > Freight.ARRIVE
 		_trains[key].called = t > 1.0
 	var v: Dictionary = _trains[key]
@@ -64,7 +65,7 @@ func run_train(key: int, t: float, delta: float) -> void:
 	v.sound.move(speed / 14.0 if absf(step) < 5.0 else 0.0)
 	v.turn = (x - Freight.engine_at(Freight.ARRIVE)) / RollingStock.BIG + PI * 0.75      # im Stand liegt das Gestänge unten und ist gut zu sehen
 	RollingStock.pose(v.engine, v.turn)
-	RollingStock.pose(v.wagon, v.turn)
+	RollingStock.pose(v.wagon, v.turn * v.flip)
 	v.steam.run(-step / maxf(delta, 0.001) if absf(step) < 5.0 else 0.0, delta)
 	if not v.called and t > 1.0:
 		v.called = true
@@ -87,7 +88,7 @@ func end_show() -> void:
 		_trains.erase(-1)
 
 
-func _build_train(x: float) -> Dictionary:
+func _build_train(x: float, track: int) -> Dictionary:
 	var n := Node3D.new()
 	add_child(n)
 	var engine := RollingStock.engine()
@@ -96,6 +97,9 @@ func _build_train(x: float) -> Dictionary:
 	n.add_child(engine)
 	var wagon := RollingStock.wagon()
 	wagon.position.z = Freight.WAGON
+	var flip := Freight.TRACKS[track].y > Freight.TRACKS[track].x
+	if flip:                         # die offene Seite des Wagens zeigt zum Bahnsteig
+		wagon.rotation.y = PI
 	n.add_child(wagon)
 	var body := StaticBody3D.new()
 	for q: Array in [[Vector3(0, 1.75, -0.4), Vector3(2.7, 3.5, 6.8)], [Vector3(0, 0.6, -4.35), Vector3(2.7, 1.2, 1.3)], [Vector3(0, 0.45, Freight.WAGON), Vector3(2.4, 0.86, 6.3)]]:
@@ -115,7 +119,7 @@ func _build_train(x: float) -> Dictionary:
 	steam.position = RollingStock.STACK
 	n.add_child(steam)
 	var out := {"node": n, "sound": sound, "x": x, "turn": 0.0, "body": body, "steam": steam, "off": false, "called": false, "hissed": false,
-		"engine": engine, "wagon": wagon}
+		"engine": engine, "wagon": wagon, "flip": -1.0 if flip else 1.0}
 	for key: String in ["whistle", "hiss"]:
 		var p: AudioStreamPlayer3D = game.sounds.in_space("train_" + key)
 		p.unit_size = 22.0
@@ -137,7 +141,7 @@ func _beside(node: Node3D, more: float) -> bool:
 func _clear_way(node: Node3D, track: int) -> void:
 	if _beside(node, 5.0):
 		var q: Vector3 = Station.TO.affine_inverse() * game.player.global_position
-		game.player.global_position = Station.TO * Vector3(clampf(q.x, Station.FROM + 1.0, Station.FROM + Station.LONG - 1.0), Station.TOP + 0.03, Freight.TRACKS[track].y + 0.4)
+		game.player.global_position = Station.TO * Vector3(clampf(q.x, Station.FROM + 1.0, Station.FROM + Station.LONG - 1.0), Station.TOP + 0.03, Freight.TRACKS[track].y)
 		game.player.velocity = Vector3.ZERO
 		game.player.reset_physics_interpolation()
 
@@ -306,7 +310,7 @@ func hint(use: Dictionary) -> String:
 					return "%s ordered\n%s" % [name_, "The train is waiting on track %d" % (k + 1) if k >= 0 and f.trains[k].t >= Freight.ARRIVE else "The train is on its way"]
 			return "%s ordered\n%s" % [name_, "Somebody is carrying it" if q.by != 0 else "It was unloaded, bring it here"]
 		var item: Dictionary = Decor.LIST[choice(use.spot)]
-		return "%s   %d Nuts\n%s     %s" % [item.name, item.price, "[{use}]  Order it by train" if game.site.money >= item.price else "Not enough Nuts yet", "[Mouse wheel]  Choose something else" if Freight.choices(use.spot).size() > 1 else ""]
+		return "%s\n[{use}]  Order it by train     %s" % [item.name, "[Mouse wheel]  Choose something else" if Freight.choices(use.spot).size() > 1 else ""]
 	return ""
 
 

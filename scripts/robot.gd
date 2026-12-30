@@ -47,6 +47,7 @@ var through := false             ## Längsschnitt, das Sägeblatt steckt im Bret
 var swap := 0.0                  ## Werkzeugwechsel, läuft von 1 auf 0
 var jet := 0.0                   ## Schub des Jetpacks, 0 bis 1
 var hover := false               ## schwebt auf der Stelle
+var aloft := false               ## und zwar etwas Großes über dem Kopf
 var haul := false                ## trägt eine Materialkiste vor dem Bauch, zeichnet gear.gd bei HAUL
 var hang := false                ## hängt an der Seilrutsche, das Seil läuft HANG_ROPE über den Füßen
 var drink := 0.0                 ## Verlauf von 0 bis 1, dazwischen ist der Becher am Mund
@@ -753,6 +754,8 @@ func _busy(side: float) -> Vector3:
 		return MapRoll.grip(unroll, side) - Vector3(0, 0, position.z if _shadow_layer else 0.0)      # die eigene Figur steht etwas hinter den Augen
 	if hang:
 		return Vector3(side * 0.13, HANG_ROPE - 0.185, _ahead())
+	if aloft:
+		return Vector3(side * 0.40, 1.95, -0.02)
 	return HAUL + Vector3(side * 0.40, 0.20, 0.10)
 
 

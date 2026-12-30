@@ -417,7 +417,7 @@ func _sink_lifts() -> void:
 
 # --- Draisine ---
 
-var _car := {}                   ## {deck, lever, wheels, fill, sound, x}, x: Weg ab dem Kopf von Bahnsteig 1
+var _car := {}                   ## {deck, lever, wheels, fill, sound, x}, x: Weg ab dem Anfang des Gleises, track: das Gleis
 
 func _build_car(id: int) -> void:
 	var deck := AnimatableBody3D.new()
@@ -464,7 +464,7 @@ func _build_car(id: int) -> void:
 			k.tube(PackedVector3Array([Vector3(x, 0.04, -0.42), Vector3(x, 0.04, 0.42)]), 0.024, 10)), Mats.safety())
 	_body(deck, Vector3(-0.45, Station.CAR_DECK + 0.45, 0), Vector3(1.7, 0.95, 0.9), Yard.USE_LAYER, "lift", 0)
 	_body(deck, Vector3(1.15, Station.CAR_DECK + 0.20, 0), Vector3(0.84, 0.42, 1.54), Yard.USE_LAYER | CAR_LAYER, "thing", id)
-	_car = {"deck": deck, "lever": lever, "wheels": wheels, "x": 1.0 if site.field.lifts[0] else 0.0}
+	_car = {"deck": deck, "lever": lever, "wheels": wheels, "x": 1.0 if site.field.lifts[0] else 0.0, "track": site.field.car_track()}
 	var box := Node3D.new()
 	box.position = Vector3(1.15, Station.CAR_DECK, 0)
 	box.rotation.y = PI * 0.5
@@ -473,7 +473,7 @@ func _build_car(id: int) -> void:
 	_car.sound = MoveSound.new()
 	deck.add_child(_car.sound)
 	_car.sound.setup(game.sounds, "cart_loop")
-	deck.position = Station.car_at(false).lerp(Station.car_at(true), _car.x)
+	deck.position = Station.car_at(false, _car.track).lerp(Station.car_at(true, _car.track), _car.x)
 	add_child(deck)
 
 
@@ -492,7 +492,7 @@ func on_car(at: Vector3) -> bool:
 ## Der Bahnsteig ist fertig: Sie rollt leer in die Ferne und verschwindet dort.
 func _wave_off() -> void:
 	var deck: Node3D = _car.deck
-	if not Station.platform_done(site):          # anderer Spielstand
+	if not Station.platform_done(site, Station.SERVED[_car.track]):          # anderer Spielstand
 		deck.queue_free()
 		_car = {}
 		return
@@ -502,16 +502,16 @@ func _wave_off() -> void:
 	for n: Node3D in _car.fill:
 		n.visible = false
 	var t := create_tween()
-	t.tween_property(deck, "position", Station.car_at(true) + Station.TO.basis * Vector3(90, 0, 0), 14.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_property(deck, "position", Station.car_at(true, _car.track) + Station.TO.basis * Vector3(90, 0, 0), 14.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.tween_callback(deck.queue_free)
+	game.hud.toast("Platform %d is finished. The handcar rolls off and leaves the track to the trains" % (Station.SERVED[_car.track] + 1))
 	_car = {}
-	game.hud.toast("Platform 1 is finished. The handcar rolls off and leaves the track to the trains")
 
 
 ## Fährt mit sanftem Anfahren und Bremsen zum anderen Ende. Bei jedem Mitspieler rechnet das eigene Bild, das Ziel kommt vom Host.
 func _roll(delta: float) -> void:
-	var from := Station.car_at(false)
-	var to := Station.car_at(true)
+	var from := Station.car_at(false, _car.track)
+	var to := Station.car_at(true, _car.track)
 	var far := from.distance_to(to)
 	var at: float = _car.x * float(_car.get("far", far))          # das Gleis kann inzwischen länger sein
 	_car.far = far
@@ -1011,12 +1011,19 @@ func _invite(nr: int) -> void:
 	var r := Robot.new(Robot.COLORS[[4, 5, 7][nr % 3]])
 	r.scale = Vector3.ONE * [0.95, 0.88, 0.78][nr % 3]
 	add_child(r)
-	r.global_position = Vector3(3.0 + nr, 0, 30.0)
-	_guests.append({"robot": r, "goal": 0, "path": PackedVector3Array(), "far": 0.0, "rest": 0.5 + nr * 4.0, "yaw": 0.0})
+	var start: int = [2, 4, 3][nr % 3]            # am Bahnhof hinter dem Gebäude, sonst hinter dem Lager
+	r.global_position = _path_point(start) if site.plan.kind == Plan.STATION else Vector3(3.0 + nr, 0, 30.0)
+	_guests.append({"robot": r, "node": start, "last": -1, "path": PackedVector3Array(), "far": 0.0, "rest": 0.5 + nr * 4.0, "yaw": 0.0})
 	var on := {}
 	for u in Robot.VISIBLE:
 		on[u] = false
 	r.equip(on, [0, 0, 0])
+
+
+func _path_point(nr: int) -> Vector3:
+	var at := Station.TO * Vector3(Station.WALKS[nr].x, 0, Station.WALKS[nr].y)
+	at.y = Station.deck(site, at)
+	return at
 
 
 ## Sie schlendern ums Haus, bleiben stehen und schauen. In fertigen Räumen gehen sie auch hinein.
@@ -1029,11 +1036,15 @@ func _move_guests(delta: float) -> void:
 			g.rest -= delta
 			if g.rest <= 0.0:
 				var spots := [Vector3(-4.9, 0, 6.2), Vector3(4.9, 0, 6.2), Vector3(5.0, 0, -5.2), Vector3(-5.0, 0, -5.2), Vector3(1.5, 0, 18.0), Vector3(-0.6, 0, 19.0)]
-				if site.plan.kind == Plan.STATION:
-					spots = Station.views()
 				if site.stage >= 3 and site.plan.kind == Plan.HOUSE:
 					spots.append_array([Vector3(0.0, Plan.FLOOR, 0.8), Vector3(-1.2, Plan.FLOOR, -1.6)])
-				g.path = site.field.route(before, spots[randi() % spots.size()] + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)))
+				if site.plan.kind == Plan.STATION:         # nur auf festem Boden, immer von Punkt zu Punkt
+					var to := Station.stroll(site, g.node, g.last)
+					g.last = g.node
+					g.node = to
+					g.path = PackedVector3Array([before, _path_point(to)])
+				else:
+					g.path = site.field.route(before, spots[randi() % spots.size()] + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)))
 				g.far = 0.0
 		else:
 			g.far += delta * 1.25
@@ -1042,6 +1053,11 @@ func _move_guests(delta: float) -> void:
 			look = now[1]
 			if now[1] == Vector3.ZERO:
 				g.rest = randf_range(5.0, 12.0)
+				if site.plan.kind == Plan.STATION and randf() < 0.6:
+					g.rest = 0.05            # meist schlendern sie gleich weiter
+		if site.plan.kind == Plan.STATION:           # Auch wer steht, kommt auf neuen Boden hinauf, statt darin zu stecken.
+			var y := Station.deck(site, r.global_position)
+			r.global_position.y = move_toward(before.y, y, delta * 1.6) if absf(y - before.y) < 0.3 else y
 		var v := (r.global_position - before) / maxf(delta, 0.001)
 		if Vector2(look.x, look.z).length() > 0.05:
 			g.yaw = lerp_angle(g.yaw, atan2(-look.x, -look.z), 1.0 - exp(-delta * 4.0))

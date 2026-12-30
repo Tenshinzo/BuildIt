@@ -11,9 +11,9 @@ func check(ok: bool, what: String) -> void:
 		printerr("FEHLER: ", what)
 
 
-## Teile lassen sich einzeln und gleichzeitig starten: -s tests/station.gd -- build|track|low|rooms|wood|crew
+## Teile lassen sich einzeln und gleichzeitig starten: -s tests/station.gd -- build|track|low|rooms|wood|crew|gates|guests
 func _init() -> void:
-	var parts := {"build": _whole, "track": _track_first, "low": _low, "rooms": _rooms, "wood": _wood_is_sawn, "crew": _crew, "gates": _gates}
+	var parts := {"build": _whole, "track": _track_first, "low": _low, "rooms": _rooms, "wood": _wood_is_sawn, "crew": _crew, "gates": _gates, "guests": _guests}
 	var wanted := OS.get_cmdline_user_args()
 	for name: String in parts:
 		if wanted.is_empty() or name in wanted:
@@ -27,9 +27,9 @@ func _init() -> void:
 func _whole() -> void:
 	var plan := Plan.new(Plan.STATION)
 	var by := {}
-	var points := [0.0, 0.0, 0.0, 0.0]
-	var count := [0, 0, 0, 0]
-	var acts := [{}, {}, {}, {}]
+	var points := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	var count := [0, 0, 0, 0, 0, 0]
+	var acts := [{}, {}, {}, {}, {}, {}]
 	for p in plan.parts:
 		by[p.material] = by.get(p.material, 0) + 1
 		points[p.stage] += p.total()
@@ -53,6 +53,7 @@ func _whole() -> void:
 	check(is_zero_approx(Station.deck(s, Station.TO * Vector3(20, 0, 3))), "noch kein Boden")
 	var rolled := -1
 	var gone := -1
+	var again := []
 	var seen := 0
 	var lifted := false
 	for m in 3:
@@ -88,10 +89,33 @@ func _whole() -> void:
 			rolled = id
 		if rolled >= 0 and gone < 0 and not f.has_car():
 			gone = id
+		if gone >= 0 and f.has_car():
+			again = [again[0] if again else id, id]
+			check(f.car_track() == 3 and Station.track_done(s, 3) and not f.freight.usable(3), "Draisine steht auf Gleis 4")
 	print("%d Teile gebaut, Draisine nach Teil %d (%s), Kasse %.0f" % [seen, rolled, plan.parts[rolled].label, s.money])
 	check(plan.parts[rolled].label == "Track section" and s.stage_progress(0).x == 112 and gone >= 0 and plan.parts[gone].area <= 2 and not f.has_car(), "Draisine kommt mit dem letzten Gleisstück und geht mit Bahnsteig 1 (Teil %d)" % gone)
+	check(again.size() == 2 and plan.parts[again[0]].stage == 3 and plan.parts[again[1]].stage == 4 and range(4).all(func(k: int) -> bool: return f.freight.usable(k)), "Für Bahnsteig 3 kommt sie wieder, danach sind vier Gleise frei")
+	for q: Array in [[12, 0.20], [22, 0.20], [26, 0.20], [28.2, Station.HIGH], [31, Station.TOP]]:
+		check(is_equal_approx(Station.deck(s, Station.TO * Vector3(20, 0, q[0])), q[1]), "Höhe bei %s" % q[0])
 	check(is_equal_approx(Station.deck(s, Station.TO * Vector3(20, 0, 3)), Station.TOP) and is_equal_approx(Station.deck(s, Station.TO * Vector3(20, 0, 19.8)), Station.HIGH) and is_equal_approx(Station.deck(s, Station.TO * Vector3(20, 0, 8)), 0.20), "Höhen stimmen")
 
+	# Bis zur letzten Deko, auch ganz ohne Muttern
+	var purse := s.money
+	s.money = 0.0
+	for k in Freight.SPOTS.size():
+		check(f.freight.order_deco(1, k, Freight.choices(k)[-1]), "Deko %d bestellt" % k)
+	var minutes := 0.0
+	while minutes < 20.0 and not f.freight.pieces.values().all(func(q: Dictionary) -> bool: return q.state == Freight.PLACED):
+		f.freight.tick(0.5)
+		minutes += 0.5 / 60.0
+		for k: int in f.freight.pieces:
+			if f.freight.take_deco(1, k):
+				check(f.freight.put_deco(1, f.freight.pieces[k].spot), "Deko %d steht" % k)
+	check(f.freight.pieces.size() == 14 and minutes < 20.0, "Alle Deko steht nach %.1f min Fahrzeit" % minutes)
+	print("Alle Deko geliefert nach %.1f min" % minutes)
+	f.freight.pieces.clear()
+	f.freight.trains.clear()
+	s.money = purse
 	s.players[1].bag = [5, 5, 5]
 	var copy := Site.new(Plan.new(Plan.STATION))
 	check(copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict()))) and copy.finished() and not copy.field.has_car(), "Spielstand lädt")
@@ -115,7 +139,7 @@ func _whole() -> void:
 		if p.held > 0.0:
 			old.done[p.id] = p.held
 	later = Site.new(Plan.new(Plan.STATION))
-	check(later.from_dict(old) and later.stage == Interior.STAGE and later.stage_progress(3).x == 0, "Fertiger Bahnhof aus Version 5 geht mit dem Innenausbau weiter")
+	check(later.from_dict(old) and later.stage == 3 and later.stage_progress(Interior.STAGE).x == 0, "Fertiger Bahnhof aus Version 5 geht mit Gleis 2 weiter")
 	# Version 7: fertiges Empfangsgebäude mit offenem Tor. Pfeiler und Oberlichter kamen dazu und sind gleich fertig.
 	old = JSON.parse_string(JSON.stringify(s.to_dict()))
 	old.plan = 7
@@ -124,7 +148,32 @@ func _whole() -> void:
 		if p.stage == Interior.STAGE and p.id < 1622:
 			old.done[p.id] = 0.0
 	later = Site.new(Plan.new(Plan.STATION))
-	check(later.from_dict(old) and later.stage == Interior.STAGE and later.is_done(plan.parts.size() - 1), "Fertiges Gebäude aus Version 7 geht mit dem Innenausbau weiter")
+	check(later.from_dict(old) and later.stage == 3 and later.is_done(plan.first("Lamp post", 1)) and later.is_done(plan.first("Fanlight pane", 2)), "Fertiges Gebäude aus Version 7 geht mit Gleis 2 weiter")
+	# Version 9: Innenausbau angefangen, halb oder ganz fertig. Er bleibt, dazwischen kommen die neuen Gleise.
+	var known := plan.parts.filter(func(p: Plan.Part) -> bool: return p.since <= 9).size()
+	for share: int in [0, 1, 115, 230]:
+		old = JSON.parse_string(JSON.stringify(s.to_dict()))
+		old.plan = 9
+		old.done = old.done.slice(0, known)
+		var left := share
+		for p in plan.parts:
+			if p.stage == Interior.STAGE:
+				old.done[p.id] = p.total() if left > 0 else 0.0
+				left -= 1
+		old.field = [[], [], [false, 0], [], [0, 0], [[[1, 6, Freight.PLACED, 4, 0, 0, 0, 0, 0], [2, 7, Freight.RIDING, 5, 0, 0, 0, 0, 0]], [[0, 2, Freight.ARRIVE]]]]
+		later = Site.new(Plan.new(Plan.STATION))
+		later.join(1)
+		check(later.from_dict(JSON.parse_string(JSON.stringify(old))) and later.stage == 3 and later.stage_progress(Interior.STAGE).x == share and later.stage_progress(3).x == 0, "Version 9 mit %d Teilen innen lädt" % share)
+		check(later.field.freight.open() and later.field.freight.pieces.size() == 2 and later.field.freight.usable(0) and not later.field.freight.usable(1), "Deko und Zug bleiben")
+		var guard := 0
+		while not later.finished() and guard < 5000:
+			guard += 1
+			for p in plan.parts:
+				if later.is_open(p.id):
+					while not later.is_done(p.id):
+						later.push(1, p.id, 5.0)
+			later.field._roll_out()
+		check(later.finished() and range(4).all(func(k: int) -> bool: return later.field.freight.usable(k)), "und lässt sich zu Ende bauen, danach vier Gleise frei")
 	var slants := plan.parts.filter(func(p: Plan.Part) -> bool: return p.kin() == &"stone" and not p.cuts.is_empty())
 	check(slants.size() == 32 and slants.all(func(p: Plan.Part) -> bool: return p.cuts[0].has("waste")), "Stein wird nur schräg gesägt: %d" % slants.size())
 	var house := Site.new(Plan.new())
@@ -405,3 +454,32 @@ func _gates() -> void:
 					check(not s.field.doors[nr], "Robo läuft durch das geschlossene Tor %d" % nr)
 	print("Robos waren %d Mal in einem Tor" % passed)
 	check(passed > 0, "Kein Robo kam durch ein Tor")
+
+
+## Besucher gehen in jedem Bauzustand nur auf festem Boden, nie über ein Gleis, und stecken nirgends im Boden.
+func _guests() -> void:
+	var s := Site.new(Plan.new(Plan.STATION))
+	s.join(1)
+	for upto in 7:
+		for half in 2:
+			for p in s.plan.parts:
+				if p.stage < upto or half and p.stage == upto and p.id % 3:
+					s.done[p.id] = p.total()
+			s._check_stage()
+			for start: int in [2, 3, 4]:
+				var at := start
+				var last := -1
+				var seen := {}
+				for i in 160:
+					var to := Station.stroll(s, at, last)
+					var a := Station.WALKS[at]
+					var b := Station.WALKS[to]
+					for k in 40:
+						var q := a.lerp(b, k / 39.0)
+						check(Station.footing(s, q) != INF and Station.TRACKS.all(func(z: float) -> bool: return q.x < 8.0 or absf(q.y - z) > 1.8), "Besucher bei %s" % q)
+					last = at
+					at = to
+					seen[at] = true
+				if not half:
+					check(seen.size() > 3, "Abschnitt %d: Besucher ab %d kommen nur zu %s" % [upto, start, seen.keys()])
+					print("Abschnitt %d ab %d: %d Orte" % [upto, start, seen.size()])

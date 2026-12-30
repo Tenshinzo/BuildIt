@@ -30,7 +30,7 @@ func _ready() -> void:
 		var rails: Array[Transform3D] = []
 		var beds: Array[Transform3D] = []
 		for t in _plan.tracks:
-			var over := Station.TRACK - t           # die z-Achse der Welt läuft umgekehrt
+			var over := Station.TRACKS[0] - t           # die z-Achse der Welt läuft umgekehrt
 			for k in CHUNK:
 				var off := Transform3D(Basis(), Vector3(-(from + k) * Station.RAIL, 0, over))
 				rails.append(off * rail.xform)

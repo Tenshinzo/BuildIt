@@ -95,13 +95,13 @@ func _shot(name: String, fast: bool) -> void:
 	game.hud.visible = false
 	game.guide.visible = false
 	var at := name.split(":")            # frei gewählter Blick im fertigen Bahnhof: name:x:y:z:x:y:z[:shut]
-	var again: bool = game.site.stage >= 4
+	var again: bool = game.site.stage >= 6
 	if at.size() >= 7:
 		name = at[0]
 		_build(2, 0)
 		if game.yard._scaffold:
 			game.yard._scaffold.visible = false
-		_build(4, 0)
+		_build(6, 0)
 		game.site.field.doors = [at.size() > 7, at.size() > 7]
 		if "deco" in OS.get_cmdline_user_args():
 			_deco()
@@ -187,7 +187,7 @@ func _shot(name: String, fast: bool) -> void:
 		"room", "room_back", "waiting", "cafe", "tickets", "tickets_back", "room_night", "clock":
 			_build(2, 0)
 			var old: Node3D = game.yard._scaffold
-			_build(4, 0)
+			_build(6, 0)
 			if old:                  # für das Bild gleich weg, statt es abzubauen
 				old.visible = false
 			match name:
@@ -243,7 +243,7 @@ func _shot(name: String, fast: bool) -> void:
 			var c: Vector3 = Station.TO.affine_inverse() * game.site.plan.parts[g].xform.origin
 			_view(c + Vector3(1.5, -0.7, 0.5), c + Vector3(0, -1.35, -0.45))
 		"house_window":
-			_build(5, 0)
+			_build(6, 0)
 			var back := Station.TO.affine_inverse()
 			_view(back * Vector3(0.5, 2.0, -1.7), back * Vector3(0.45, 1.65, -2.9))
 		"truss":              # Dachstuhl von innen, noch ohne Schiefer auf der einen Seite
@@ -284,7 +284,7 @@ func _shot(name: String, fast: bool) -> void:
 			game.player.global_position = Vector3(6.5, 1.2, 11.5)
 			game.player.face(Vector3(2.5, 0, 0))
 		"housepost":
-			_build(4, 1)
+			_build(5, 1)
 			game.player.set_physics_process(false)
 			game.player.global_position = Vector3(6.9, 0.0, 3.5)
 			game.player.face(Vector3(6.4, 0, 1.9))
@@ -303,7 +303,7 @@ func _shot(name: String, fast: bool) -> void:
 			_view(Vector3(27, 5.4, 12.4), Vector3(0, 4.2, 14.5))
 			game.player.cam.fov = 60.0
 		"housecard":
-			_build(5, 0)
+			_build(6, 0)
 			game.player.set_physics_process(false)
 			game.player.global_position = Vector3(7.8, 0.6, 9.4)
 			game.player.face(Vector3(1.4, 2.0, 0))

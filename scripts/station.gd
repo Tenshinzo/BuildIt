@@ -1,7 +1,7 @@
 class_name Station
 extends RefCounted
-## Der Hauptbahnhof als Bauplan. Bisher gibt es vier Abschnitte: Gleis 1 mit der Draisine, die beiden Bahnsteige, das Empfangsgebäude und dessen Innenausbau (Interior).
-## Die Teile stehen in der Reihenfolge, in der sie dazukamen: Bahnsteig 1, Gleis 1, Bahnsteig 2, Gebäude, Innenausbau. Gebaut wird nach stage, so passen alte Spielstände.
+## Der Hauptbahnhof als Bauplan. Sechs Abschnitte: Gleis 1 mit der Draisine, Bahnsteig 1 und 2, das Empfangsgebäude, Gleis 2 bis 4, Bahnsteig 3 und der Innenausbau (Interior).
+## Die Teile stehen in der Reihenfolge, in der sie dazukamen: Bahnsteig 1, Gleis 1, Bahnsteig 2, Gebäude, Innenausbau, Laternen, Bahnsteig 3, Gleis 2 bis 4. Gebaut wird nach stage, so passen alte Spielstände.
 ## Maße wie im Levelplan: x läuft an den Gleisen entlang, z quer dazu vom Lager weg, y nach oben.
 ## put() dreht das in die Welt, dort liegt das Lager am Kopf von Bahnsteig 1.
 
@@ -10,24 +10,26 @@ const FROM := 8.0                    ## Anfang und Länge der Bahnsteige
 const LONG := 60.0
 const HIGH := 0.55                   ## Oberkante der Kantensteine
 const TOP := 0.53                    ## und der Bodenplatten
-const PLATFORMS: Array[float] = [0.0, 14.0]      ## vordere Kante, jeder ist WIDE breit
+const PLATFORMS: Array[float] = [0.0, 14.0, 28.0]      ## vordere Kante, jeder ist WIDE breit
 const WIDE := 6.0
 const EDGES := 80                    ## so viele Kantensteine kommen je Bahnsteig vor den Bodenplatten
 const SECOND := 352                  ## erster Kantenstein von Bahnsteig 2
-const TRACK := 8.0                   ## Mitte von Gleis 1
+const TRACKS: Array[float] = [8.0, 12.0, 22.0, 26.0]      ## Mitte der Gleise, der Reihe nach
+const SERVED: Array[int] = [0, 1, 1, 2]                   ## Bahnsteig daran
+const ROOFED := 3                    ## ab diesem Abschnitt steht das Empfangsgebäude, und Züge kommen
 const GAP := Vector2(11.0, 17.0)     ## hier fehlt das Geländer, davor liegen die Stufen
 const RAIL := 2.6                    ## Länge eines Gleisstücks, so lang wie ein Stahlträger aus dem Regal
 const SLEEPERS := 69
+const TRACK_PARTS := 20 + SLEEPERS + SLEEPERS / 3
 ## Arbeit je Bauwerk, mit WAGES zusammen aus der Zeitrechnung im Levelplan. Das Gleis geht leicht von der Hand, denn erst wenn es
 ## ganz liegt, fährt die Draisine. Was dort gespart ist, steckt in Bahnsteig 1, zu dem sie das Material bringt.
-const EFFORT := {"track": 0.16, "platform 1": 0.675, "platform 2": 0.80, "building": 1.15, "interior": 2.0}
+const EFFORT := {"track": 0.16, "platform 1": 0.675, "platform 2": 0.80, "building": 1.15, "interior": 2.0, "tracks": 0.9, "platform 3": 1.3}
 const EFFORT_7 := {"track": 0.45, "platform 1": 0.55}      ## bis Bauplan-Version 7, für alte Spielstände
-const WAGES: Array[float] = [0.35, 0.25, 0.26, 0.22]
+const WAGES: Array[float] = [0.35, 0.25, 0.26, 0.22, 0.22, 0.22]
 const STONE_CUT := 40.0             ## Stein wird nur für Schrägen gesägt. Das dauert lange, dafür gibt es das Diamantblatt
 
-const CAR_FROM := 10.2               ## Mitte der Draisine am Anfang von Gleis 1
+const CAR_FROM := 10.2               ## Mitte der Draisine am Anfang des Gleises
 const CAR_END := 2.2                 ## so weit vor dem Ende des letzten Gleisstücks hält sie
-const STORE := Vector3(4.4, 0, 8.0)  ## kleines Materiallager am Anfang von Gleis 1, bis der Bau des Empfangsgebäudes beginnt
 const CAR_DECK := 0.94
 const CAR_SPEED := 8.0
 
@@ -43,14 +45,14 @@ static func fill(p: Plan) -> void:
 	var s := Station.new()
 	s.plan = p
 	p.title = "station"
-	p.stages = ["Track 1", "Platforms 1 & 2", "Station building", "Station interior"]
-	p.areas = ["Track 1", "Platform 1", "Railing, roofs & benches", "Platform 2", "Roofs & benches", "Floors", "Walls & windows", "Roof", "Main hall", "Waiting room & café", "Ticket office"]
+	p.stages = ["Track 1", "Platforms 1 & 2", "Station building", "Tracks 2, 3 & 4", "Platform 3", "Station interior"]
+	p.areas = ["Track 1", "Platform 1", "Railing, roofs & benches", "Platform 2", "Roofs & benches", "Floors", "Walls & windows", "Roof", "Tracks 2, 3 & 4", "Platform 3", "Main hall", "Waiting room & café", "Ticket office"]
 	p.levels = [{"name": "Station", "from": -1.0, "to": EAVE}, {"name": "Roof", "from": EAVE, "to": 30.0}]
 	p.wages = WAGES
 	p.center = TO * Vector3(38, 0, 10)
-	p.tracks = [8.0, 12.0, 22.0, 26.0]
-	p.pads = [_area(-17.2, -5.0, 8.6, 38.0), _area(8.0, -1.2, 69.0, 6.2), _area(8.0, 13.8, 69.0, 20.2)]
-	p.gravel = [_area(8.0, 6.2, 69.0, 13.8), _area(8.0, 20.2, 69.0, 28.4), _area(69.0, 3.6, 69.0 + FAR + 30.0, 30.4)]
+	p.tracks = TRACKS
+	p.pads = [_area(-17.2, -5.0, 8.6, 38.0), _area(8.0, -1.2, 69.0, 6.2), _area(8.0, 13.8, 69.0, 20.2), _area(8.0, 27.8, 69.0, 34.2)]
+	p.gravel = [_area(8.0, 6.2, 69.0, 13.8), _area(8.0, 20.2, 69.0, 27.8), _area(69.0, 3.6, 69.0 + FAR + 30.0, 30.4)]
 	p.middle = Vector2(-14, 1)
 	p.radius = 64.0
 	p.spot = Vector4(-13, -7, 43, 19)
@@ -65,7 +67,7 @@ static func fill(p: Plan) -> void:
 	s._stage = 0
 	s._effort = EFFORT.track
 	s._before = EFFORT_7.track / s._effort
-	s._track(0)
+	s._track(0, 0)
 	s._stage = 1
 	s._effort = EFFORT["platform 2"]
 	s._before = 1.0
@@ -86,6 +88,16 @@ static func fill(p: Plan) -> void:
 	s._stage = 1
 	s._effort = EFFORT["platform 2"]
 	s._lanterns()
+	s._stage = 4
+	s._effort = EFFORT["platform 3"]
+	s._platform(2, 9)
+	for x: float in [14.0, 42.0]:
+		s._canopy(x, 31.0, 4, 9, -1.0)
+	s._benches(31.0, [34.0, 38.0, 63.0], 9)
+	s._stage = 3
+	s._effort = EFFORT.tracks
+	for nr: int in [1, 2, 3]:
+		s._track(nr, 8)
 
 
 func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector3, material: StringName, steps: Array, need: Array = [], turn := Basis()) -> Plan.Part:
@@ -97,8 +109,8 @@ func _put(label: String, area: int, shape: StringName, size: Vector3, at: Vector
 			p.last += s[1] * _before if s[0] != Plan.PLACE else s[1]
 	p.high = 0
 	p.late = _stage > 0
-	p.shy = _stage >= 2 or shape != &"stone" and shape != &"paving"
-	p.since = {2: 5, Interior.STAGE: 7}.get(_stage, 1)
+	p.shy = _stage in [2, Interior.STAGE] or shape != &"stone" and shape != &"paving"
+	p.since = {2: 5, 3: 10, 4: 10, Interior.STAGE: 7}.get(_stage, 1)
 	return p
 
 
@@ -227,21 +239,21 @@ func _bench(at: Vector3, area: int, on: Array, turn := Basis()) -> void:
 
 
 ## Schotter, Schwellen und Gleisstücke. Ein Stück trägt man als Stahlträger heran, es liegt dann auf drei Schwellen.
-func _track(area: int) -> void:
+func _track(nr: int, area: int) -> void:
 	var beds: Array[Plan.Part] = []
 	for k in 20:
-		beds.append(_put("Ballast bed", area, &"gravel", Vector3(2.98, 0.20, 3.20), Vector3(FROM + 1.5 + k * 3.0, 0.10, TRACK), &"gravel", [[Plan.HAMMER, 18]]))
+		beds.append(_put("Ballast bed", area, &"gravel", Vector3(2.98, 0.20, 3.20), Vector3(FROM + 1.5 + k * 3.0, 0.10, TRACKS[nr]), &"gravel", [[Plan.HAMMER, 18]]))
 		beds[-1].shy = false
 	var sleepers: Array[Plan.Part] = []
 	for k in SLEEPERS:
 		var x := FROM + (k + 0.5) * RAIL / 3.0
-		var s := _put("Sleeper", area, &"beam", Vector3(0.28, 0.18, 2.50), Vector3(x, 0.27, TRACK), &"oak", [[Plan.SAW, 8], [Plan.SCREW, 8]], beds.filter(func(b: Plan.Part) -> bool: return absf((TO.affine_inverse() * b.xform.origin).x - x) < 1.64))
+		var s := _put("Sleeper", area, &"beam", Vector3(0.28, 0.18, 2.50), Vector3(x, 0.27, TRACKS[nr]), &"oak", [[Plan.SAW, 8], [Plan.SCREW, 8]], beds.filter(func(b: Plan.Part) -> bool: return absf((TO.affine_inverse() * b.xform.origin).x - x) < 1.64))
 		plan._cross_cut(s, Vector3.BACK if k % 2 else Vector3.FORWARD, 0.20)
 		for e: float in [-0.72, 0.72]:
 			plan._bracket(s, Vector3(0, 0.09, e), Vector3.UP, Vector3.BACK, 0.36, 2, 0.16)
 		sleepers.append(s)
 	for k in SLEEPERS / 3:
-		var r := _put("Track section", area, &"rails", Vector3(RAIL - 0.006, 0.16, 1.54), Vector3(FROM + (k + 0.5) * RAIL, 0.45, TRACK), &"steel", [[Plan.PLACE, 1], [Plan.SCREW, 16]], sleepers.slice(k * 3, k * 3 + 3))
+		var r := _put("Track section", area, &"rails", Vector3(RAIL - 0.006, 0.16, 1.54), Vector3(FROM + (k + 0.5) * RAIL, 0.45, TRACKS[nr]), &"steel", [[Plan.PLACE, 1], [Plan.SCREW, 16]], sleepers.slice(k * 3, k * 3 + 3))
 		for x: float in [-RAIL / 3.0, RAIL / 3.0]:
 			for e: float in [-1.0, 1.0]:
 				plan._bracket(r, Vector3(x, -0.07, e * 0.60), Vector3.UP, Vector3.BACK, 0.12, 2, 0.14)
@@ -635,7 +647,7 @@ static var _treads := _stairs()
 static func in_hall(site: Site, at: Vector3) -> bool:
 	var q := TO.affine_inverse() * at
 	# Erst drei Meter hinter der Mauer: An Tür und Fenster sähe man, wie das Gras draußen dünner wird.
-	return site.stage >= 3 and q.x > HOUSE_X.x + 3.0 and q.x < HOUSE_X.y - 3.0 and q.z > HOUSE_Z.x + 3.0 and q.z < HOUSE_Z.y - 3.0
+	return site.stage >= ROOFED and q.x > HOUSE_X.x + 3.0 and q.x < HOUSE_X.y - 3.0 and q.z > HOUSE_Z.x + 3.0 and q.z < HOUSE_Z.y - 3.0
 
 
 ## Höhe des Bodens an dieser Stelle der Welt, nur aus Teilen, die schon liegen
@@ -656,19 +668,27 @@ static func deck(site: Site, at: Vector3) -> float:
 		var k := floori((q.z + 1.4) / 3.067)
 		if q.x > -13.4 and q.x < -0.6 and k >= 0 and k < 12:
 			return TOP if site.is_done(site.plan.first("Floor slab", 2) + k * 4 + int((q.x + 13.4) / 3.2)) else 0.0
-	if q.x <= FROM or q.x >= FROM + LONG:
+	if q.x < FROM or q.x >= FROM + LONG:
 		return 0.0
 	for nr in PLATFORMS.size():
 		var z: float = q.z - PLATFORMS[nr]
 		if z < 0.0 or z > WIDE:
 			continue
-		var id: int = [0, SECOND][nr]
+		var id: int = [0, SECOND, site.plan.first("Edge stone", 4)][nr]
 		if z < 0.6 or z > WIDE - 0.6:
 			id += int((q.x - FROM) / 1.5) * 2 + int(z > 3.0)
 			return HIGH if site.is_done(id) else 0.0
 		id += EDGES + int((q.x - FROM) / 2.0) * 3 + [0, 2, 1][clampi(int((z - 0.6) / 1.6), 0, 2)]
 		return TOP if site.is_done(id) else 0.0
-	return 0.20 if absf(q.z - TRACK) < 1.6 and site.is_done(site.plan.first("Ballast bed", 0) + int((q.x - FROM) / 3.0)) else 0.0
+	for nr in TRACKS.size():
+		if absf(q.z - TRACKS[nr]) < 1.6:
+			return 0.20 if site.is_done(_first_of("Ballast bed", site.plan, nr) + int((q.x - FROM) / 3.0)) else 0.0
+	return 0.0
+
+
+## Nummer des ersten Schotterbetts oder Gleisstücks dieses Gleises
+static func _first_of(label: String, plan: Plan, nr: int) -> int:
+	return plan.first(label, 0) if nr == 0 else plan.first(label, 3) + (nr - 1) * TRACK_PARTS
 
 
 ## Wo ein Robo steht, wenn er an diesem Teil arbeitet
@@ -731,7 +751,7 @@ const RING := Rect2(-16.8, -5.4, 20.0, 43.6)     ## so weit außen gehen Robos u
 
 ## Vom Bau bis auf den Ring darum. Aus der Halle geht es durch das Tor.
 static func _exit(site: Site, q: Vector3) -> Array:
-	if site.stage >= Interior.STAGE and Interior.contains(q):
+	if site.stage >= ROOFED and Interior.contains(q):
 		return Interior.way(site, q, Vector3(-1.4, 0, 17)).slice(1) + [Vector3(RING.end.x, 0, 17)]
 	if q.y < 2.0 and q.x > HOUSE_X.x + 0.4 and q.x < HOUSE_X.y - 0.4 and q.z > HOUSE_Z.x + 0.4 and q.z < HOUSE_Z.y - 0.4:
 		return [Vector3(-1.4, 0, 17), Vector3(RING.end.x, 0, 17)]
@@ -745,7 +765,7 @@ static func _at_house(q: Vector3) -> bool:
 ## Beide Stellen in den Sälen, wo Wände und Möbel im Weg stehen können?
 static func indoors(site: Site, from: Vector3, to: Vector3) -> bool:
 	var inv := TO.affine_inverse()
-	return site.plan.kind == Plan.STATION and site.stage >= Interior.STAGE and Interior.contains(inv * from) and Interior.contains(inv * to)
+	return site.plan.kind == Plan.STATION and site.stage >= ROOFED and Interior.contains(inv * from) and Interior.contains(inv * to)
 
 
 ## Weg zu Fuß: über die Stufen durch die Lücke im Geländer, sonst geradeaus und über die Kanten
@@ -792,36 +812,98 @@ static func route(site: Site, from: Vector3, to: Vector3) -> PackedVector3Array:
 	return out
 
 
-## So viele Gleisstücke liegen lückenlos ab dem Anfang von Gleis 1.
-static func rails(site: Site) -> int:
-	var first := site.plan.first("Track section", 0)
+## So viele Gleisstücke liegen lückenlos ab dem Anfang dieses Gleises.
+static func rails(site: Site, nr := 0) -> int:
+	var first := _first_of("Track section", site.plan, nr)
 	var n := 0
 	while n < SLEEPERS / 3 and site.is_done(first + n):
 		n += 1
 	return n
 
 
-## Die Draisine steht auf dem Gleis, sobald es ganz liegt, und bringt Material für den Bahnsteig daran. Ist der fertig,
-## macht sie das Gleis für die Züge frei. So gilt es für jedes Gleis: erst die Schienen, gleich danach sein Bahnsteig.
-static func car_ready(site: Site) -> bool:
-	return site.plan.kind == Plan.STATION and rails(site) == SLEEPERS / 3 and not platform_done(site)
+static func track_done(site: Site, nr: int) -> bool:
+	return rails(site, nr) == SLEEPERS / 3
 
 
-## Bahnsteig 1 samt Geländer, Dächern und Bänken
-static func platform_done(site: Site) -> bool:
-	for p in site.plan.parts:
-		if p.stage != 1 or p.area > 2:
-			return true
-		if not site.is_done(p.id):
+## Das Gleis, auf dem gerade die Draisine steht, sonst -1. Sie kommt, sobald ein Gleis ganz liegt, und bringt Material für den
+## Bahnsteig daran. Ist der fertig, macht sie das Gleis für die Züge frei. Bahnsteig 2 steht schon vor seinen Gleisen.
+static func car_track(site: Site) -> int:
+	if site.plan.kind == Plan.STATION:
+		for nr in TRACKS.size():
+			if track_done(site, nr) and not platform_done(site, SERVED[nr]):
+				return nr
+	return -1
+
+
+## Bahnsteig samt Dächern und Bänken, der erste auch mit Geländer
+static func platform_done(site: Site, nr := 0) -> bool:
+	if not site.plan.groups.has(nr):
+		var ids := PackedInt32Array()
+		var areas: Array = [[1, 2], [3, 4], [9]][nr]
+		for p in site.plan.parts:
+			if p.stage == (4 if nr == 2 else 1) and p.area in areas and p.label not in ["Lamp post", "Lantern"]:
+				ids.append(p.id)
+		site.plan.groups[nr] = ids
+	for id: int in site.plan.groups[nr]:
+		if not site.is_done(id):
 			return false
 	return true
 
 
-## Mitte der Draisine auf Schienenhöhe: am Lager oder am Ende des Gleises
-static func car_at(far: bool) -> Vector3:
-	return TO * Vector3(FROM + SLEEPERS / 3 * RAIL - CAR_END if far else CAR_FROM, 0, TRACK)
+## Mitte der Draisine auf Schienenhöhe: am Anfang oder am Ende des Gleises
+static func car_at(far: bool, nr := 0) -> Vector3:
+	return TO * Vector3(FROM + SLEEPERS / 3 * RAIL - CAR_END if far else CAR_FROM, 0, TRACKS[maxi(nr, 0)])
 
 
-## Wo Besucher gern stehen
-static func views() -> Array:
-	return [TO * Vector3(5, 0, 3), TO * Vector3(6.6, 0, 9.4), TO * Vector3(20, 0, -2.2), TO * Vector3(11.5, 0, -4.5), TO * Vector3(30, 0, -3.0), TO * Vector3(4.6, 0, 17), TO * Vector3(4.0, 0, 28), TO * Vector3(3.4, 0, -4.6)]
+# --- Besucher ---
+
+## Wege für Besucher im Levelplan (x, z): um das Gebäude, über den Vorplatz und die Bahnsteige entlang, nie über ein Gleis
+const WALKS: Array[Vector2] = [
+	Vector2(-16.3, -4.75), Vector2(4.0, -4.75), Vector2(-16.3, 37.75), Vector2(4.0, 37.75), Vector2(-16.3, 17.0),
+	Vector2(4.0, 1.5), Vector2(4.0, 9.0), Vector2(4.0, 17.0), Vector2(4.0, 27.0), Vector2(4.0, 34.4),
+	Vector2(6.5, 4.3), Vector2(16.0, 4.3), Vector2(30.0, 4.3), Vector2(46.0, 4.3), Vector2(66.0, 4.3),
+	Vector2(6.5, 15.2), Vector2(30.0, 15.2), Vector2(66.0, 15.2), Vector2(66.0, 18.8), Vector2(30.0, 18.8), Vector2(6.5, 18.8),
+	Vector2(6.5, 29.2), Vector2(30.0, 29.2), Vector2(66.0, 29.2), Vector2(66.0, 32.8), Vector2(30.0, 32.8), Vector2(6.5, 32.8),
+]
+const LINKS: Array[Vector2i] = [
+	Vector2i(0, 1), Vector2i(0, 4), Vector2i(4, 2), Vector2i(2, 3), Vector2i(1, 5), Vector2i(5, 6), Vector2i(6, 7), Vector2i(7, 8), Vector2i(8, 9), Vector2i(9, 3),
+	Vector2i(5, 10), Vector2i(6, 10), Vector2i(10, 11), Vector2i(11, 12), Vector2i(12, 13), Vector2i(13, 14),
+	Vector2i(7, 15), Vector2i(15, 16), Vector2i(16, 17), Vector2i(17, 18), Vector2i(18, 19), Vector2i(19, 20), Vector2i(20, 7),
+	Vector2i(8, 21), Vector2i(21, 22), Vector2i(22, 23), Vector2i(23, 24), Vector2i(24, 25), Vector2i(25, 26), Vector2i(26, 9),
+]
+
+## Fester Boden unter dieser Stelle: Beton oder schon Gelegtes, kein Gleis. INF, wo keiner ist
+static func footing(site: Site, q: Vector2) -> float:
+	if q.x > FROM - 0.1 and TRACKS.any(func(z: float) -> bool: return absf(q.y - z) < 1.8):
+		return INF
+	var at := TO * Vector3(q.x, 0, q.y)
+	var y := deck(site, at)
+	return y if y > 0.0 or site.plan.pads.any(func(a: Vector4) -> bool: return at.x > a.x and at.x < a.z and at.z > a.y and at.z < a.w) else INF
+
+
+## Kommt man hier ohne hohe Stufe hinüber?
+static func walkable(site: Site, a: Vector2, b: Vector2) -> bool:
+	var n := ceili(a.distance_to(b) / 0.2)
+	var was := footing(site, a)
+	for i in range(1, n + 1):
+		var y := footing(site, a.lerp(b, float(i) / n))
+		if was == INF or y == INF or absf(y - was) > 0.32:
+			return false
+		was = y
+	return true
+
+
+## Von diesem Punkt zu einem zufälligen Nachbarn, den man jetzt erreicht. from selbst, wenn keiner offen ist
+static func stroll(site: Site, from: int, last: int) -> int:
+	var next := []
+	for l in LINKS:
+		if l.x == from or l.y == from:
+			next.append(l.y if l.x == from else l.x)
+	next.shuffle()
+	next.erase(last)
+	if last >= 0 and last != from:
+		next.append(last)                # umkehren nur, wenn es sonst nicht weitergeht
+	for k: int in next:
+		if walkable(site, WALKS[from], WALKS[k]):
+			return k
+	return from

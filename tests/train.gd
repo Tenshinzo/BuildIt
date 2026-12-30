@@ -31,7 +31,7 @@ func _ready() -> void:
 	var p: Player = game.player
 	var f := s.field.freight
 	var arrival: Arrival = game.arrival
-	s.money = 100000
+	s.money = 0
 	_raise(func(q: Plan.Part) -> bool: return q.stage < 2)
 	await _put(Station.TO * Vector3(20, Station.TOP + 0.1, 3))
 	await _wait(0.5)

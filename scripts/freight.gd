@@ -2,6 +2,7 @@ class_name Freight
 extends RefCounted
 ## Deko mit dem Zug: Bestellt wird an einem Platzhalter im Bahnhof. Je Stück kommt ein Zug an ein freies Gleis und bleibt stehen,
 ## bis jemand das Stück vom Wagen nimmt. Danach trägt man es zu einem Platzhalter.
+## Sie kostet nichts, damit niemand ohne Muttern festsitzt.
 ## Reiner Stand ohne Bild wie Field, zu dem er gehört. Gerechnet wird beim Host, gezeigt von railway.gd.
 
 enum { WAITING, RIDING, LOOSE, PLACED }      ## wartet auf einen Zug, steht auf dem Wagen, steht oder wird getragen, steht am Ziel
@@ -23,8 +24,8 @@ const AWAY := 170.0                  ## von so weit kommt er
 const STOP := 15.6                   ## Mitte der Lok am Bahnsteig, x im Levelplan
 const WAGON := 6.4                   ## so weit dahinter ist die Mitte des Wagens
 const RAILS := 0.53                  ## Oberkante der Schienen
-## Gleise, an denen Züge halten: Mitte z und z der Stelle auf dem Bahnsteig daneben. Gleis 2 bis 4 kommen mit Phase 4 dazu.
-const TRACKS: Array[Vector2] = [Vector2(Station.TRACK, 4.9)]
+## Gleise, an denen Züge halten: Mitte z und z der Stelle auf dem Bahnsteig daneben.
+const TRACKS: Array[Vector2] = [Vector2(Station.TRACKS[0], 4.9), Vector2(Station.TRACKS[1], 15.1), Vector2(Station.TRACKS[2], 18.9), Vector2(Station.TRACKS[3], 29.1)]
 
 var field: Field:
 	get: return _field.get_ref()
@@ -42,7 +43,7 @@ func _init(f: Field) -> void:
 
 ## Erst wenn das Empfangsgebäude steht
 func open() -> bool:
-	return field.site.plan.kind == Plan.STATION and field.site.stage >= Interior.STAGE
+	return field.site.plan.kind == Plan.STATION and field.site.stage >= Station.ROOFED
 
 
 static func _support(plan: Plan, spot: int) -> int:
@@ -101,6 +102,12 @@ func carried(pid: int) -> int:
 	return -1
 
 
+## Trägt er etwas Großes über dem Kopf?
+func aloft(pid: int) -> bool:
+	var id := carried(pid)
+	return id >= 0 and Decor.overhead(pieces[id].item)
+
+
 ## Hängt das Stück schon unter der Decke? Dort bleibt es.
 func hangs(id: int) -> bool:
 	return pieces[id].state == PLACED and SPOTS[pieces[id].spot].kind == Decor.HANGING
@@ -116,7 +123,7 @@ func takes(spot: int, id: int) -> bool:
 
 ## Züge halten nur, wo Gleis und Bahnsteig fertig sind und die Draisine weg ist.
 func usable(track: int) -> bool:
-	return open() and track == 0 and not field.has_car() and Station.platform_done(field.site)
+	return open() and Station.track_done(field.site, track) and Station.platform_done(field.site, Station.SERVED[track]) and field.car_track() != track
 
 
 ## Wo die Lok zu dieser Zeit steht, x im Levelplan
@@ -147,15 +154,13 @@ static func beside(track: int) -> Transform3D:
 
 func order_deco(pid: int, spot: int, item: int) -> bool:
 	var site := field.site
-	if not ready(spot) or at_spot(spot) >= 0 or item not in choices(spot) or site.money < Decor.LIST[item].price:
+	if not ready(spot) or at_spot(spot) >= 0 or item not in choices(spot):
 		return false
 	if site.remote.is_valid():
 		site.remote.call(&"order_deco", [spot, item])
 		return true
-	site.money -= Decor.LIST[item].price
 	pieces[_next] = {"item": item, "state": WAITING, "spot": spot, "by": 0, "at": beside(0)}
 	_next += 1
-	site.money_changed.emit(site.money)
 	field.changed.emit()
 	return true
 

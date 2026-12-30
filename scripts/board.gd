@@ -44,7 +44,7 @@ func _fill() -> void:
 			box.remove_child(c)
 			c.queue_free()
 	var t := site.tally
-	var title := UiKit.title("The station building is finished!" if site.plan.kind == Plan.STATION else "The %s is finished!" % site.plan.title, 58)
+	var title := UiKit.title("The station is finished!" if site.plan.kind == Plan.STATION else "The %s is finished!" % site.plan.title, 58)
 	title.align = HORIZONTAL_ALIGNMENT_CENTER
 	_head.add_child(title)
 	var line := HBoxContainer.new()

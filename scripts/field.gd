@@ -502,28 +502,39 @@ func _let_through() -> void:
 			changed.emit()
 
 
-## Steht die Draisine schon auf Gleis 1?
+## Steht irgendwo die Draisine?
 func has_car() -> bool:
 	return count(CAR) > 0
 
 
+## Auf welchem Gleis sie steht, sonst -1
+func car_track() -> int:
+	for id: int in things:
+		if things[id].kind == CAR:
+			var z: float = (Station.TO.affine_inverse() * things[id].at.origin).z
+			for nr in Station.TRACKS.size():
+				if absf(Station.TRACKS[nr] - z) < 1.0:
+					return nr
+	return -1
+
+
 ## Sie kommt von selbst, sobald das Gleis ganz liegt, und geht, wenn der Bahnsteig daran fertig ist und niemand mehr darauf steht.
 func _roll_out() -> void:
-	if Station.car_ready(site):
-		if not has_car():
-			_put(CAR, Transform3D(Basis(), Station.car_at(false)))
-			changed.emit()
-	elif has_car() and not (riding.is_valid() and riding.call()):
+	var on := Station.car_track(site)
+	if on >= 0 and not has_car():
+		_put(CAR, Transform3D(Basis(), Station.car_at(false, on)))
+		changed.emit()
+	elif has_car() and (on < 0 or on != car_track()) and not (riding.is_valid() and riding.call()):
 		_roll_off()
 
 
-## Die Draisine hat ausgedient. Was noch darauf lag, steht in einer Kiste an den Stufen von Bahnsteig 1.
+## Die Draisine hat ausgedient. Was noch darauf lag, steht in einer Kiste am Anfang des Bahnsteigs.
 func _roll_off() -> void:
 	for id: int in things.keys():
 		if things[id].kind == CAR:
 			if load_of(id) > 0 and count(CRATE) < maxi(1, most(CRATE)):
 				things[id].kind = CRATE
-				things[id].at = Transform3D(Basis(), Station.TO * Vector3(Station.GAP.x - 1.2, 0, -0.9))
+				things[id].at = Transform3D(Basis(), Station.TO * (Vector3(Station.GAP.x - 1.2, 0, -0.9) if car_track() == 0 else Vector3(7.0, 0, 29.5)))
 				things[id].at.origin.y = Station.deck(site, things[id].at.origin)
 			else:
 				_pour(id)

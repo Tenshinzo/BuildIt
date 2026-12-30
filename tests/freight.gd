@@ -22,17 +22,17 @@ func _init() -> void:
 	s.join(1)
 	s.join(2)
 	var f := s.field.freight
-	s.money = 100000
+	s.money = 0
 	check(not f.open() and not f.order_deco(1, 4, 0), "Bestellen vor dem Dach")
 	for p in plan.parts:
-		if p.stage < Interior.STAGE:
+		if p.stage < Station.ROOFED:
 			s.done[p.id] = p.total()
 	s._check_stage()
-	check(s.stage == Interior.STAGE and f.open() and f.usable(0), "Nach dem Dach ist der Bahnhof offen")
+	check(s.stage == Station.ROOFED and f.open() and f.usable(0) and not f.usable(1), "Nach dem Dach ist der Bahnhof offen")
 	check(not f.ready(0) and f.ready(4), "Ein Sockel zählt erst, wenn er steht")
 	for p in plan.parts:
-		s.done[p.id] = p.total()
-	s._check_stage()
+		if p.label != "Track section" or p.stage == 0:
+			s.done[p.id] = p.total()
 	for k in Freight.SPOTS.size():
 		check(f.ready(k) and (Freight.choices(k).size() > 1 or Freight.SPOTS[k].kind == Decor.HANGING), "Platzhalter %d hat Auswahl" % k)
 	_room(plan)
@@ -40,7 +40,7 @@ func _init() -> void:
 	# Zwei Bestellungen, ein Gleis
 	var big: int = Freight.choices(4)[0]
 	var money := s.money
-	check(f.order_deco(1, 4, big) and s.money == money - Decor.LIST[big].price, "bestellt und bezahlt")
+	check(f.order_deco(1, 4, big) and s.money == money, "bestellt, ohne Muttern")
 	check(not f.order_deco(2, 4, big), "derselbe Platz nicht zweimal")
 	check(f.order_deco(2, 5, Freight.choices(5)[1]), "zweites Stück")
 	check(not f.order_deco(1, 6, Freight.choices(0).filter(func(i: int) -> bool: return i not in Freight.choices(6))[0]), "Statue passt nicht auf den Boden")
@@ -81,10 +81,18 @@ func _init() -> void:
 	check(f.take_deco(1, 1) and f.put_deco(1, 6), "umstellen")
 	_run(s, 30.0)
 	check(f.trains.is_empty(), "Gleis wieder frei")
-	# Alles voll, alles kommt an
+	# Alle Gleise fertig: vier Züge auf einmal, nie mehr
+	for p in plan.parts:
+		s.done[p.id] = p.total()
+	s._check_stage()
 	for k in Freight.SPOTS.size():
 		if f.at_spot(k) < 0:
 			check(f.order_deco(1, k, Freight.choices(k)[0]), "Platz %d bestellt" % k)
+	_run(s, 20.0)
+	check(f.trains.size() == 4 and f.trains.values().all(func(v: Dictionary) -> bool: return v.t == Freight.ARRIVE), "vier Züge stehen da")
+	for k in 4:
+		var q2 := Station.TO.affine_inverse() * Freight.beside(k).origin
+		check(is_equal_approx(Station.deck(s, Freight.beside(k).origin), Station.HIGH if absf(q2.z - Freight.TRACKS[k].x) < 2.6 else Station.TOP), "Neben Gleis %d ist Bahnsteig" % (k + 1))
 	for i in 40:
 		_run(s, 18.0)
 		for id: int in f.pieces:

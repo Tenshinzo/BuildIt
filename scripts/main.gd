@@ -442,7 +442,6 @@ func _enter(at: Vector3) -> void:
 	_light()
 	gear.reset()
 	site.crew = net.people.keys()
-	yard.set_branch(plan.kind == Plan.STATION and site.stage < 2)
 	for s in site.stage:
 		_stage_look(s)
 	world.apply_time(site.clock)
@@ -698,7 +697,8 @@ func _on_part_changed(id: int) -> void:
 
 
 func _on_glass() -> void:
-	if glass[0] < 0:
+	if glass[0] < 0:         # das bunte Licht gehört zum Haus und bliebe sonst nach einem Wechsel der Baustelle an
+		RenderingServer.global_shader_parameter_set("glass_on", Vector2.ZERO)
 		return
 	RenderingServer.global_shader_parameter_set("glass_on", Vector2(site.step_progress(glass[0], 0), site.step_progress(glass[1], 0)))
 
@@ -732,10 +732,10 @@ func _on_stage_done(stage: int) -> void:
 			add_child(bird)
 			_trained()
 			_graduate()
-		hud.announce("The station building is finished!" if plan.kind == Plan.STATION else "The %s is finished!" % plan.title, "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 5.0)
+		hud.announce("The station is finished!" if plan.kind == Plan.STATION else "The %s is finished!" % plan.title, "%d min   |   %d %% working, %d %% at the supplies   |   %d trips   |   %d perfect hits" % [roundi(s.time / 60.0), roundi(100.0 * s.work / s.time), roundi(100.0 * s.supply / s.time), s.trips, s.perfect], 10.0 if tutorial else 5.0)
 		if not tutorial:
 			_show_board(7.0)
-	elif plan.kind == Plan.STATION and stage == Interior.STAGE - 1 and playing:
+	elif plan.kind == Plan.STATION and stage == Station.ROOFED - 1 and playing:
 		arrival.arrive(func() -> void: hud.announce("%s finished" % plan.stages[stage], "Next: %s" % plan.stages[stage + 1]))
 	else:
 		hud.announce("%s finished" % plan.stages[stage], "Next: %s" % plan.stages[stage + 1])
@@ -765,8 +765,6 @@ func _stage_look(stage: int) -> void:
 	if sandbox:
 		return
 	if plan.kind == Plan.STATION:
-		if stage == 1:
-			yard.set_branch(false)
 		if stage == 1 and site.scaffold():
 			yard.raise_scaffold(true)
 		elif stage == 2:

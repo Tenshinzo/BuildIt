@@ -31,6 +31,7 @@ var auto_move := Vector2.ZERO  ## für die Testläufe
 var pushing := false             ## schiebt den Stahlwagen, setzt auch gear.gd
 var hauling := false             ## trägt eine Materialkiste, setzt gear.gd
 var bearing := false             ## trägt ein Dekostück, setzt railway.gd
+var aloft := false               ## und zwar über dem Kopf
 var loaded := false              ## trägt gerade sichtbar Glas oder Stahl, setzt panes.gd
 var lean := 0.0                ## so weit beugt man sich bei der Arbeit vor, setzt worker.gd
 var hand := Vector3.INF        ## wo die rechte Hand das Werkzeug hält, für den Schatten
