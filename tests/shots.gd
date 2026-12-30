@@ -194,6 +194,16 @@ func _shot(name: String) -> void:
 			game.hud.visible = false
 			game.board.modulate.a = 0.0
 			_stand(Station.TO * Vector3(5.0, 0.6, 3.6), Station.TO * Vector3(26, 1.6, 7.0))
+		# mit kind=station deco: neben der Lok, unter der Rauchfahne und mittendrin
+		"lok", "loknight", "fahne", "fahnenight", "imrauch", "imrauchnight":
+			_build(4)
+			if name.ends_with("night"):
+				game.site.clock = 0.95
+			game.hud.visible = false
+			game.board.modulate.a = 0.0
+			p.set_physics_process(false)
+			var q: Array = {"lok": [Vector3(8.6, 0.6, 5.0), Vector3(14.5, 2.2, 8.0)], "fahne": [Vector3(10.6, 0.6, 5.2), Vector3(13.6, 6.2, 8.2)], "imrauch": [Vector3(13.0, 5.6, 7.7), Vector3(15.6, 7.2, 8.6)]}[name.trim_suffix("night")]
+			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
 		"stationhall":                    # mit kind=station: in der fertigen Halle des Empfangsgebäudes
 			_build(3)
 			_stand(Station.TO * Vector3(-2, 0.2, 30), Station.TO * Vector3(-9, 3.6, 8))
@@ -229,6 +239,15 @@ func _shot(name: String) -> void:
 			p.face(w.cut.pos)
 	if name == "birdnear":
 		game.start.close()
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	for i in 90:
+		await get_tree().process_frame
+	var gs := []
+	for i in 60:
+		await get_tree().process_frame
+		gs.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
+	gs.sort()
+	print("%s GPU %.2f ms" % [name, gs[30]])
 	# Bildrate über eine Sekunde
 	var a := Time.get_ticks_usec()
 	var n := 0

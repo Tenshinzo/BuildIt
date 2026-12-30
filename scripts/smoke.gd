@@ -73,6 +73,11 @@ func run(forward: float, delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var far := cam.global_position.distance_to(global_position) if cam else 0.0
 	var steps := STEPS[q] * lerpf(1.0, 0.40, smoothstep(14.0, 60.0, far)) / (1.0 + 0.25 * (_shown - 1))
+	# Mitten in der Fahne füllt sie das ganze Bild, dort sieht man die gröberen Schritte nicht.
+	if cam:
+		var q2 := global_transform.affine_inverse() * cam.global_position
+		var u := clampf(q2.y / TALL, 0.0, 1.0)
+		steps *= lerpf(0.65, 1.0, smoothstep(1.5, 4.5, q2.distance_to(Vector3(_drift.x, 0, _drift.z) * pow(u, 1.45) + Vector3.UP * u * TALL)))
 	_mat.set_shader_parameter("steps", maxf(8.0, roundf(steps)))
 	_mat.set_shader_parameter("drift", _drift)
 	_mat.set_shader_parameter("power", _power)
