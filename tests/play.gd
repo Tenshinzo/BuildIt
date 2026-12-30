@@ -159,6 +159,8 @@ func saw(id: int) -> void:
 	while game.site.act(id) == Plan.SAW and t < 20.0:
 		if w.target >= 0 and w.cut:
 			game.player.face(w.cut.pos)
+		elif w.target != id:          # bei einem Ruckler rutscht der Blick ab, dann zielt man neu wie ein Spieler
+			game.player.face(game.views[id].cut_spot(game.player.cam.global_position).pos)
 		await get_tree().process_frame
 		t += get_process_delta_time()
 	await mouse(false)
