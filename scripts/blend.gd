@@ -23,8 +23,9 @@ static func parts(file: String, baked := true) -> Dictionary:
 			all[String(i.name)] = dress(i.mesh)
 		scene.free()
 		if baked:
+			var raw := all.duplicate()
 			for name: String in Craft.YARD.get(file, []):
-				all[name] = Craft.yard(name, all[name.trim_suffix("_hell")])
+				all[name] = Craft.yard(name, raw[name.trim_suffix("_hell")])
 		_files[file + str(baked)] = all
 	return _files[file + str(baked)]
 

@@ -12,7 +12,7 @@ uniform sampler2D paint : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D wood_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D wood_n : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D labels : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform vec3 palette[24] : source_color;
+uniform vec3 palette[28] : source_color;
 uniform float grain = 6.0;       // wie fein die Strukturen sind: Handwerkzeug 6, Laternen 1,6
 uniform float dirt = 0.5;        // Staub in Winkeln und auf allem, was nach oben zeigt
 uniform float used = 0.6;        // blanke Kanten und Kratzer

@@ -44,9 +44,10 @@ const PALETTE: Array[Color] = [
 	Color(0.10, 0.34, 0.44),         # 18 Blau der Werkbank
 	Color(0.60, 0.13, 0.08),         # 19 Rot
 	Color(0.17, 0.09, 0.05),         # 20 Leder
-	Color(0.72, 0.50, 0.32),         # 21 helles Holz
+	Color(0.95, 0.74, 0.49),         # 21 helles Holz
 	Color(0.42, 0.45, 0.49),         # 22 Sägeblatt
 	Color(0.05, 0.05, 0.055),        # 23 tiefes Schwarz
+	Color(0.03, 0.17, 0.19),          # 24 Schneidmatte
 ]
 
 ## Materialnamen aus Blender -> [Material, Farbe]. Was hier fehlt, bleibt, wie es in Blender eingestellt ist.
@@ -58,7 +59,7 @@ const BLENDER := {
 	"LED_gruen": [GLOW, 10], "LED_weiss": [GLOW, 11], "Glut_blau": [GLOW, 12], "Glut_orange": [GLOW, 13], "Glut_violett": [GLOW, 14], "Laserstrahl": [GLOW, 13],
 	"Figur_hell": [BONE, 15], "Leder": [CLOTH, 20], "Lack_rot": [LACQUER, 19],
 	"Spiel_Graphit": [LACQUER, 16], "Spiel_Orange": [LACQUER, 17], "Spiel_Schublade": [LACQUER, 17], "Spiel_Weiss": [LACQUER, 9], "Spiel_Holz": [WOOD, 21],
-	"Kiste_blau": [LACQUER, 4], "Lochwand_grau": [LACQUER, 16], "Schraubstock_blau": [CAST, 4], "Schneidmatte": [RUBBER, 18], "Schraubenkasten": [SHELL, 6],
+	"Kiste_blau": [LACQUER, 4], "Lochwand_grau": [LACQUER, 16], "Schraubstock_blau": [CAST, 4], "Schneidmatte": [RUBBER, 24], "Schraubenkasten": [SHELL, 6],
 	"Kasten_blau": [SHELL, 4], "Kasten_orange": [SHELL, 5], "Kasten_violett": [SHELL, 6], "Kaffee_Huelle": [SHELL, 8],
 }
 
@@ -89,7 +90,7 @@ static func material(kind := "tool", reveal := false, act := 0) -> ShaderMateria
 		m.set_shader_parameter("wood_a", Mats.tex("oak_a"))
 		m.set_shader_parameter("wood_n", Mats.tex("oak_n"))
 		var all := PALETTE.duplicate()
-		all.resize(24)
+		all.resize(28)
 		m.set_shader_parameter("palette", all)
 		m.set_shader_parameter("labels", load("res://textures/craft/labels.webp"))
 		var set: Dictionary = {
