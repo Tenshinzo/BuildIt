@@ -458,7 +458,7 @@ func _drohne() -> void:
 	s.players[1].bag = [0, 0, 0]
 	await tap(KEY_F)
 	await _wait(3.0)
-	check(f.drones.size() == 1, "Drohne ist unterwegs")
+	check(f.drones.values().any(func(d: Dictionary) -> bool: return d.to == p.pid and d.material >= 0), "Drohne ist unterwegs: %s" % [f.drones])      # der Schwarm aus "kiste" darf dabei sein
 	if f.drones.size():
 		var d: Node3D = game.gear._drones.values()[0]
 		await look("drohne", d.global_position + Vector3(1.2, 0.5, 1.4), d.global_position)

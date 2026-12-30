@@ -710,23 +710,27 @@ var _grips: Array[Arm] = []
 
 # --- Kran ---
 
-const TOWER := 17.0
-const TRAVEL := 13.8               ## Höhe der Last beim Schwenken
+const TOWER := 17.0                ## so hoch ist er mindestens, über hohen Gebäuden höher
+const HANG := 3.2                  ## so tief unter dem Ausleger hängt die Last beim Schwenken
+var _tower := TOWER
 var _crane := {}                   ## {jib, trolley, rope, hook, load, mark, sound, angle, far, drop}
 
 
 func _build_crane() -> void:
+	_tower = TOWER
+	for p in site.plan.parts:          # die Last schwenkt über alles hinweg
+		_tower = maxf(_tower, ceilf(p.xform.origin.y + 1.5 + HANG))
 	var root := Node3D.new()
 	root.position = Field.CRANE
 	add_child(root)
 	var mast := MeshKit.new()
 	for x: float in [-0.45, 0.45]:
 		for z: float in [-0.45, 0.45]:
-			mast.box(Vector3(x, TOWER * 0.5, z), Vector3(0.10, TOWER, 0.10), Basis(), 0.01)
-	var n := 14
+			mast.box(Vector3(x, _tower * 0.5, z), Vector3(0.10, _tower, 0.10), Basis(), 0.01)
+	var n := roundi(_tower / 1.2)
 	for i in n:
-		var y := TOWER * i / n
-		var up := TOWER / n
+		var y := _tower * i / n
+		var up := _tower / n
 		for k in 4:
 			var turn := Basis(Vector3.UP, k * PI * 0.5)
 			mast.tube(PackedVector3Array([turn * Vector3(-0.45, y, 0.45), turn * Vector3(0.45, y + up, 0.45)]), 0.022, 6)
@@ -736,20 +740,21 @@ func _build_crane() -> void:
 	base.box(Vector3(0, 0.20, 0), Vector3(2.4, 0.40, 2.4), Basis(), 0.03)
 	_show(root, base.mesh(), Mats.graphite())
 	_body(root, Vector3(0, 0.20, 0), Vector3(2.4, 0.40, 2.4), 1)
-	_body(root, Vector3(0, TOWER * 0.5, 0), Vector3(1.0, TOWER, 1.0), 1)
+	_body(root, Vector3(0, _tower * 0.5, 0), Vector3(1.0, _tower, 1.0), 1)
 	var jib := Node3D.new()                 # zeigt nach -z
-	jib.position.y = TOWER
+	jib.position.y = _tower
 	root.add_child(jib)
 	var arm := MeshKit.new()
-	var long := Field.CRANE_FAR + 1.0
+	var long := site.field.crane_far() + 1.0
+	var bays := roundi(long / 1.5)
 	for x: float in [-0.40, 0.40]:
 		arm.box(Vector3(x, 0.10, -long * 0.5), Vector3(0.09, 0.09, long), Basis(), 0.01)
 		arm.box(Vector3(x, 0.10, 4.0), Vector3(0.09, 0.09, 8.0), Basis(), 0.01)
 	arm.box(Vector3(0, 0.95, -long * 0.5), Vector3(0.09, 0.09, long), Basis(), 0.01)
-	for i in 26:
-		var a := -long * i / 26.0
-		var b := -long * (i + 0.5) / 26.0
-		var c := -long * (i + 1) / 26.0
+	for i in bays:
+		var a := -long * i / bays
+		var b := -long * (i + 0.5) / bays
+		var c := -long * (i + 1) / bays
 		for x: float in [-0.40, 0.40]:
 			arm.tube(PackedVector3Array([Vector3(x, 0.10, a), Vector3(0, 0.95, b), Vector3(x, 0.10, c)]), 0.020, 6)
 	arm.tube(PackedVector3Array([Vector3(0, 0.1, 0), Vector3(0, 3.4, 0)]), 0.10, 8)
@@ -785,7 +790,7 @@ func _build_crane() -> void:
 	var sound := MoveSound.new()
 	hook.add_child(sound)
 	sound.setup(game.sounds, "crane_loop")
-	_crane = {"jib": jib, "trolley": trolley, "rope": rope, "hook": hook, "load": load, "mark": mark, "sound": sound, "angle": 0.6, "far": 8.0, "high": TRAVEL, "kind": -1}
+	_crane = {"jib": jib, "trolley": trolley, "rope": rope, "hook": hook, "load": load, "mark": mark, "sound": sound, "angle": 0.6, "far": 8.0, "high": _tower - HANG, "kind": -1}
 
 
 ## Wo der Haken gerade hingehört, in der Welt: beim Regal am Lager warten, heben, schwenken, ablassen und wieder zurück
@@ -804,7 +809,7 @@ func _hook_goal(c: Dictionary) -> Vector3:
 		k = c.t / idle
 	k = clampf(k, 0.0, 1.0)
 	var turn := smoothstep(0.18, 0.68, k)
-	var high := maxf(a.lerp(b, turn).y, lerpf(a.y, TRAVEL, smoothstep(0.0, 0.22, k)) if k < 0.5 else lerpf(TRAVEL, b.y, smoothstep(0.62, 0.98, k)))
+	var high := maxf(a.lerp(b, turn).y, lerpf(a.y, _tower - HANG, smoothstep(0.0, 0.22, k)) if k < 0.5 else lerpf(_tower - HANG, b.y, smoothstep(0.62, 0.98, k)))
 	var from := Vector2(a.x - Field.CRANE.x, a.z - Field.CRANE.z)
 	var to := Vector2(b.x - Field.CRANE.x, b.z - Field.CRANE.z)
 	var way := Vector2.from_angle(lerp_angle(from.angle(), to.angle(), turn)) * maxf(2.0, lerpf(from.length(), to.length(), turn))
@@ -816,7 +821,7 @@ func _move_crane(delta: float) -> void:
 		return
 	var c := site.field.crane
 	_crane.mark.visible = not c.is_empty()
-	var goal := Vector3(Field.CRANE.x + 2.0, TRAVEL, Field.CRANE.z - 9.0)
+	var goal := Vector3(Field.CRANE.x + 2.0, _tower - HANG, Field.CRANE.z - 9.0)
 	if not c.is_empty():
 		_crane.mark.global_transform = c.at
 		goal = _hook_goal(c)
