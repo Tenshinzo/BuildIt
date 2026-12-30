@@ -423,8 +423,8 @@ func _steel(plan: Plan) -> void:
 	s._own(1, "wg")
 	for i in 260:
 		s.tick(0.1)
-	check(f.waiting() == 4, "mit Schnellkran alle 12: %d" % f.waiting())
-	check(f.missing(Vector3(7, 0, 8)) >= 0, "nah am Unterstand fehlt noch etwas")
+	check(f.waiting() == 2 and f.gaps(at.origin) == [0, 0, 0], "nur zwei Pfosten passen jetzt, mehr kommt nicht: %d" % f.waiting())
+	check(f.crane_note() != "", "und er sagt, warum")
 	check(f.missing(Vector3(-20, 0, 25)) < 0, "weit weg vom Bau fehlt nichts")
 	check(f.set_crane(1, Transform3D(Basis(), Vector3(6, 0, 8.5))) and f.crane.is_empty(), "nahe der alten Stelle: entfernt")
 	s.tick(0.1)
@@ -433,6 +433,8 @@ func _steel(plan: Plan) -> void:
 	f.set_crane(1, at)
 	copy.from_dict(JSON.parse_string(JSON.stringify(s.to_dict())))
 	check(copy.field.crane.at.origin == at.origin, "Kran im Spielstand")
+	_crane_order()
+	_crane_roofs()
 	# Der Robo schweißt allein
 	s._own(2, "wr")
 	for i in 90:
@@ -449,6 +451,102 @@ func _steel(plan: Plan) -> void:
 
 
 ## Der Kran erreicht rund um jedes Glas- und Stahlteil auch die Seite, die am weitesten weg ist, und liefert dann dafür.
+## Von der Mitte jedes Bahnsteigdachs aus, auch zwei Meter daneben, gehört aller Stahl dieses Dachs dazu
+func _crane_roofs() -> void:
+	var roofs := {}
+	var plan := Plan.new(Plan.STATION)
+	for p in plan.parts:
+		if p.label not in ["Canopy rail", "Canopy plate"]:
+			continue
+		var o := p.xform.origin
+		var key := ""
+		for k: String in roofs:
+			for q: Vector3 in roofs[k]:
+				if absf(q.z - o.z) < 3.0 and absf(q.x - o.x) < 4.1:
+					key = k
+		if key == "":
+			key = str(roofs.size())
+			roofs[key] = []
+		roofs[key].append(o)
+	var sizes := []
+	for k: String in roofs:
+		var box := AABB(roofs[k][0], Vector3.ZERO)
+		for o: Vector3 in roofs[k]:
+			box = box.expand(o)
+		var far := 0.0
+		for o: Vector3 in roofs[k]:
+			for aside: float in [-2.0, 0.0, 2.0]:
+				var mid := box.get_center() + Vector3(aside, 0, 0)
+				far = maxf(far, Vector2(o.x - mid.x, o.z - mid.z).length())
+				if not Field._near(o, mid):
+					far = 999.0
+		sizes.append("%d Teile bis %.1f m" % [roofs[k].size(), far])
+		check(far < Field.CRANE_NEED, "Dach %s ganz erkannt" % k)
+	check(roofs.size() > 2, "Bahnsteigdächer: %s" % ", ".join(sizes))
+
+
+## Geliefert wird nur, was gleich passt, und nie mehr als Lücken da sind
+func _crane_order() -> void:
+	var s := Site.new(Plan.new(Plan.STATION))
+	s.join(1)
+	for u: String in ["wk", "wg", "wc"]:
+		s._own(1, u)
+	var f := s.field
+	var sheet: Plan.Part = null
+	for p in s.plan.parts:
+		if p.label == "Canopy plate":
+			sheet = p
+			break
+	for p in s.plan.parts:          # alles davor steht, von diesem Abschnitt noch nichts
+		s.done[p.id] = p.total() if p.stage < sheet.stage else 0.0
+	s._check_stage()
+	check(s.stage == sheet.stage, "Abschnitt Stahldach")
+	var at := Vector3(sheet.xform.origin.x, 0.6, sheet.xform.origin.z)
+	var some := func(kind: int) -> Array: return s.plan.parts.filter(func(p: Plan.Part) -> bool: return p.stage == s.stage and s.act(p.id) == Plan.PLACE and p.piece() == kind and Field._near(p.xform.origin, at))
+	var rails: Array = some.call(Site.BEAM)
+	check(rails.size() > 0 and some.call(Site.PLATE).size() > 0 and f.gaps(at)[Site.PLATE] == 0 and f.missing(at) == Site.BEAM, "Erst Schienen, keine Platten: %s" % [f.gaps(at)])
+	f.set_crane(1, Transform3D(Basis(), at))
+	for i in 1500:
+		s.tick(0.1)
+	var here := func(kind: int) -> int: return s.panes.values().filter(func(q: Dictionary) -> bool: return q.kind == kind).size()
+	check(here.call(Site.PLATE) == 0 and here.call(Site.BEAM) == mini(Field.CRANE_PILE, f.gaps(at)[Site.BEAM] + here.call(Site.BEAM)), "nur Schienen geliefert: %d" % here.call(Site.BEAM))
+	check(f.crane_note() != "", "Er sagt, warum er wartet: %s" % f.crane_note())
+	s.panes.clear()
+	for p: Plan.Part in rails:          # eingesetzt, aber nicht verschraubt
+		s.done[p.id] = p.steps[0].pts
+	check(f.missing(at) < 0 and " comes once this is done: " in f.crane_waits(at), "Schienen noch lose: %s" % f.crane_waits(at))
+	for i in 300:
+		s.tick(0.1)
+	check(s.panes.is_empty(), "dann kommt nichts")
+	for p: Plan.Part in rails:
+		s.done[p.id] = p.total()
+	var room: int = f.gaps(at)[Site.PLATE]
+	check(room > 0 and f.missing(at) == Site.PLATE, "Schienen fest, jetzt Platten: %d Lücken" % room)
+	while f.crane.kind < 0:
+		s.tick(0.1)
+	var open: Array = some.call(Site.PLATE).filter(func(p: Plan.Part) -> bool: return s.is_open(p.id))
+	for p: Plan.Part in open:          # unterwegs füllt jemand alle Lücken
+		s.done[p.id] = p.steps[0].pts
+	for i in 200:
+		s.tick(0.1)
+	check(s.panes.is_empty() and f.crane.kind == Site.PLATE and f.crane_note() != "", "Keine Lücke mehr: Last bleibt am Haken. %s" % f.crane_note())
+	s.done[open[0].id] = 0.0
+	for i in 10:
+		s.tick(0.1)
+	check(s.panes.size() == 1 and f.gaps(at)[Site.PLATE] == 0, "Lücke wieder da: abgesetzt")
+	for i in 300:
+		s.tick(0.1)
+	check(s.panes.size() == 1, "und kein Stück zu viel")
+	check(s.pane_lift(1, s.panes.keys()[0]), "getragen")
+	for i in 300:
+		s.tick(0.1)
+	check(s.panes.size() == 1, "auch nicht, während es jemand trägt")
+	s.shared.erase("wg")
+	s.panes.clear()
+	check(f.missing(at) < 0 and "Vacuum lifter" in f.crane_waits(at), "ohne Sauggreifer keine Platten: %s" % f.crane_waits(at))
+	check("Mark another spot" in f.crane_waits(Vector3(-60, 0, 60)), "weit weg: %s" % f.crane_waits(Vector3(-60, 0, 60)))
+
+
 func _crane_reach(kind: StringName) -> void:
 	var s := Site.new(Plan.new(kind))
 	s.join(1)

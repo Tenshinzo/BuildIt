@@ -214,7 +214,11 @@ func _ready() -> void:
 	await tap(KEY_F)
 	check(f.crane.is_empty(), "Nahe der alten Stelle: Markierung ist weg")
 	f.set_crane(1, Transform3D(Basis(), Vector3(5.5, 0, 6.5)))
-	check(f.waiting() == Field.CRANE_PILE, "An der Stelle liegen höchstens %d: %d" % [Field.CRANE_PILE, f.waiting()])
+	check(f.waiting() == 1 and f.gaps(f.crane.at.origin) == [0, 0, 0], "Es liegt nur da, was jetzt passt: %d" % f.waiting())
+	for i in 120:
+		s.tick(0.1)
+	await _wait(0.8)
+	check(game.gear._crane.note.text != "", "Am Zeichen steht, warum er wartet: %s" % game.gear._crane.note.text)
 
 	# Schweiß-Robo, dann das Dach
 	s._own(1, "wr")

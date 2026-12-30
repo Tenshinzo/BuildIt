@@ -706,10 +706,22 @@ func _build_crane() -> void:
 			k.box(Vector3(x * 1.45, 0.012, 0), Vector3(0.07, 0.014, 1.5), Basis(), 0.002)
 			k.box(Vector3(0, 0.012, x * 0.72), Vector3(2.97, 0.014, 0.07), Basis(), 0.002)
 			k.box(Vector3(0, 0.012, 0), Vector3(0.07, 0.014, 0.6), Basis(Vector3.UP, x * PI * 0.25), 0.002)), Mats.glowing(UiKit.BRASS, 1.6)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var note := Label3D.new()                  # warum er gerade wartet
+	note.font = UiKit.SIGN
+	note.font_size = 48
+	note.outline_size = 14
+	note.pixel_size = 0.0016
+	note.width = 900.0
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	note.modulate = UiKit.BRASS
+	note.visibility_range_end = 25.0
+	note.position.y = 1.7
+	mark.add_child(note)
 	var sound := MoveSound.new()
 	hook.add_child(sound)
 	sound.setup(game.sounds, "crane_loop")
-	_crane = {"jib": jib, "trolley": trolley, "rope": rope, "hook": hook, "load": load, "mark": mark, "sound": sound, "angle": 0.6, "far": 8.0, "high": _tower - HANG, "kind": -1}
+	_crane = {"jib": jib, "trolley": trolley, "rope": rope, "hook": hook, "load": load, "mark": mark, "note": note, "look": 0.0, "sound": sound, "angle": 0.6, "far": 8.0, "high": _tower - HANG, "kind": -1}
 
 
 ## Mast und Ausleger aus gleichen Feldern (scripts/rig_parts.gd). Gibt den drehbaren Teil zurück, er zeigt nach -z.
@@ -766,6 +778,10 @@ func _move_crane(delta: float) -> void:
 		return
 	var c := site.field.crane
 	_crane.mark.visible = not c.is_empty()
+	_crane.look -= delta
+	if _crane.look <= 0.0:
+		_crane.look = Field.CRANE_LOOK
+		_crane.note.text = site.field.crane_note()
 	var goal := Vector3(Field.CRANE.x + 2.0, _tower - HANG, Field.CRANE.z - 9.0)
 	if not c.is_empty():
 		_crane.mark.global_transform = c.at
