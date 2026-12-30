@@ -5,12 +5,22 @@ extends RefCounted
 
 ## Was aus dem Blender-Modell wegfällt, weil add() es ersetzt: Werkzeug -> [[Material, Kasten]].
 ## Es fällt nur weg, was zusammenhängt und ganz im Kasten liegt.
-const WHOLE := ["Hammer"]        ## ersetzt add() ganz
+## Diese ersetzt add() ganz
+const WHOLE := ["Hammer", "Mallet", "Saw", "Japanese_saw", "Electric_hammerHead", "Jackhammer", "JackhammerHead", "Impulse_hammerHead", "Screwdriver", "Ratchet", "RatchetSpin"]
+## Umgekehrt: Nur das hier bleibt aus Blender
+const KEEP := {
+	"Electric_hammer": [["Gehaeuse_blau", AABB(Vector3(0.110, -0.080, -0.01), Vector3(0.030, 0.035, 0.02))]],
+	"Impulse_hammer": [["Gehaeuse_blau", AABB(Vector3(0.108, -0.080, -0.01), Vector3(0.030, 0.035, 0.02))]],
+	"Impact_driver": [["Gehaeuse_violett", AABB(Vector3(-0.01, 0.120, 0.044), Vector3(0.02, 0.030, 0.032))], ["LED_weiss", ALL]],
+	"Magnet_driver": [["Gehaeuse_violett", AABB(Vector3(-0.01, 0.154, 0.043), Vector3(0.02, 0.030, 0.032))]],
+	"Jigsaw": [["Spiel_Stahl_hell", ALL], ["LED_weiss", ALL]],
+	"Laser_saw": [["Spiel_Stahl_hell", ALL], ["Glut_orange", AABB(Vector3(-0.2, 0.0, -0.05), Vector3(0.3, 0.012, 0.1))]],
+}
 const ALL := AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 const CUT := {
 	"Circular_saw": [["Gehaeuse_orange", ALL], ["Kunststoff_dunkel", ALL], ["Spiel_Stahl_dunkel", ALL], ["Spiel_Messing", ALL], ["Gummi", ALL], ["LED_gruen", ALL]],
 	"Powerdrill": [
-		["Gummi", ALL], ["Kunststoff_dunkel", ALL], ["Spiel_Messing", ALL], ["Spiel_Stahl_dunkel", ALL],
+		["Gummi", ALL], ["Kunststoff_dunkel", ALL], ["Spiel_Messing", ALL], ["Spiel_Stahl_dunkel", ALL], ["LED_gruen", ALL],
 		["Gehaeuse_violett", AABB(Vector3(-0.04, 0.11, -0.04), Vector3(0.08, 0.13, 0.081))], ["Gehaeuse_violett", AABB(Vector3(-0.04, 0.11, 0.15), Vector3(0.08, 0.13, 0.08))],
 	],
 }
@@ -18,9 +28,13 @@ const CUT := {
 
 ## Eckenliste -> true für alles, was CUT wegnimmt
 static func dropped(name: String, material: String, v: PackedVector3Array, index: PackedInt32Array) -> Dictionary:
-	var boxes: Array = CUT.get(name, []).filter(func(q: Array) -> bool: return q[0] == material)
+	var keep := KEEP.has(name)
+	var boxes: Array = (KEEP if keep else CUT).get(name, []).filter(func(q: Array) -> bool: return q[0] == material)
 	var out := {}
 	if boxes.is_empty():
+		if keep:
+			for i in v.size():
+				out[i] = true
 		return out
 	var same := {}
 	var up := PackedInt32Array()
@@ -33,6 +47,7 @@ static func dropped(name: String, material: String, v: PackedVector3Array, index
 	for i in range(0, index.size(), 3):
 		for j in 2:
 			up[top.call(index[i + j + 1])] = top.call(index[i])
+	var held := {}
 	for box: Array in boxes:
 		var inside := {}
 		for i in v.size():
@@ -40,6 +55,10 @@ static func dropped(name: String, material: String, v: PackedVector3Array, index
 			inside[r] = inside.get(r, true) and (box[1] as AABB).has_point(v[i])
 		for i in v.size():
 			if inside[top.call(i)]:
+				(held if keep else out)[i] = true
+	if keep:
+		for i in v.size():
+			if not held.has(i):
 				out[i] = true
 	return out
 
@@ -51,6 +70,27 @@ static func add(k: MeshKit, name: String) -> void:
 		"Circular_sawSpin": ToolSaw.blade(k)
 		"Powerdrill": ToolDrill.add(k)
 		"PowerdrillSpin": ToolDrill.chuck(k)
+		"Mallet": ToolHammer.mallet(k)
+		"Saw": ToolHand.saw(k)
+		"Japanese_saw": ToolHand.japanese(k)
+		"Screwdriver": ToolHand.driver(k, false)
+		"Ratchet": ToolHand.driver(k, true)
+		"RatchetSpin": ToolHand.ratchet(k)
+		"Electric_hammer": ToolPower.electric(k)
+		"Electric_hammerHead": ToolPower.ram(k, 0.0310, 0.0100, -0.0220)
+		"Jackhammer": ToolPower.jack(k)
+		"JackhammerHead": ToolPower.ram(k, 0.0410, 0.0140, 0.0060)
+		"Impulse_hammer": ToolPower.impulse(k)
+		"Impulse_hammerHead": ToolPower.anvil(k)
+		"Impulse_hammerSpin": ToolPower.coils(k)
+		"Impact_driver": ToolPower.impact(k)
+		"Impact_driverSpin": ToolPower.collet(k)
+		"Magnet_driver": ToolPower.magnet(k)
+		"Magnet_driverSpin": ToolPower.collet(k)
+		"Jigsaw": ToolBow.jigsaw(k)
+		"JigsawSpin": ToolBow.clamp(k)
+		"Laser_saw": ToolBow.laser(k)
+		"Laser_sawSpin": ToolBow.lens(k)
 
 
 # --- Formen ---
@@ -65,6 +105,9 @@ static func loft(k: MeshKit, rows: Array, soft := 4.0, sides := 16) -> void:
 			row.append(q[0] + q[1] * signf(cos(a)) * pow(absf(cos(a)), 2.0 / soft) + q[2] * signf(sin(a)) * pow(absf(sin(a)), 2.0 / soft))
 		g.append(row)
 	var last := rows.size() - 1
+	var long := PackedFloat32Array([0.0])
+	for j in last:
+		long.append(long[j] + (rows[j][0] as Vector3).distance_to(rows[j + 1][0]))
 	var no := []
 	var lean := 0.0              # für den ganzen Körper gleich: Zeigen die Normalen nach außen oder nach innen?
 	for j in rows.size():
@@ -86,7 +129,8 @@ static func loft(k: MeshKit, rows: Array, soft := 4.0, sides := 16) -> void:
 	for j in last:
 		for i in sides:
 			var h := (i + 1) % sides
-			k.quads(g[j][i], g[j][h], g[j + 1][h], g[j + 1][i], no[j][i], no[j][h], no[j + 1][h], no[j + 1][i], Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+			var u := 0.0026 * i * 32.0 / sides          # nur Holz braucht das: Die Maserung läuft den Körper entlang
+			k.quads(g[j][i], g[j][h], g[j + 1][h], g[j + 1][i], no[j][i], no[j][h], no[j + 1][h], no[j + 1][i], Vector2(u, long[j]), Vector2(u + 0.0026 * 32.0 / sides, long[j]), Vector2(u + 0.0026 * 32.0 / sides, long[j + 1]), Vector2(u, long[j + 1]))
 
 
 ## Rohr mit wechselndem Querschnitt in der xy-Ebene, z ist die Mitte. keys: [x, y, halbe Dicke, halbe Tiefe], dazwischen läuft es rund.
@@ -130,12 +174,12 @@ static func plate(k: MeshKit, poly: PackedVector2Array, at: Transform3D, half: f
 		var top := Vector3(0, 0, s)
 		var ids := Geometry2D.triangulate_polygon(inner)
 		for i in range(0, ids.size(), 3):
-			k.tri(Vector3(inner[ids[i]].x, inner[ids[i]].y, s * half), Vector3(inner[ids[i + 1]].x, inner[ids[i + 1]].y, s * half), Vector3(inner[ids[i + 2]].x, inner[ids[i + 2]].y, s * half), top, top, top)
+			k.tri(Vector3(inner[ids[i]].x, inner[ids[i]].y, s * half), Vector3(inner[ids[i + 1]].x, inner[ids[i + 1]].y, s * half), Vector3(inner[ids[i + 2]].x, inner[ids[i + 2]].y, s * half), top, top, top, Vector2(inner[ids[i]].y, inner[ids[i]].x), Vector2(inner[ids[i + 1]].y, inner[ids[i + 1]].x), Vector2(inner[ids[i + 2]].y, inner[ids[i + 2]].x))
 		for i in n:
 			var j := (i + 1) % n
 			var o: Vector2 = out[i][2]
 			var nn := (Vector3(o.x, o.y, 0) + top).normalized()
-			k.quad(Vector3(inner[i].x, inner[i].y, s * half), Vector3(inner[j].x, inner[j].y, s * half), Vector3(poly[j].x, poly[j].y, s * (half - bevel)), Vector3(poly[i].x, poly[i].y, s * (half - bevel)), nn)
+			k.quad(Vector3(inner[i].x, inner[i].y, s * half), Vector3(inner[j].x, inner[j].y, s * half), Vector3(poly[j].x, poly[j].y, s * (half - bevel)), Vector3(poly[i].x, poly[i].y, s * (half - bevel)), nn, Vector2(inner[i].y, inner[i].x), Vector2(inner[j].y, inner[j].x), Vector2(poly[j].y, poly[j].x), Vector2(poly[i].y, poly[i].x))
 	for i in n:
 		var j := (i + 1) % n
 		var o: Vector2 = out[i][2]
@@ -143,7 +187,7 @@ static func plate(k: MeshKit, poly: PackedVector2Array, at: Transform3D, half: f
 		var na: Vector3 = no if o.dot(out[i][0]) < 0.8 else Vector3(out[i][1].x, out[i][1].y, 0)
 		var nb: Vector3 = no if o.dot(out[j][2]) < 0.8 else Vector3(out[j][1].x, out[j][1].y, 0)
 		var h := half - bevel
-		k.quads(Vector3(poly[i].x, poly[i].y, -h), Vector3(poly[j].x, poly[j].y, -h), Vector3(poly[j].x, poly[j].y, h), Vector3(poly[i].x, poly[i].y, h), na, nb, nb, na)
+		k.quads(Vector3(poly[i].x, poly[i].y, -h), Vector3(poly[j].x, poly[j].y, -h), Vector3(poly[j].x, poly[j].y, h), Vector3(poly[i].x, poly[i].y, h), na, nb, nb, na, Vector2(poly[i].y, poly[i].x), Vector2(poly[j].y, poly[j].x), Vector2(poly[j].y + half, poly[j].x), Vector2(poly[i].y + half, poly[i].x))
 	k.xf = was
 
 
@@ -160,6 +204,39 @@ static func turned(k: MeshKit, at: Vector3, out: Vector3, pr: Array, sides := 24
 	k.xf = was * facing(at, out)
 	k.lathe(Vector3.ZERO, pr, sides)
 	k.xf = was
+
+
+## Kranz aus n Schrauben um eine Achse
+static func bolts(k: MeshKit, at: Vector3, out: Vector3, r: float, n: int, size: float, turn := 0.0) -> void:
+	var x := facing(at, out)
+	for i in n:
+		var a := TAU * i / n + turn
+		screw(k, x * Vector3(cos(a) * r, 0, sin(a) * r), out, size)
+
+
+## Gewickelte Spule um eine Achse: r Mitte des Rings, thin sein halber Querschnitt, turns Windungen
+static func coil(k: MeshKit, at: Vector3, out: Vector3, r: float, thin: float, turns: int, high := 1.0) -> void:
+	var x := facing(at, out)
+	var g := []
+	for j in 12:
+		var b := TAU * j / 12
+		var row := PackedVector3Array()
+		for i in turns * 4:
+			var a := TAU * i / (turns * 4)
+			var t := thin * (1.0 + 0.13 * cos(a * turns))
+			row.append(x * (Vector3(cos(a), 0, sin(a)) * (r + cos(b) * t) + Vector3.UP * sin(b) * t * high))
+		g.append(row)
+	g.append(g[0])
+	for j in 12:
+		var n := turns * 4
+		for i in n:
+			var h := (i + 1) % n
+			var no := []
+			for q: Array in [[j, i], [j, h], [j + 1, h], [j + 1, i]]:
+				var a: float = TAU * q[1] / n
+				var b: float = TAU * q[0] / 12
+				no.append((x.basis * (Vector3(cos(a), 0, sin(a)) * cos(b) + Vector3.UP * sin(b) + Vector3(-sin(a), 0, cos(a)) * 0.5 * sin(a * turns))).normalized())
+			k.quads(g[j][i], g[j][h], g[j + 1][h], g[j + 1][i], no[0], no[1], no[2], no[3], Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 
 
 ## Punkt auf einem Kreis um den Griff: 0 Grad zeigt zum Handgelenk, 90 Grad nach rechts

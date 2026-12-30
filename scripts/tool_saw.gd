@@ -16,7 +16,7 @@ static func add(k: MeshKit) -> void:
 	_guard(k)
 	_motor(k)
 	_handle(k)
-	_battery(k)
+	battery(k)
 	_shoe(k)
 
 
@@ -204,7 +204,7 @@ static func _handle(k: MeshKit) -> void:
 	ToolParts.screw(k, root + out * 0.0572, out, 0.0024)
 
 
-static func _battery(k: MeshKit) -> void:
+static func battery(k: MeshKit, dock := true) -> void:
 	var c := Vector3(-0.118, 0, -0.030)
 	var pack := func(list: Array, tone: Color) -> void:
 		k.tone = tone
@@ -225,7 +225,8 @@ static func _battery(k: MeshKit) -> void:
 	var rows := []
 	for q: Array in [[0.0955, 0.0262, 0.0302, -0.030], [0.0955, 0.0285, 0.0325, -0.030], [0.0965, 0.0292, 0.0332, -0.030], [0.1010, 0.0292, 0.0332, -0.030], [0.1050, 0.0280, 0.0318, -0.029], [0.1090, 0.0245, 0.0270, -0.025], [0.1130, 0.0200, 0.0215, -0.018], [0.1170, 0.0170, 0.0175, -0.013]]:
 		rows.append([Vector3(-0.118 - (q[0] - 0.0955) * 0.6, q[0], q[3]), Vector3(q[1], 0, 0), Vector3(0, 0, q[2])])
-	ToolParts.loft(k, rows, 5.0, 36)
+	if dock:
+		ToolParts.loft(k, rows, 5.0, 36)
 	for s: float in [-1.0, 1.0]:                     # Entriegelung mit Griffrillen
 		var z := c.z + s * 0.0305
 		k.tone = Craft.tone(Craft.SHELL, 5)

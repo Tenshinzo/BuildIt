@@ -78,7 +78,7 @@ void fragment() {
 	if (id == 1 || id == 3) {        // blanker Stahl, Messing
 		vec4 d = textureGrad(brushed, uv * 1.4, ux * 1.4, uy * 1.4);
 		n = normalize(n0 + (t * (d.x * 2.0 - 1.0) - b * (d.y * 2.0 - 1.0)) * 0.45);
-		float k = clamp((d.a * 0.50 + big.a * 0.30) * stain + (1.0 - open) * 0.80 - edge * 0.5 - 0.05, 0.0, 1.0);
+		float k = clamp((d.a * 0.50 + big.a * 0.30) * stain * (1.0 - grip * 0.8) + (1.0 - open) * 0.80 - edge * 0.5 - 0.05, 0.0, 1.0);
 		vec3 old = id == 1 ? tint * vec3(0.42, 0.34, 0.27) : tint * vec3(0.34, 0.31, 0.32);
 		color = mix(tint, old, k);
 		metal = mix(1.0, 0.55, k);

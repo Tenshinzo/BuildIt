@@ -16,7 +16,7 @@ const FILES := {
 
 ## Diese Werkzeuge liegen fertig gebacken in models/craft: ein Zeichenaufruf je Teil, mit Abrieb, Staub und Aufklebern (siehe craft.gd).
 ## Nach einer Änderung an der .blend-Datei tools/bake_craft.gd laufen lassen.
-const CRAFTED: Array[int] = [0, 13, 22]
+const CRAFTED: Array[int] = [0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 20, 21, 22, 23, 24]
 
 ## Seitenverkehrt zur .blend-Datei: Das Sägeblatt sitzt links, so sieht man es beim Tragen und beim Sägen.
 const MIRRORED: Array[int] = [13]

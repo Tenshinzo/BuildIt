@@ -53,6 +53,11 @@ t(296, 350, "FORGED  ·  500 g", BARLOW, 22, (12, 12, 13, 255), "mm")
 # 7 Akku, 0..256 x 376..504
 t(12, 420, "18 V", LILITA, 74, WHITE)
 t(14, 478, "5.0 Ah  Li-Ion", BARLOW, 28, WHITE)
+# 9 Ätzung im Sägeblatt, 264..512 x 376..504
+t(388, 410, "BUILDIT", LILITA, 46, (12, 12, 13, 255), "mm")
+d.line(b(300, 438, 476, 438), fill=(12, 12, 13, 255), width=2 * S)
+t(388, 456, "TEMPERED STEEL", BARLOW, 24, (12, 12, 13, 255), "mm")
+t(388, 482, "WARRANTED  ·  No. 7", BARLOW, 18, (12, 12, 13, 255), "mm")
 # 8 Pfeil der Drehrichtung, 432..512 x 288..368
 d.arc(b(444, 300, 500, 356), 200, 80, fill=WHITE, width=7 * S)
 d.polygon(b(466, 342, 466, 368, 484, 355), fill=WHITE)

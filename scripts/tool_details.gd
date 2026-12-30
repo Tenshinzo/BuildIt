@@ -6,7 +6,7 @@ extends RefCounted
 ## Felder in textures/craft/labels.webp, in Pixeln von 512 (tools/craft_labels.py)
 const FIELDS := {
 	"brand": Rect2(0, 0, 320, 96), "plate": Rect2(0, 104, 256, 128), "warning": Rect2(264, 104, 248, 128), "scale": Rect2(0, 240, 512, 40),
-	"gears": Rect2(0, 288, 160, 80), "stamp": Rect2(168, 288, 256, 80), "battery": Rect2(0, 376, 256, 128), "turn": Rect2(432, 288, 80, 80),
+	"gears": Rect2(0, 288, 160, 80), "stamp": Rect2(168, 288, 256, 80), "battery": Rect2(0, 376, 256, 128), "turn": Rect2(432, 288, 80, 80), "etched": Rect2(264, 376, 248, 128),
 }
 
 ## Werkzeug -> [Feld, Punkt vor der Fläche, wohin es schaut, wo am Aufkleber oben ist, Breite in m, Farbe darunter]
@@ -21,6 +21,38 @@ const LIST := {
 		["brand", Vector3(0.030, 0.1435, 0.002), Vector3.RIGHT, Vector3.FORWARD, 0.032, 6], ["brand", Vector3(-0.030, 0.1435, 0.002), Vector3.LEFT, Vector3.FORWARD, 0.032, 6],
 		["gears", Vector3(0, 0.166, -0.030), Vector3.FORWARD, Vector3.DOWN, 0.017, 7],
 		["battery", Vector3(-0.030, 0.185, 0.198), Vector3.LEFT, Vector3.FORWARD, 0.034, 7], ["plate", Vector3(0.0, 0.165, 0.210), Vector3.BACK, Vector3.LEFT, 0.052, 6],
+	],
+	"Mallet": [["stamp", Vector3(0.0, 0.0, 0.03), Vector3.BACK, Vector3.UP, 0.054, 1], ["stamp", Vector3(0.0, 0.0, -0.03), Vector3.FORWARD, Vector3.UP, 0.054, 1]],
+	"Saw": [["etched", Vector3(0.190, 0.060, 0.005), Vector3.BACK, Vector3(0.07, 1, 0), 0.074, 1], ["etched", Vector3(0.190, 0.060, -0.005), Vector3.FORWARD, Vector3(0.07, 1, 0), 0.074, 1]],
+	"Japanese_saw": [["etched", Vector3(0.150, 0.055, 0.005), Vector3.BACK, Vector3.UP, 0.058, 1], ["etched", Vector3(0.150, 0.055, -0.005), Vector3.FORWARD, Vector3.UP, 0.058, 1]],
+	"Electric_hammer": [
+		["brand", Vector3(0.0620, 0.0, 0.035), Vector3.BACK, Vector3.UP, 0.036, 4], ["brand", Vector3(0.0620, 0.0, -0.035), Vector3.FORWARD, Vector3.UP, 0.036, 4],
+		["gears", Vector3(0.0890, 0.036, 0), Vector3.UP, Vector3.LEFT, 0.020, 7], ["battery", Vector3(0.1520, -0.2040, 0.030), Vector3.BACK, Vector3.UP, 0.034, 7],
+	],
+	"Impulse_hammer": [
+		["brand", Vector3(0.0720, 0.0, 0.035), Vector3.BACK, Vector3.UP, 0.040, 4], ["brand", Vector3(0.0720, 0.0, -0.035), Vector3.FORWARD, Vector3.UP, 0.040, 4],
+		["gears", Vector3(0.0970, 0.036, 0), Vector3.UP, Vector3.LEFT, 0.020, 7], ["battery", Vector3(0.1490, -0.2050, 0.030), Vector3.BACK, Vector3.UP, 0.034, 7],
+	],
+	"Jackhammer": [
+		["brand", Vector3(0.1580, 0.0, 0.050), Vector3.BACK, Vector3.UP, 0.066, 4], ["brand", Vector3(0.1580, 0.0, -0.050), Vector3.FORWARD, Vector3.UP, 0.066, 4],
+		["warning", Vector3(0.2700, 0.0, 0.050), Vector3.BACK, Vector3.UP, 0.026, 7], ["warning", Vector3(0.2700, 0.0, -0.050), Vector3.FORWARD, Vector3.UP, 0.026, 7],
+	],
+	"Impact_driver": [
+		["brand", Vector3(0.034, 0.1380, 0.002), Vector3.RIGHT, Vector3.FORWARD, 0.029, 6], ["brand", Vector3(-0.034, 0.1380, 0.002), Vector3.LEFT, Vector3.FORWARD, 0.029, 6],
+		["battery", Vector3(-0.030, 0.1630, 0.2010), Vector3.LEFT, Vector3.FORWARD, 0.034, 7],
+	],
+	"Magnet_driver": [
+		["brand", Vector3(0.034, 0.1660, 0.002), Vector3.RIGHT, Vector3.FORWARD, 0.029, 6], ["brand", Vector3(-0.034, 0.1660, 0.002), Vector3.LEFT, Vector3.FORWARD, 0.029, 6],
+		["battery", Vector3(-0.030, 0.1950, 0.2000), Vector3.LEFT, Vector3.FORWARD, 0.034, 7],
+	],
+	"Jigsaw": [
+		["brand", Vector3(-0.0660, 0.0620, 0.030), Vector3.BACK, Vector3.UP, 0.040, 5], ["brand", Vector3(-0.0660, 0.0620, -0.030), Vector3.FORWARD, Vector3.UP, 0.040, 5],
+		["battery", Vector3(-0.182, 0.0970, 0.0), Vector3.LEFT, Vector3.UP, 0.036, 7],
+	],
+	"Laser_saw": [
+		["brand", Vector3(-0.0660, 0.0755, 0.030), Vector3.BACK, Vector3.UP, 0.040, 5], ["brand", Vector3(-0.0660, 0.0755, -0.030), Vector3.FORWARD, Vector3.UP, 0.040, 5],
+		["warning", Vector3(0.0020, 0.0975, 0.028), Vector3.BACK, Vector3.UP, 0.022, 9], ["warning", Vector3(0.0020, 0.0975, -0.028), Vector3.FORWARD, Vector3.UP, 0.022, 9],
+		["battery", Vector3(-0.187, 0.1070, 0.0), Vector3.LEFT, Vector3.UP, 0.036, 7],
 	],
 }
 
@@ -63,7 +95,7 @@ static func _stick(k: MeshKit, tree: TriangleMesh, field: Rect2, at: Vector3, ou
 			var no: Vector3 = hit.normal
 			p.append(hit.position + (no if no.dot(out) > 0.0 else -no) * 0.00035)
 			n.append(no if no.dot(out) > 0.0 else -no)
-	var tone := Craft.tone(Craft.LABEL, color)
+	var tone := Craft.tone(Craft.LABEL, color, 0.85 if field == FIELDS.etched else 0.0)
 	for j in NY:
 		for i in NX:
 			var ids := [j * (NX + 1) + i, j * (NX + 1) + i + 1, (j + 1) * (NX + 1) + i + 1, (j + 1) * (NX + 1) + i]

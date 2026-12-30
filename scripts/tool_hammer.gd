@@ -23,12 +23,37 @@ const HANDLE := [
 ]
 
 
+## Fäustel: zwei Bahnen, sonst wie beim Hammer
+const SLEDGE := [
+	[-0.0870, 0.0, 0.0320, 0.0320, 0.97, 0.0], [-0.0850, 0.0, 0.0340, 0.0340, 0.97, 0.0], [-0.0760, 0.0, 0.0340, 0.0340, 0.97, 0.0], [-0.0740, 0.0, 0.0328, 0.0328, 0.97, 0.0],
+	[-0.0680, 0.0, 0.0285, 0.0285, 0.90, 0.3], [-0.0630, 0.0, 0.0262, 0.0264, 0.70, 1.0], [-0.0520, 0.0, 0.0258, 0.0262, 0.60, 1.0], [-0.0460, 0.0, 0.0276, 0.0284, 0.45, 1.0], [-0.0410, 0.0, 0.0292, 0.0306, 0.30, 1.0], [-0.0380, 0.0, 0.0296, 0.0312, 0.26, 1.0],
+	[0.0380, 0.0, 0.0296, 0.0312, 0.26, 1.0], [0.0410, 0.0, 0.0292, 0.0306, 0.30, 1.0], [0.0460, 0.0, 0.0276, 0.0284, 0.45, 1.0], [0.0520, 0.0, 0.0258, 0.0262, 0.60, 1.0], [0.0600, 0.0, 0.0262, 0.0264, 0.70, 1.0], [0.0650, 0.0, 0.0285, 0.0285, 0.90, 0.3],
+	[0.0700, 0.0, 0.0328, 0.0328, 0.97, 0.0], [0.0720, 0.0, 0.0340, 0.0340, 0.97, 0.0], [0.0790, 0.0, 0.0340, 0.0340, 0.97, 0.0], [0.0810, 0.0, 0.0320, 0.0320, 0.97, 0.0],
+]
+
+
+static func mallet(k: MeshKit) -> void:
+	_head(k, SLEDGE, Rect2(-0.0300, -0.0150, 0.060, 0.0300), false, [-0.0600, -0.0570, 0.0570, 0.0600])
+	for s: float in [-1.0, 1.0]:
+		var was := k.xf
+		k.xf = was * Transform3D(Basis(Vector3(0, 0, -s), Vector3(s, 0, 0), Vector3(0, -1, 0)), Vector3(-0.0055 if s > 0 else 0.0, 0, 0))
+		k.tone = Craft.tone(Craft.STEEL, 1)
+		k.lathe(Vector3.ZERO, [Vector2(0.0318, 0.0850), Vector2(0.0338, 0.0862), Vector2(0.0350, 0.0880), Vector2(0.0350, 0.0950), Vector2(0.0343, 0.0966), Vector2(0.0300, 0.1014), Vector2(0.0285, 0.1024), Vector2(0.0200, 0.1034), Vector2(0.0100, 0.1039), Vector2(0, 0.1040)], 56)
+		k.xf = was
+	_eye(k, 0.0312)
+	var long := []
+	for q: Array in HANDLE:
+		long.append([q[0] - (0.043 if q[0] < -0.21 else 0.0), q[1], q[2]])
+	_handle(k, long, -0.0430)
+	_straps(k)
+
+
 static func add(k: MeshKit) -> void:
-	_head(k)
+	_head(k, HEAD, POCKET, true, [-0.0660, -0.0625, -0.0590])
 	_face(k)
 	_claw(k)
-	_eye(k)
-	_handle(k)
+	_eye(k, TOP)
+	_handle(k, HANDLE, 0.0)
 	_straps(k)
 
 
@@ -80,7 +105,7 @@ static func _in(v: float, a: float, b: float, soft: float) -> float:
 	return smoothstep(a, a + soft, v) * smoothstep(b, b - soft, v)
 
 
-static func _head(k: MeshKit) -> void:
+static func _head(k: MeshKit, table: Array, field: Rect2, nail: bool, lines: Array) -> void:
 	const FLAT := 16              # Punkte je Seite
 	const ROUND := 5              # und je Ecke
 	var dents := FastNoiseLite.new()
@@ -89,14 +114,14 @@ static func _head(k: MeshKit) -> void:
 	dents.noise_type = FastNoiseLite.TYPE_CELLULAR
 	dents.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
 	var xs := PackedFloat32Array()
-	for x: Array in HEAD:
+	for x: Array in table:
 		xs.append(x[0])
 	for i in 100:
-		xs.append(lerpf(HEAD[0][0], HEAD[-1][0], (i + 0.5) / 100.0))
+		xs.append(lerpf(table[0][0], table[-1][0], (i + 0.5) / 100.0))
 	xs.sort()
 	var g := []
 	for x in xs:
-		var q := _at(HEAD, x)
+		var q := _at(table, x)
 		var w: float = q[2]
 		var h: float = q[3]
 		var r: float = minf(w, h) * q[4]
@@ -118,14 +143,14 @@ static func _head(k: MeshKit) -> void:
 				var v := Vector3(x, q[1] + out.y, out.x)
 				var push := -maxf(0.0, 0.42 - absf(dents.get_noise_3dv(v) + 0.45)) * 0.0011 * smoothstep(-0.079, -0.070, x)      # Hammerschläge vom Schmieden
 				if side % 2 == 0:                 # Feld auf den Wangen mit einer feinen Leiste rundherum
-					var inside := _in(x, POCKET.position.x, POCKET.end.x, 0.0014) * _in(v.y, POCKET.position.y, POCKET.end.y, 0.0014)
+					var inside := _in(x, field.position.x, field.end.x, 0.0014) * _in(v.y, field.position.y, field.end.y, 0.0014)
 					push = push * (1.0 - inside) - inside * 0.0016
-					push += 0.0005 * _in(x, POCKET.position.x - 0.0030, POCKET.end.x + 0.0030, 0.0012) * _in(v.y, POCKET.position.y - 0.0030, POCKET.end.y + 0.0030, 0.0012) * (1.0 - inside)
-				if side == 1:                     # Nagelrille, hinten quer für den Nagelkopf
+					push += 0.0005 * _in(x, field.position.x - 0.0030, field.end.x + 0.0030, 0.0012) * _in(v.y, field.position.y - 0.0030, field.end.y + 0.0030, 0.0012) * (1.0 - inside)
+				if side == 1 and nail:            # Nagelrille, hinten quer für den Nagelkopf
 					push -= 0.0030 * _in(x, NAIL.x, NAIL.y, 0.0012) * sqrt(maxf(0.0, 1.0 - pow(v.z / 0.0027, 2)))
 					push -= 0.0036 * _in(x, NAIL.y - 0.0032, NAIL.y + 0.0006, 0.0009) * smoothstep(0.0075, 0.0062, absf(v.z))
-				for y: float in [-0.0660, -0.0625, -0.0590]:                  # drei Zierrillen am Hals, unter der Nagelrille durch
-					push -= 0.0008 * smoothstep(0.0011, 0.0003, absf(x - y)) * (0.0 if side == 1 else 1.0)
+				for y: float in lines:                  # drei Zierrillen am Hals, unter der Nagelrille durch
+					push -= 0.0008 * smoothstep(0.0011, 0.0003, absf(x - y)) * (0.0 if side == 1 and nail else 1.0)
 				row.append(v + Vector3(0, dir.y, dir.x) * push)
 		g.append(row)
 	k.tone = Craft.tone(Craft.DARK, 2)
@@ -199,20 +224,20 @@ static func _claw(k: MeshKit) -> void:
 
 
 ## Auge: Kragen, darin das Stielende mit Holzkeil und Ringkeil
-static func _eye(k: MeshKit) -> void:
+static func _eye(k: MeshKit, top: float) -> void:
 	var was := k.xf
 	var oval := Basis(Vector3(1.35, 0, 0), Vector3.UP, Vector3(0, 0, 1))
-	k.xf = was * Transform3D(oval, Vector3(0, TOP - 0.0010, 0))
+	k.xf = was * Transform3D(oval, Vector3(0, top - 0.0010, 0))
 	k.tone = Craft.tone(Craft.DARK, 2)
 	k.lathe(Vector3.ZERO, [Vector2(0.0142, 0.0004), Vector2(0.0139, 0.0024), Vector2(0.0131, 0.0031), Vector2(0.0122, 0.0029), Vector2(0.0118, 0.0020), Vector2(0.0116, 0.0002)], 48)
 	k.tone = Craft.tone(Craft.WOOD, 8)
 	k.lathe(Vector3.ZERO, [Vector2(0.0117, 0.0004), Vector2(0.0113, 0.0036), Vector2(0.0104, 0.0043), Vector2(0.0060, 0.0047), Vector2(0, 0.0048)], 40)
 	k.xf = was
 	k.tone = Craft.tone(Craft.WOOD, 21)
-	k.box(Vector3(0, TOP + 0.0032, 0), Vector3(0.0265, 0.0026, 0.0026), Basis(Vector3.UP, 0.16), 0.0005)
+	k.box(Vector3(0, top + 0.0032, 0), Vector3(0.0265, 0.0026, 0.0026), Basis(Vector3.UP, 0.16), 0.0005)
 	k.tone = Craft.tone(Craft.STEEL, 1)
 	for x: float in [-0.0072, 0.0072]:
-		k.lathe(Vector3(x, TOP + 0.0024, 0), [Vector2(0.0046, 0), Vector2(0.0046, 0.0018), Vector2(0.0042, 0.0022), Vector2(0.0036, 0.0022), Vector2(0.0033, 0.0018), Vector2(0.0033, 0)], 20)
+		k.lathe(Vector3(x, top + 0.0024, 0), [Vector2(0.0046, 0), Vector2(0.0046, 0.0018), Vector2(0.0042, 0.0022), Vector2(0.0036, 0.0022), Vector2(0.0033, 0.0018), Vector2(0.0033, 0)], 20)
 	# Kragen unter dem Kopf, dort steckt der Stiel im Eisen
 	k.tone = Craft.tone(Craft.DARK, 2)
 	var rows := []
@@ -221,17 +246,17 @@ static func _eye(k: MeshKit) -> void:
 	ToolParts.loft(k, rows, 2.6, 40)
 
 
-static func _handle(k: MeshKit) -> void:
+static func _handle(k: MeshKit, table: Array, low: float) -> void:
 	const SIDES := 40
 	var ys := []
-	for i in HANDLE.size() - 1:
-		var steps := maxi(1, int(absf(HANDLE[i + 1][0] - HANDLE[i][0]) / 0.006))
+	for i in table.size() - 1:
+		var steps := maxi(1, int(absf(table[i + 1][0] - table[i][0]) / 0.006))
 		for j in steps:
-			ys.append(lerpf(HANDLE[i][0], HANDLE[i + 1][0], float(j) / steps))
-	ys.append(HANDLE[-1][0])
+			ys.append(lerpf(table[i][0], table[i + 1][0], float(j) / steps))
+	ys.append(table[-1][0])
 	var g := []
 	for y: float in ys:
-		var q := _at(HANDLE, y)
+		var q := _at(table, y)
 		var row := PackedVector3Array()
 		for i in SIDES:
 			var a := TAU * (i + 0.5) / SIDES
@@ -242,7 +267,7 @@ static func _handle(k: MeshKit) -> void:
 	k.tone = Craft.tone(Craft.LACQUER, 4)
 	var rows := []
 	for q: Array in [[-0.2470, 0.0186], [-0.2470, 0.0199], [-0.2480, 0.0204], [-0.2550, 0.0208], [-0.2560, 0.0204], [-0.2560, 0.0190]]:
-		rows.append([Vector3(0, q[0], 0), Vector3(q[1], 0, 0), Vector3(0, 0, q[1] - 0.0007)])
+		rows.append([Vector3(0, q[0] + low, 0), Vector3(q[1], 0, 0), Vector3(0, 0, q[1] - 0.0007)])
 	ToolParts.loft(k, rows, 2.3, 32)
 
 

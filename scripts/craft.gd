@@ -49,6 +49,8 @@ const PALETTE: Array[Color] = [
 	Color(0.05, 0.05, 0.055),        # 23 tiefes Schwarz
 	Color(0.03, 0.17, 0.19),        # 24 Schneidmatte
 	Color(0.55, 0.40, 0.22),         # 25 gealtertes Messing
+	Color(0.78, 0.40, 0.22),         # 26 Kupferdraht
+	Color(0.60, 0.45, 0.27),         # 27 Rattan und Hanf
 ]
 
 ## Materialnamen aus Blender -> [Material, Farbe]. Was hier fehlt, bleibt, wie es in Blender eingestellt ist.
