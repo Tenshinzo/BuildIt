@@ -59,6 +59,7 @@ jobs:
           done
           cp licenses/*.txt fonts/OFL-*.txt build/windows/Licenses/
           cp sounds/QUELLEN.md build/windows/Licenses/Sounds.md
+          cp models/deco/QUELLEN.md build/windows/Licenses/Models.md
           (cd build/windows && zip -qr ../BuildIt-Windows.zip .)
       - name: Prüfen
         run: |
