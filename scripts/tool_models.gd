@@ -4,7 +4,7 @@ extends RefCounted
 ## (siehe blender/ANLEITUNG.txt). Hier wird nichts modelliert, nur geladen.
 ##
 ## Hammer: Schlagfläche bei x = -FACE. Säge: Schnittpunkt im Ursprung, Vorschub nach +x. Schrauber: Spitze im Ursprung.
-## Leerobjekt "Griff": Mitte der Hand, die lokale y-Achse läuft am Griff entlang. "Dreht": was sich bewegt.
+## Leerobjekt "Griff": Mitte der Hand, die lokale y-Achse läuft am Griff entlang (Richtung siehe TURNED). "Dreht": was sich bewegt.
 
 const FACE := 0.104
 const THROW := {2: 0.034, 3: 0.046, 4: 0.042}      ## so weit fährt der Kopf der elektrischen Hämmer ins Gehäuse
@@ -20,6 +20,9 @@ const CRAFTED: Array[int] = [0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 20, 21, 22, 23, 
 
 ## Seitenverkehrt zur .blend-Datei: Das Sägeblatt sitzt links, so sieht man es beim Tragen und beim Sägen.
 const MIRRORED: Array[int] = [13]
+
+## Bei diesen zeigt der Griff in der .blend-Datei zum Fuß statt zum Gerät. Daumen und Zeigefinger gehören ans Gerät.
+const TURNED: Array[int] = [2, 4, 20, 21, 22, 23, 24]
 
 static var _made := {}          ## Tätigkeit * 10 + Stufe -> {parts, spin, grip, axis}, damit jede Figur dieselben Netze benutzt
 
@@ -53,7 +56,7 @@ static func blender(key: int) -> Dictionary:
 	if grip:
 		var x := _inside(grip, scene)
 		m.grip = x.origin * m.flip
-		m.axis = x.basis.y.normalized() * m.flip
+		m.axis = x.basis.y.normalized() * m.flip * (-1.0 if key in TURNED else 1.0)
 	for i: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var moving := hub != null and hub.is_ancestor_of(i)
 		Blend.dress(i.mesh)

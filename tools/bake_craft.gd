@@ -18,7 +18,7 @@ func _init() -> void:
 	var only := OS.get_cmdline_user_args()
 	var all := Craft.models(only)
 	for file: String in all:
-		var big := file.begins_with("yard/") or file.begins_with("handcar") or file == "steel_rack"
+		var big := file.begins_with("yard/") or file.begins_with("handcar") or file.begins_with("steel_") or file.begins_with("rig_")
 		var m := Decor.lods(shade(split(all[file], 0.24 if file == "handcar" else 0.50).mesh() if big else (all[file] as MeshKit).mesh(), REACH.get(file, 0.14 if big else 0.05), _dirs, 0.14 if big else 0.0))
 		var a := m.surface_get_arrays(0)
 		print("%s: %d Ecken, %d Dreiecke, %s" % [file, a[Mesh.ARRAY_VERTEX].size(), a[Mesh.ARRAY_INDEX].size() / 3, m.get_aabb()])
