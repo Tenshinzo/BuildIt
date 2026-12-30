@@ -10,6 +10,7 @@ uniform vec3 drift = vec3(0.5, 0.0, 0.2);       // so weit ist sie oben verweht
 uniform float power = 0.5;           // 0 im Stand bis 1 unter Volldampf
 uniform float time_ = 0.0;
 uniform float steps = 26.0;
+uniform float frame = 0.0;           // Das Muster wechselt mit jedem Bild, so verschwinden die Stufen zwischen den Schritten
 uniform vec3 light = vec3(3.0);      // Sonne oder Mond
 uniform vec3 sky = vec3(0.4);
 global uniform vec3 sun_dir;
@@ -44,7 +45,8 @@ float thick(vec3 p, bool fine) {
 	}
 	// Der Rauch steigt, wird dabei langsamer und wälzt sich
 	float rise = time_ * (0.35 + 0.35 * power);
-	vec3 s = vec3(q.x, p.y * 0.72 - rise * 2.0, q.z) / (0.62 + 0.75 * w);
+	// Die Zeit steht außerhalb der Division: Sonst staucht sie das Muster mit jeder Minute mehr, bis die Fahne aus Streifen besteht.
+	vec3 s = vec3(q.x, p.y, q.z) / (0.62 + 0.75 * w) - vec3(0.0, rise * 1.5, 0.0);
 	float a = texture(noise, s * 0.26).r;
 	float d = (a - 0.5) * 1.7;
 	if (fine) {
@@ -71,6 +73,7 @@ void fragment() {
 #endif
 	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
 	float solid = length(v.xyz / v.w);
+	float back = far;
 	far = min(far, solid);
 	// Eintritt in den Kasten um die Fahne
 	vec3 top = vec3(drift.x, 0.0, drift.z);
@@ -82,6 +85,11 @@ void fragment() {
 	vec3 t1 = (hi - eye) / dir;
 	vec3 tn = min(t0, t1);
 	float near = max(max(max(tn.x, tn.y), tn.z), 0.0);
+	// Die Fahne ist unten viel schmaler als der Kasten. Weiter vorn als ihre Breite an dieser Stelle ist nichts, dort wären die Schritte verschenkt.
+	float flat_ = max(length(dir.xz), 0.25);
+	float u0 = clamp(at.y / tall, 0.0, 1.0);
+	float u1 = clamp(u0 - dir.y * 2.3 * wide(1.0) / flat_ / tall, 0.0, 1.0);
+	near = max(near, back - 2.4 * wide(max(u0, u1)) / flat_);
 	if (near >= far) {
 		discard;
 	}
@@ -90,7 +98,7 @@ void fragment() {
 	float phase = 0.55 + 0.75 * pow(max(forward, 0.0), 5.0);
 	float len = far - near;
 	float stride = len / steps;
-	float t = near + stride * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+	float t = near + stride * fract(52.9829189 * fract(dot(FRAGCOORD.xy + 5.588238 * frame, vec2(0.06711056, 0.00583715))));
 	float through = 1.0;
 	vec3 sum = vec3(0.0);
 	for (int i = 0; i < int(steps); i++) {

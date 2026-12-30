@@ -79,6 +79,8 @@ func run_train(key: int, t: float, delta: float) -> void:
 		v.whistle.play()
 	var stands := not Freight.rolling(t)
 	(v.body as StaticBody3D).collision_layer = 1 if stands and not _beside(v.node, 0.0) else 0
+	for l in v.lamps:                # Im Stand leuchtet sie nur bis vor die Mauer. Ohne Schatten schiene sie sonst durch die Wand in die Halle.
+		l.spot_range = 13.0 if stands else 26.0
 	if not stands:
 		_clear_way(v.node, track)
 
@@ -93,7 +95,8 @@ func _build_train(x: float, track: int) -> Dictionary:
 	var n := Node3D.new()
 	add_child(n)
 	var engine := RollingStock.engine()
-	for l in engine.find_children("*", "SpotLight3D", true, false):
+	var lamps := engine.find_children("*", "SpotLight3D", true, false)
+	for l in lamps:
 		l.visible = _night
 	n.add_child(engine)
 	var wagon := RollingStock.wagon()
@@ -119,7 +122,7 @@ func _build_train(x: float, track: int) -> Dictionary:
 	steam.world = game.world
 	steam.position = RollingStock.STACK
 	n.add_child(steam)
-	var out := {"node": n, "sound": sound, "x": x, "turn": 0.0, "body": body, "steam": steam, "off": false, "called": false, "hissed": false,
+	var out := {"node": n, "sound": sound, "x": x, "turn": 0.0, "body": body, "steam": steam, "lamps": lamps, "off": false, "called": false, "hissed": false,
 		"engine": engine, "wagon": wagon, "flip": -1.0 if flip else 1.0}
 	for key: String in ["whistle", "hiss"]:
 		var p: AudioStreamPlayer3D = game.sounds.in_space("train_" + key)

@@ -56,8 +56,7 @@ func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4, plan: Plan = null) -
 			# Mitten auf einem großen Bauplatz wächst nichts
 			if (plan == null or plan.pads.is_empty()) and absf(x - spot.x) < spot.z - 5.0 and absf(z - spot.y) < spot.w - 5.0:
 				continue
-			var full := func(q: Vector4) -> bool: return x - CELL * 0.5 > q.x and z - CELL * 0.5 > q.y and x + CELL * 0.5 < q.z and z + CELL * 0.5 < q.w
-			if plan and (plan.pads.any(full) or plan.gravel.any(full)):
+			if plan and _covered(Vector2(x, z), plan.pads + plan.gravel):
 				continue
 			# Das Feld liegt schräg am Hang an
 			var h := World.height(x, z, nz)
@@ -70,6 +69,20 @@ func setup(nz: FastNoiseLite, spot: Vector4, path: Vector4, plan: Plan = null) -
 			_mid_cells.append(_cell(_mid[(k + 3) % 4], _mats[3], at, 38.0))
 			_near_cells.append(_cell(_near[(k + 1) % 4], _mats[1], at, 21.0))
 			_cell(blooms[(k + 2) % 4], _mats[2], at, 36.0)
+
+
+## Liegt das ganze Feld unter Pflaster und Kies? Auch wenn sich mehrere Flächen das Feld teilen, wie Bahnsteig und Gleisbett:
+## Dort wächst kein Halm, die Grafikkarte müsste aber trotzdem jeden einzelnen rechnen.
+func _covered(at: Vector2, all: Array) -> bool:
+	var near := all.filter(func(q: Vector4) -> bool: return at.x + CELL > q.x and at.y + CELL > q.y and at.x - CELL < q.z and at.y - CELL < q.w)
+	if near.is_empty():
+		return false
+	for i in 11:
+		for j in 11:
+			var p := at + (Vector2(i, j) / 10.0 - Vector2(0.5, 0.5)) * CELL
+			if not near.any(func(q: Vector4) -> bool: return p.x >= q.x - 0.01 and p.y >= q.y - 0.01 and p.x <= q.z + 0.01 and p.y <= q.w + 0.01):
+				return false
+	return true
 
 
 func _cell(mm: MultiMesh, mat: Material, at: Transform3D, end: float) -> MultiMeshInstance3D:

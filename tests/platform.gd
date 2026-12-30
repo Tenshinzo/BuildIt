@@ -77,12 +77,24 @@ func _deco() -> void:
 		var c := Freight.choices(k)
 		if all or k != 5:
 			f.pieces[k + 1] = {"item": c[k % c.size()], "state": Freight.PLACED, "spot": k, "by": 0, "at": Freight.spot_at(game.plan, k)}
-	f.pieces[5].state = Freight.RIDING
 	f.pieces[14].item = Decor.LIST.size() - 1
-	f.trains[0] = {"piece": 5, "t": Freight.ARRIVE}
+	for k in 4 if "trains" in OS.get_cmdline_user_args() else 1:       # auf jedem Gleis einer
+		if not f.pieces.has(5 + k):
+			f.pieces[5 + k] = {"item": Freight.choices(4 + k)[0], "spot": 4 + k, "by": 0, "at": Transform3D()}
+		f.pieces[5 + k].state = Freight.RIDING
+		f.trains[k] = {"piece": 5 + k, "t": Freight.ARRIVE}
+	if "crane" in OS.get_cmdline_user_args():          # Er bringt gerade eine Scheibe hinter das Gebäude.
+		game.site.shared["wk"] = true
+		game.site.field.set_crane(game.player.pid, Transform3D(Basis(), Station.TO * Vector3(-10, 0.0, 38.5)))
+		game.site.field.crane.merge({"kind": Site.GLASS, "t": 13.0}, true)
+	if "guests" in OS.get_cmdline_user_args():
+		game.site.shared["ef"] = true
+	game.site.field.changed.emit()
 
 
 ## x, z im Levelplan
+var mate: Mate
+
 func _view(from: Vector3, to: Vector3) -> void:
 	var p: Player = game.player
 	p.set_physics_process(false)
@@ -123,6 +135,20 @@ func _shot(name: String, fast: bool) -> void:
 		var f: Freight = game.site.field.freight
 		f.pieces[90] = {"item": item, "state": Freight.LOOSE, "spot": Freight.SPOTS.find_custom(func(q: Dictionary) -> bool: return q.kind in Decor.LIST[item].fits), "by": game.player.pid, "at": Freight.beside(0)}
 		_view(Vector3(5, 2.2, 14), Vector3(-7, 1.6, 17))
+		if game.yard._scaffold:
+			game.yard._scaffold.visible = false
+		if name.begins_with("carryout"):       # ein Mitspieler trägt es
+			var m := Mate.new()
+			m.pid = 900
+			m.color = 1
+			m.site = game.site
+			game.site.join(900)
+			game.add_child(m)
+			game.net.mates[900] = m
+			f.pieces[90].by = 900
+			mate = m
+		else:                                  # Blick nach oben, dort ist die Kiste
+			_view(Vector3(5, 2.2, 14), Vector3(3.4, 3.0, 14.4) if name == "carry13up" else Vector3(-7, 1.6, 17))
 	match name:
 		"start": _view(Vector3(13.8, 1.7, -10), Vector3(20, 0.6, 3))
 		"wide":
@@ -321,6 +347,17 @@ func _shot(name: String, fast: bool) -> void:
 	for i in (640 if name in ["building", "inside", "inside2", "front", "card", "slants", "entrance"] else 90 if again else 200):          # so lange versinkt das Gerüst
 		await get_tree().process_frame
 	print(name, " bereit nach ", Time.get_ticks_msec(), " ms")
+	for i in 80 if mate else 0:
+		var to: Vector3 = Station.TO * Vector3(1.4, 0.53, 15.0)
+		var b := Mate.pack(game.player, game.worker, 1)
+		for k in 3:
+			b.encode_float(5 + k * 4, to[k])
+			b.encode_half(21 + k * 2, 0.0)
+		b.encode_half(17, 2.4)
+		b.encode_half(19, 0.0)
+		b[27] = 1
+		mate.receive(b)
+		await get_tree().process_frame
 	RenderingServer.render_loop_enabled = true
 	for i in 1 if fast else 6:
 		await get_tree().process_frame

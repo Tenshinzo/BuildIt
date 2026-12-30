@@ -79,6 +79,7 @@ func run(forward: float, delta: float) -> void:
 		var u := clampf(q2.y / TALL, 0.0, 1.0)
 		steps *= lerpf(0.65, 1.0, smoothstep(1.5, 4.5, q2.distance_to(Vector3(_drift.x, 0, _drift.z) * pow(u, 1.45) + Vector3.UP * u * TALL)))
 	_mat.set_shader_parameter("steps", maxf(8.0, roundf(steps)))
+	_mat.set_shader_parameter("frame", float(Engine.get_process_frames() % 64))
 	_mat.set_shader_parameter("drift", _drift)
 	_mat.set_shader_parameter("power", _power)
 	_mat.set_shader_parameter("time_", _time)

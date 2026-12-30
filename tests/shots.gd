@@ -51,7 +51,7 @@ func _build(stage: int, extra := 0) -> void:
 		s.players[1].bag[m] = 10
 
 
-## Alle Platzhalter voll, dazu ein wartender Zug, mit der Angabe "deco"
+## Alle Platzhalter voll, dazu ein wartender Zug, mit der Angabe "deco". Mit trains=4 steht auf jedem Gleis einer.
 func _deco() -> void:
 	var f: Freight = game.site.field.freight
 	if not opts.has("deco") or not f.pieces.is_empty():
@@ -59,8 +59,9 @@ func _deco() -> void:
 	for k in Freight.SPOTS.size():
 		var c := Freight.choices(k)
 		f.pieces[k + 1] = {"item": c[k % c.size()], "state": Freight.PLACED, "spot": k, "by": 0, "at": Freight.spot_at(game.plan, k)}
-	f.pieces[5].state = Freight.RIDING
-	f.trains[0] = {"piece": 5, "t": Freight.ARRIVE}
+	for k in int(opts.get("trains", "1")):
+		f.pieces[5 + k].state = Freight.RIDING
+		f.trains[k] = {"piece": 5 + k, "t": Freight.ARRIVE}
 
 
 func _open(act: int) -> int:
@@ -187,13 +188,15 @@ func _shot(name: String) -> void:
 			game.hud.visible = false
 			game.board.modulate.a = 0.0
 			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
-		"platform", "platformnight":      # mit kind=station: Bahnsteig 1 am fertigen Bahnhof, mit "deco" steht ein Zug da
+		# mit kind=station: Bahnsteig 1 und 3 und der Vorplatz vor den Loks am fertigen Bahnhof, mit "deco" steht ein Zug da
+		"platform", "platformnight", "platform3", "platform3night", "court", "courtnight":
 			_build(6)
-			if name == "platformnight":
+			if name.ends_with("night"):
 				game.site.clock = 0.95
 			game.hud.visible = false
 			game.board.modulate.a = 0.0
-			_stand(Station.TO * Vector3(5.0, 0.6, 3.6), Station.TO * Vector3(26, 1.6, 7.0))
+			var q: Array = {"platform3": [Vector3(9.0, 0.6, 31.5), Vector3(24, 1.6, 20.0)], "court": [Vector3(3.0, 0.6, 17.0), Vector3(16, 2.4, 17.0)]}.get(name.trim_suffix("night"), [Vector3(5.0, 0.6, 3.6), Vector3(26, 1.6, 7.0)])
+			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
 		# mit kind=station deco: neben der Lok, unter der Rauchfahne und mittendrin
 		"lok", "loknight", "fahne", "fahnenight", "imrauch", "imrauchnight":
 			_build(6)

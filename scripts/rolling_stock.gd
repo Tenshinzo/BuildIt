@@ -69,6 +69,7 @@ static func _part(to: Node3D, file: String, at := Transform3D(), moves := "") ->
 	i.material_override = material()
 	i.transform = at
 	i.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	i.lod_bias = 0.6                   # auf vier Gleisen stehen vier Züge, aus der Ferne reichen gröbere Stufen
 	if moves:
 		i.set_meta("moves", moves)
 	to.add_child(i)
