@@ -7,6 +7,7 @@ uniform sampler2D tex_albedo : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D tex_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_orm : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_metal : filter_linear_mipmap, repeat_enable, hint_default_black;
+uniform sampler2D marble : filter_linear_mipmap_anisotropic, repeat_enable;     // R helle, G dunkle Platte, siehe tools/marble_texture.py
 uniform float scale = 0.5;
 uniform bool triplanar = true;      // sonst UV aus dem Modell (Holzmaserung)
 uniform vec3 tint : source_color = vec3(1.0);
@@ -137,12 +138,13 @@ void fragment() {
 			vec2 vq = abs(N.y) > 0.6 ? lp.xz : (abs(N.x) > 0.6 ? lp.zy : lp.xy);
 			vec2 own = fract(vec2(COLOR.a * 91.7, COLOR.a * 57.3) + part.yz);     // jede Fliese aus einem anderen Stück Marmor
 			vq = mat2(vec2(cos(own.x * 6.2832), sin(own.x * 6.2832)), vec2(-sin(own.x * 6.2832), cos(own.x * 6.2832))) * vq + (part.xy + own) * 5.0;
-			// weich gelesenes Rauschen, sonst werden aus den Adern lauter kleine Kringel
-			float warp = textureLod(noise_tex, vq * 0.055, 3.0).r;
-			float cloud = textureLod(noise_tex, vq * 0.05 + 0.3, 3.0).r;
-			// Adern laufen als Linien durch den Stein, eine kräftige und quer dazu feine
-			float vein = abs(fract(vq.x * 0.62 + warp * 2.2) - 0.5), fine = abs(fract(vq.x * 1.1 + vq.y * 1.7 + warp * 3.4) - 0.5);
-			a = c * (1.0 - 0.34 * smoothstep(0.045, 0.0, vein) * smoothstep(0.30, 0.60, cloud) - 0.16 * smoothstep(0.030, 0.0, fine) * smoothstep(0.60, 0.40, cloud)) * (0.86 + 0.28 * cloud);
+			vec3 px = dFdx(lp), py = dFdy(lp);
+			vec2 ux = abs(N.y) > 0.6 ? px.xz : (abs(N.x) > 0.6 ? px.zy : px.xy), uy = abs(N.y) > 0.6 ? py.xz : (abs(N.x) > 0.6 ? py.zy : py.xy);
+			bool night = dot(c, LUMA) < 0.15;     // dunkler Marmor mit hellen Adern, sonst heller mit grauen
+			vec2 size = night ? vec2(0.40, 0.80) : vec2(0.62, 0.50);
+			vec3 slab = textureGrad(marble, vq * size, ux * size, uy * size).rgb;
+			if (night) a = mix(c * mix(0.35, 2.1, smoothstep(0.02, 0.55, slab.g)), vec3(0.50, 0.52, 0.47), smoothstep(0.52, 0.92, slab.g));
+			else a = c * mix(vec3(0.30, 0.31, 0.335), vec3(1.10), slab.r);
 			n = N; polish = 0.42;
 		}
 		else {                    // Metall: Anlauffarben, Putzstreifen und Griffspuren

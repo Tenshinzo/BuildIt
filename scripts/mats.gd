@@ -79,6 +79,7 @@ static func pbr(name: String, opts := {}, reveal := false) -> ShaderMaterial:
 		m.set_shader_parameter("tex_albedo", tex(name + "_a"))
 		m.set_shader_parameter("tex_normal", tex(name + "_n"))
 		m.set_shader_parameter("tex_orm", tex(name + "_o"))
+	m.set_shader_parameter("marble", tex("build/marble"))
 	if name == "iron":
 		m.set_shader_parameter("tex_metal", tex("iron_m"))
 	for k: String in opts:
