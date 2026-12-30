@@ -71,6 +71,8 @@ const YARD := {
 	Blend.YARD: ["Lager_Stein", "Lager_Holz", "Lager_Schrauben", "Lager_Glas", "Schild_Stein", "Schild_Holz", "Schild_Schrauben", "Schild_Glas", "Schild_Werkbank"],
 	Blend.BENCH: ["Stufe1", "Stufe2", "Stufe2_hell", "Stufe3", "Stufe4", "Stufe5"],
 	Blend.SITE: ["Materialkiste", "Baustrahler", "Flutlichtmast", "Drohne", "Drohnenrotor", "Drohnenladung", "Kaffeetisch", "Seilpfosten", "Aufzug_Rahmen", "Aufzug_Plattform", "Spendenbox"],
+	Blend.GEAR: ["Jetpack", "Zusatztanks", "Schwebeduesen", "Leitflossen", "Energiezelle", "Frachtrucksack", "Funkgeraet", "Fussduese", "Haken", "Kaffeebecher", "Kartenrolle", "Kletterfuss", "Klettermanschette_links", "Klettermanschette_rechts",
+		"Schubsgewehr", "Schweissset", "Schweissbrenner", "Schwebekiste", "Schwebemodul", "Seilrolle", "Visier"],
 }
 const PLANK := 0.235             ## Die Maserung von Handgriffen ist feiner als die von Brettern
 
@@ -120,6 +122,19 @@ static func mesh(name: String, kind := "") -> Mesh:
 		if kind:
 			(_meshes[name] as Mesh).surface_set_material(0, material(kind))
 	return _meshes[name]
+
+
+## Dasselbe Modell an vielen Stellen, ein Zeichenaufruf
+static func many(name: String, at: Array) -> MultiMeshInstance3D:
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = MultiMesh.new()
+	n.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	n.multimesh.mesh = mesh(name)
+	n.multimesh.instance_count = at.size()
+	for i in at.size():
+		n.multimesh.set_instance_transform(i, at[i])
+	n.material_override = material("yard")
+	return n
 
 
 ## Bauteile, die ein eigenes gebackenes Modell haben: [Modell, Materialart]. Leer bei allen anderen.
@@ -206,15 +221,20 @@ static func models(only := PackedStringArray()) -> Dictionary:
 			var from: Mesh = Blend.parts(file, false)[name.trim_suffix("_hell")]
 			var other := {"Spiel_Schublade": [LACQUER, 9]} if name.ends_with("_hell") else {}
 			for n: String in from.get_meta("names"):
-				if not BLENDER.has(n) or (YardParts.KEEP.has(name) and not n in YardParts.KEEP[name]):
+				if not BLENDER.has(n) or (file == Blend.GEAR or YardParts.KEEP.has(name) and not n in YardParts.KEEP[name]):
 					other[n] = null
 			var k := MeshKit.new()
 			forge(k, [[from, Transform3D()]], Vector3.INF, Vector3.UP, other)
-			YardParts.add(k, name)
+			if file == Blend.GEAR:
+				KitParts.add(k, name)
+			else:
+				YardParts.add(k, name)
 			ToolDetails.add(k, name)
 			_planks(k)
 			out["yard/" + name] = k
-	for q: Array in [["handcar", Handcar.body], ["handcar_wheel", Handcar.wheel], ["handcar_lever", Handcar.lever], ["steel_rack", Yard.steel_rack]]:
+	for q: Array in [["handcar", Handcar.body], ["handcar_wheel", Handcar.wheel], ["handcar_lever", Handcar.lever], ["steel_rack", Yard.steel_rack], ["steel_cart", KitParts.cart], ["steel_cart_wheel", KitParts.cart_wheel],
+			["rig_base", RigParts.crane_base], ["rig_bay", RigParts.crane_bay], ["rig_head", RigParts.crane_head], ["rig_jib", RigParts.crane_jib], ["rig_tip", RigParts.crane_tip], ["rig_trolley", RigParts.crane_trolley], ["rig_hook", RigParts.crane_hook],
+			["rig_lock", RigParts.scaffold_lock], ["rig_clamp", RigParts.scaffold_clamp], ["rig_foot", RigParts.scaffold_foot]]:
 		if skip.call(q[0]):
 			continue
 		var k := MeshKit.new()
@@ -243,13 +263,13 @@ static func _planks(k: MeshKit) -> void:
 
 
 ## Gebackenes Netz für ein Teil aus Blender: Fläche 0 ist Craft, dahinter kommt, was Craft nicht kennt (Lampen, Schilder, Stein).
-static func yard(name: String, from: Mesh) -> Mesh:
+static func yard(name: String, from: Mesh, kind := "yard") -> Mesh:
 	var mesh: ArrayMesh = (load(DIR + "yard/" + name + ".res") as ArrayMesh).duplicate()
-	mesh.surface_set_material(0, material("yard"))
+	mesh.surface_set_material(0, material(kind))
 	var names: Array = from.get_meta("names")
 	var all := ["Craft"]
 	for s in names.size():
-		if not BLENDER.has(names[s]):
+		if names[s] == "Schweissglas" if kind == "tool" else not BLENDER.has(names[s]):
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, from.surface_get_arrays(s))
 			mesh.surface_set_material(mesh.get_surface_count() - 1, from.surface_get_material(s))
 			all.append(names[s])

@@ -164,8 +164,9 @@ void fragment() {
 		color = tint * 0.2;
 		rough = 0.25;
 	} else if (id == 10) {           // Stoff und Gurtband
-		vec2 q = uv * 18.0;
-		float fade = smoothstep(0.9, 0.25, max(length(ux), length(uy)) * 18.0);
+		float fine = 240.0 / grain;  // ein Faden ist überall gut 4 mm breit
+		vec2 q = uv * fine;
+		float fade = smoothstep(0.9, 0.25, max(length(ux), length(uy)) * fine);
 		vec2 s = sin(q * 6.2832) * fade;
 		n = normalize(n0 + (t * s.x + b * s.y) * 0.22);
 		color = tint * (0.90 + 0.10 * s.x * s.y) * mix(0.80, 1.10, big.b);
