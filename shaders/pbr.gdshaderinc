@@ -19,6 +19,7 @@ uniform bool carried = false;       // bewegt sich: Zufall nicht aus dem Ort abl
 uniform vec3 base : source_color = vec3(1.0);   // Grundfarbe moderner, gleichmäßiger Oberflächen
 uniform float calm = 0.0;           // wie stark sie die Farbe der Textur ersetzt, die Helligkeitszeichnung bleibt
 uniform bool packed = false;        // neue Oberflächen: zwei Texturen statt vier, siehe tools/surface_textures.py
+uniform bool turned = false;        // jede Platte dreht und verschiebt das Muster anders, siehe Mats.piece
 uniform bool colored = true;        // gepackt und mit eigener Farbtextur, sonst zählt nur base
 uniform float lum = 0.13;           // mittlere Helligkeit der Farbtextur
 uniform float draw = 0.45;          // wie deutlich ihre Zeichnung unter der Grundfarbe bleibt
@@ -52,15 +53,23 @@ void fragment() {
 #endif
 	vec3 N = normalize(ln);
 	vec3 a; vec3 o; vec3 n; float m;
+	vec3 piece = COLOR.a < 0.95 ? part : fract(part + COLOR.rgb);   // Zufall je Platte, auch wenn mehrere in einem Bauteil liegen
 	if (packed) {
 		vec3 dx = dFdx(lp), dy = dFdy(lp);
 		vec2 uv, ux, uy;
 		vec3 T, B;
 		if (triplanar) {      // eine Seite statt dreier: Bauteile sind fast überall eben
-			vec3 q = lp + part * 7.0, w = abs(N);
+			vec3 q = lp + piece * 7.0, w = abs(N);
 			if (w.x > w.y && w.x > w.z) { uv = q.zy; ux = dx.zy; uy = dy.zy; T = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0); }
 			else if (w.y > w.z) { uv = q.xz; ux = dx.xz; uy = dy.xz; T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 0.0, 1.0); }
 			else { uv = q.xy; ux = dx.xy; uy = dy.xy; T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 1.0, 0.0); }
+			if (turned) {
+				float an = piece.z * 6.2832;
+				mat2 r = mat2(vec2(cos(an), sin(an)), vec2(-sin(an), cos(an)));
+				uv = r * uv; ux = r * ux; uy = r * uy;
+				vec3 T0 = T;
+				T = T0 * r[0].x + B * r[1].x; B = T0 * r[0].y + B * r[1].y;
+			}
 			uv *= scale; ux *= scale; uy *= scale;
 		} else {
 			uv = UV * scale + part.xy; ux = dFdx(uv); uy = dFdy(uv);
@@ -126,12 +135,14 @@ void fragment() {
 		else if (COLOR.a > 0.50) { a = c * mix(1.0, g, 0.12); n = normalize(mix(N, n, 0.30)); polish = 0.55; }
 		else if (COLOR.a > 0.30) {
 			vec2 vq = abs(N.y) > 0.6 ? lp.xz : (abs(N.x) > 0.6 ? lp.zy : lp.xy);
-			vq += part.xy * 5.0;
+			vec2 own = fract(vec2(COLOR.a * 91.7, COLOR.a * 57.3) + part.yz);     // jede Fliese aus einem anderen Stück Marmor
+			vq = mat2(vec2(cos(own.x * 6.2832), sin(own.x * 6.2832)), vec2(-sin(own.x * 6.2832), cos(own.x * 6.2832))) * vq + (part.xy + own) * 5.0;
 			// weich gelesenes Rauschen, sonst werden aus den Adern lauter kleine Kringel
-			float warp = textureLod(noise_tex, vq * 0.17, 3.0).r;
+			float warp = textureLod(noise_tex, vq * 0.055, 3.0).r;
 			float cloud = textureLod(noise_tex, vq * 0.05 + 0.3, 3.0).r;
-			float vein = abs(textureLod(noise_tex, vq * vec2(0.10, 0.045) + warp * 0.22, 4.0).r - 0.5);
-			a = c * (1.0 - 0.40 * smoothstep(0.030, 0.0, vein) * smoothstep(0.35, 0.65, cloud)) * (0.86 + 0.28 * cloud);
+			// Adern laufen als Linien durch den Stein, eine kräftige und quer dazu feine
+			float vein = abs(fract(vq.x * 0.62 + warp * 2.2) - 0.5), fine = abs(fract(vq.x * 1.1 + vq.y * 1.7 + warp * 3.4) - 0.5);
+			a = c * (1.0 - 0.34 * smoothstep(0.045, 0.0, vein) * smoothstep(0.30, 0.60, cloud) - 0.16 * smoothstep(0.030, 0.0, fine) * smoothstep(0.60, 0.40, cloud)) * (0.86 + 0.28 * cloud);
 			n = N; polish = 0.42;
 		}
 		else {                    // Metall: Anlauffarben, Putzstreifen und Griffspuren
@@ -143,7 +154,7 @@ void fragment() {
 			n = normalize(mix(N, n, 0.25)); shine = mix(0.95, 0.78, dull); polish = mix(0.42, 0.85, dull) + (wipe - 0.5) * 0.3;
 		}
 	}
-	ALBEDO = a * tint * (1.0 + (part.x - 0.5) * 2.0 * vary) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), (part.y - 0.5) * vary * 4.0);
+	ALBEDO = a * tint * (1.0 + (piece.x - 0.5) * 2.0 * vary) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), (piece.y - 0.5) * vary * 4.0);
 	ROUGHNESS = clamp(o.g * rough_mul * polish, 0.06, 1.0);
 	METALLIC = max(m * metal, shine);
 	AO = o.r; AO_LIGHT_AFFECT = 0.4; SPECULAR = 0.45;

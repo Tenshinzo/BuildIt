@@ -826,7 +826,7 @@ static func _tiles(m: MeshKit, v: Vector3) -> void:
 	for i in nx:
 		for k in nz:
 			var c := Vector3((i - 1.5) * s.x, h.y, (k - 1.5) * s.y)
-			m.tone = Color(0.80, 0.75, 0.66, Mats.VEINED) if (i + k) % 2 == 0 else Color(0.74, 0.69, 0.60, Mats.VEINED)
+			m.tone = Mats.veined(Color(0.80, 0.75, 0.66) if (i + k) % 2 == 0 else Color(0.74, 0.69, 0.60), i * nz + k)
 			m.box(c - Vector3(0, 0.03, 0), Vector3(s.x - 0.008, 0.06, s.y - 0.008), Basis(), 0.004)
 	m.tone = Mats.GREEN_MARBLE
 	for i in nx + 1:

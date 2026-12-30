@@ -203,7 +203,9 @@ static func _paving(m: MeshKit, s: Vector3) -> void:
 	m.box(Vector3(0, -0.012, 0), s - Vector3(0, 0.024, 0), Basis(), 0.004)
 	for i in 3:
 		for k in 2:
+			m.tone = Mats.piece(i * 2 + k + 1)
 			m.box(Vector3((i - 1) * s.x / 3.0, s.y * 0.5 - 0.03, (k - 0.5) * s.z * 0.5), Vector3(s.x / 3.0 - 0.014, 0.06, s.z * 0.5 - 0.014), Basis(), 0.007)
+	m.tone = Color.WHITE
 
 
 ## Schotterbett: flacher Damm mit schrägen Flanken, darauf lose Steine
