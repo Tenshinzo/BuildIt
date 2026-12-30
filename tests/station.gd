@@ -198,6 +198,21 @@ func _track_first() -> void:
 	check(plan.parts[Station.SECOND].label == "Edge stone" and plan.parts[Station.SECOND - 1].label == "Track section", "Nummer von Bahnsteig 2")
 	var s := Site.new(plan)
 	s.join(1)
+	var rails := plan.parts.filter(func(p: Plan.Part) -> bool: return p.stage == 0 and p.shape == &"rails")
+	for p: Plan.Part in [rails[0], rails[-1]]:
+		for q in p.need:
+			s.done[q] = plan.parts[q].total()
+		var got := [0.0]
+		var hear := func(kind: String, amount: float) -> void: got[0] += amount if kind == "steel" else 0.0
+		s.paid.connect(hear)
+		var had := s.money
+		check(s.pane_take(1, Site.BEAM) and s.pane_set(1, p.id), "Gleisstück eingesetzt")
+		s.paid.disconnect(hear)
+		print("Gleisstück bei %.0f m bringt %.2f, davon für den Weg %.2f" % [p.xform.origin.x, s.money - had, got[0]])
+		check(got[0] > 0.0 and is_equal_approx(got[0], s.haul(1, p.id)) and absf(s.money - had - got[0] - s.pay(1, p.id)) < 0.001, "Der Weg mit dem Stahl wird bezahlt")
+	check(s.haul(1, rails[-1].id) > s.haul(1, rails[0].id) * 2.0, "Weiter weg bringt mehr")
+	s.done.fill(0.0)
+	s.turned.clear()
 	var f := s.field
 	check(not s.is_open(0) and s.is_open(plan.first("Ballast bed", 0)), "Zuerst das Gleis")
 	var last := Station.SECOND - 1
