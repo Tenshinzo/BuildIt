@@ -68,6 +68,7 @@ Godot 4.8, GDScript.
 
 - `scripts/craft.gd` hält Material und Farben für Werkzeug, Laternen und Geräte bereit: Ein Modell ist ein Zeichenaufruf, `shaders/craft.gdshaderinc` rechnet Muster, Abrieb und Staub. Die Modelle in `models/craft` sind gebacken, nach einer Änderung `godot --headless --path . -s tools/bake_craft.gd` laufen lassen.
 - Stein, Holz, Schiefer und Stahl der Bauteile kommen aus `textures/build` (gepackt mit `tools/surface_textures.py`) und brauchen in `shaders/pbr.gdshaderinc` nur ein bis zwei Texturzugriffe.
+- Der Waldrand (`World._forest`, `shaders/tree.gdshader`) zeigt echte Tannen als gebackene Ansichten von acht Seiten, zwei Dreiecke je Baum. Neu backen: `tools/bake_trees.py`.
 - `tools/statues` baut die beiden Ganzkörperstatuen (Körper, Haltung, Stoffsimulation, Backen), Anleitung in `tools/statues/LIESMICH.md`. Braucht nur, wer sie ändern will.
 
 Prüfungen (mit der Konsolenversion von Godot):

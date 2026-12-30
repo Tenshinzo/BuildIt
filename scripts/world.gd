@@ -199,32 +199,22 @@ static func cover(mat: ShaderMaterial, plan: Plan) -> void:
 		mat.set_shader_parameter(q[0], all)
 
 
+## Breite und Höhe der gebackenen Tannen in Metern, siehe tools/bake_trees.py
+const FIRS: Array[Vector2] = [Vector2(7.2, 19.1), Vector2(6.5, 14.2), Vector2(5.6, 9.0), Vector2(4.7, 8.0)]
+
+
+## Der Waldrand: echte Tannen, von acht Seiten gebacken. Je Baum zwei Dreiecke statt früher 570.
 func _forest() -> void:
 	var nz := FastNoiseLite.new()
 	nz.frequency = 0.011
 	nz.seed = 4
 	var r := RandomNumberGenerator.new()
 	r.seed = 21
-	var m := MeshKit.new()
-	m.lathe(Vector3(), [Vector2(0.22, -0.5), Vector2(0.12, 2.0)], 6)
-	for k in 15:
-		var y := 0.9 + k * 0.50
-		var w := 2.0 * pow(1.0 - k / 15.8, 0.85)
-		for i in 19:
-			var a := TAU * i / 19.0 + k * 0.7
-			var a2 := a + TAU / 19.0 * 1.3
-			var am := (a + a2) * 0.5
-			var reach := w * r.randf_range(0.62, 1.2)
-			var tip := Vector3(cos(am) * reach, y - 0.45 + r.randf() * 0.25, sin(am) * reach)
-			var top := Vector3(0, y + 0.75, 0)
-			var n := Vector3(cos(am), 0.8, sin(am)).normalized()
-			m.tri(top, Vector3(cos(a) * w * 0.62, y - 0.02, sin(a) * w * 0.55), tip, n, n, n)
-			m.tri(top, tip, Vector3(cos(a2) * w * 0.62, y - 0.02, sin(a2) * w * 0.55), n, n, n)
 	# Der Wald steht rundum. In Sektoren geteilt fällt weg, was hinter dem Betrachter oder hinter Mauern liegt.
 	var sectors: Array[Array] = []
 	for i in 20:
 		sectors.append([])
-	for i in 520:
+	for i in 760:
 		var a := r.randf() * TAU
 		var d := r.randf_range(radius + 14.0, radius + 129.0)
 		var x := cos(a) * d + middle.x
@@ -233,24 +223,29 @@ func _forest() -> void:
 			a = r.randf() * TAU
 			x = cos(a) * d + middle.x
 			z = sin(a) * d + middle.y
-		var s := r.randf_range(0.7, 1.7)
-		var tree := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.9, 1.3), s)), Vector3(x, height(x, z, nz) - 0.2, z))
+		var near := d < radius + 45.0
 		var v := r.randf()
-		sectors[int(fposmod(a, TAU) / TAU * 19.999)].append([tree, Color(0.030 + 0.03 * v, 0.060 + 0.035 * v, 0.030 + 0.012 * v)])
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 1.0
-	var mesh := m.mesh()
+		var kind := (2 if v < 0.35 else 3 if v < 0.60 else 1 if v < 0.82 else 0) if near else (0 if v < 0.40 else 1 if v < 0.72 else 2)      # vorn die kleinen, dicht bis zum Boden
+		var s := r.randf_range(0.80, 1.25)
+		var size: Vector2 = FIRS[kind] * s
+		var tree := Transform3D(Basis.from_scale(Vector3(size.x, size.y, size.x)), Vector3(x, height(x, z, nz) - (0.50 if kind < 2 else 0.25) * s, z))
+		sectors[int(fposmod(a, TAU) / TAU * 19.999)].append([tree, Color(kind, r.randf() * TAU, r.randf_range(0.50, 0.78), r.randf())])
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/tree.gdshader")
+	mat.set_shader_parameter("tex", load("res://textures/trees/firs_c.webp"))
+	mat.set_shader_parameter("shape", load("res://textures/trees/firs_n.webp"))
+	var mesh := QuadMesh.new()
+	mesh.center_offset = Vector3(0, 0.5, 0)
+	mesh.custom_aabb = AABB(Vector3(-0.5, 0, -0.5), Vector3.ONE)      # der Shader dreht die Fläche
 	for trees in sectors:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
+		mm.use_custom_data = true
 		mm.mesh = mesh
 		mm.instance_count = trees.size()
 		for i in trees.size():
 			mm.set_instance_transform(i, trees[i][0])
-			mm.set_instance_color(i, trees[i][1])
+			mm.set_instance_custom_data(i, trees[i][1])
 		var t := MultiMeshInstance3D.new()
 		t.multimesh = mm
 		t.material_override = mat
