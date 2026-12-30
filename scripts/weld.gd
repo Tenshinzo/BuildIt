@@ -100,7 +100,7 @@ func _process(delta: float) -> void:
 	p.hand = _pose * GRIP
 	p.hose_end = _pose * TAIL
 	_arm.gloves(game.site.has(p.pid, "t0"))
-	_arm.pose(cam * Worker.SHOULDER, p.hand, _pose.basis * AXIS, cam.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _pose.basis.get_scale().x, 0.5))
+	_arm.pose(cam * Worker.SHOULDER, p.hand, _pose.basis * -AXIS, cam.basis * Vector3(0.7, -1.0, 0.1), lerpf(1.0, _pose.basis.get_scale().x, 0.5))
 
 
 ## Schlauch vom Set zum Brenner. Er hängt durch und wird nur neu gerechnet, wenn sich ein Ende bewegt.

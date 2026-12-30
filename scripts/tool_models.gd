@@ -4,7 +4,7 @@ extends RefCounted
 ## (siehe blender/ANLEITUNG.txt). Hier wird nichts modelliert, nur geladen.
 ##
 ## Hammer: Schlagfläche bei x = -FACE. Säge: Schnittpunkt im Ursprung, Vorschub nach +x. Schrauber: Spitze im Ursprung.
-## Leerobjekt "Griff": Mitte der Hand, die lokale y-Achse läuft am Griff entlang. "Dreht": was sich bewegt.
+## Leerobjekt "Griff": Mitte der Hand, die lokale y-Achse läuft am Griff entlang (Richtung siehe TURNED). "Dreht": was sich bewegt.
 
 const FACE := 0.104
 const THROW := {2: 0.034, 3: 0.046, 4: 0.042}      ## so weit fährt der Kopf der elektrischen Hämmer ins Gehäuse
@@ -13,6 +13,16 @@ const FILES := {
 	10: "Saw", 11: "Japanese_saw", 12: "Jigsaw", 13: "Circular_saw", 14: "Laser_saw",
 	20: "Screwdriver", 21: "Ratchet", 22: "Powerdrill", 23: "Impact_driver", 24: "Magnet_driver",
 }
+
+## Diese Werkzeuge liegen fertig gebacken in models/craft: ein Zeichenaufruf je Teil, mit Abrieb, Staub und Aufklebern (siehe craft.gd).
+## Nach einer Änderung an der .blend-Datei tools/bake_craft.gd laufen lassen.
+const CRAFTED: Array[int] = [0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 20, 21, 22, 23, 24]
+
+## Seitenverkehrt zur .blend-Datei: Das Sägeblatt sitzt links, so sieht man es beim Tragen und beim Sägen.
+const MIRRORED: Array[int] = [13]
+
+## Bei diesen zeigt der Griff in der .blend-Datei zum Fuß statt zum Gerät. Daumen und Zeigefinger gehören ans Gerät.
+const TURNED: Array[int] = [2, 4, 20, 21, 22, 23, 24]
 
 static var _made := {}          ## Tätigkeit * 10 + Stufe -> {parts, spin, grip, axis}, damit jede Figur dieselben Netze benutzt
 
@@ -23,16 +33,30 @@ static func _load(key: int) -> Dictionary:
 	if not ResourceLoader.exists("res://models/tools/%s.glb" % FILES[key]):      # noch kein eigenes Modell: eine Stufe darunter
 		_made[key] = _load(key - 1)
 		return _made[key]
+	var m := blender(key)
+	if key in CRAFTED:
+		var tags := {}
+		for q: Array in m.parts:
+			tags[q[2]] = true
+		m.parts = []
+		for tag: String in tags:
+			m.parts.append([Craft.mesh(FILES[key] + tag, "tool"), Transform3D(), tag])
+	_made[key] = m
+	return m
+
+
+## So, wie es aus Blender kommt
+static func blender(key: int) -> Dictionary:
 	var scene: Node3D = (load("res://models/tools/%s.glb" % FILES[key]) as PackedScene).instantiate()
-	var m := {"parts": [], "spin": Vector3.ZERO, "grip": Vector3.ZERO, "axis": Vector3.UP}
+	var m := {"parts": [], "spin": Vector3.ZERO, "grip": Vector3.ZERO, "axis": Vector3.UP, "flip": Vector3(1, 1, -1) if key in MIRRORED else Vector3.ONE}
 	var hub: Node3D = scene.find_child("Dreht", true, false)
 	if hub:
 		m.spin = _inside(hub, scene).origin
 	var grip: Node3D = scene.find_child("Griff", true, false)
 	if grip:
 		var x := _inside(grip, scene)
-		m.grip = x.origin
-		m.axis = x.basis.y.normalized()
+		m.grip = x.origin * m.flip
+		m.axis = x.basis.y.normalized() * m.flip * (-1.0 if key in TURNED else 1.0)
 	for i: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var moving := hub != null and hub.is_ancestor_of(i)
 		Blend.dress(i.mesh)
@@ -43,7 +67,6 @@ static func _load(key: int) -> Dictionary:
 			m.parts.append([cut[1], _inside(i, scene), "Spin" if key == 21 else "Head"])
 		m.parts.append([rest, _inside(i, hub if moving else scene), "Spin" if moving else ""])
 	scene.free()
-	_made[key] = m
 	return m
 
 

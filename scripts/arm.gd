@@ -25,13 +25,13 @@ func _init() -> void:
 		_build()
 	for n: Node3D in [_upper, _sleeve, _hand]:
 		add_child(n)
-	Robot._show(_upper, Robot.part("Oberarm_rechts"))
-	Robot._show(_sleeve, Robot.part("Unterarm_rechts"))
+	Robot._show(_upper, Craft.mesh("Oberarm_rechts", "arm"))
+	Robot._show(_sleeve, Craft.mesh("Unterarm_rechts", "arm"))
 	for i in STAGES:
 		_stages.append(Robot._show(self, _m.stage, Mats.bright()))
 		_rings.append(Robot._show(self, _m.ring, Mats.brass() if i == STAGES - 1 else Mats.dark()))
-	Robot._show(_hand, Robot.part("Faust"))
-	_fingers = Robot._show(_hand, Robot.part("Faust_Finger"))
+	Robot._show(_hand, Craft.mesh("Faust", "arm"))
+	_fingers = Robot._show(_hand, Craft.mesh("Faust_Finger", "arm"))
 
 
 func set_shadow(on: bool) -> void:
@@ -50,9 +50,23 @@ func gloves(on: bool, climb := false) -> void:
 		_cuff.visible = climb
 
 
+## Leder für Teile ohne Craft-Oberfläche
+static func leather() -> Material:
+	if not _m.has("leather"):
+		_m.leather = Mats.paint(Color(0.62, 0.40, 0.19), 0.75)
+	return _m.leather
+
+
+## Lederhandschuh: dieselbe Hand, nur die Farben von Schale und Guss sind Leder
 static func glove() -> Material:
 	if not _m.has("glove"):
-		_m.glove = Mats.paint(Color(0.62, 0.40, 0.19), 0.75)
+		var m: ShaderMaterial = Craft.material("arm").duplicate()
+		var all: Array = m.get_shader_parameter("palette").duplicate()
+		all[15] = Color(0.60, 0.38, 0.17)
+		all[16] = Color(0.34, 0.20, 0.09)
+		all[7] = Color(0.22, 0.13, 0.07)
+		m.set_shader_parameter("palette", all)
+		_m.glove = m
 	return _m.glove
 
 
@@ -66,11 +80,13 @@ static func _build() -> void:
 	_m.ring = a.mesh()
 
 
-## Alles im Raum des Elternknotens. grip: Mitte des Griffs, axis: Richtung des Griffs, twist: so weit dreht die Hand sich um ihn.
+## Alles im Raum des Elternknotens. grip: Mitte des Griffs, axis: Richtung des Griffs, dorthin zeigen Daumen und Zeigefinger, twist: so weit dreht die Hand sich um ihn.
 func pose(shoulder: Vector3, grip: Vector3, axis: Vector3, pole: Vector3, size := 1.0, twist := 0.0) -> void:
 	axis = axis.normalized()
 	# Das Handgelenk zeigt zur Schulter, soweit der Griff es zulässt.
-	var back := (shoulder - grip).normalized() * 0.8 + Vector3.DOWN * 0.35
+	var to := (shoulder - grip).normalized()
+	# Läuft der Griff vom Arm weg nach vorn wie bei der Säge, liegt die Hand von oben darauf. Von unten wäre sie verdreht: Finger innen, Daumen außen.
+	var back := to * 0.8 + Vector3.DOWN * lerpf(0.35, -1.0, smoothstep(0.40, 0.75, -axis.dot(to)))
 	back -= axis * back.dot(axis)
 	back = back.normalized() if back.length() > 0.02 else axis.cross(Vector3.RIGHT).normalized()
 	if twist != 0.0:

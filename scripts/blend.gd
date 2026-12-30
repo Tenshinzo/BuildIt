@@ -14,15 +14,20 @@ static var _wood: ShaderMaterial
 static var _screen: ShaderMaterial
 
 
-static func parts(file: String) -> Dictionary:
-	if not _files.has(file):
+## baked: mit den gebackenen Netzen aus models/craft/yard. false nur zum Backen
+static func parts(file: String, baked := true) -> Dictionary:
+	if not _files.has(file + str(baked)):
 		var all := {}
 		var scene: Node = (load("res://models/%s.glb" % file) as PackedScene).instantiate()
 		for i: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 			all[String(i.name)] = dress(i.mesh)
 		scene.free()
-		_files[file] = all
-	return _files[file]
+		if baked:
+			var raw := all.duplicate()
+			for name: String in Craft.YARD.get(file, []):
+				all[name] = Craft.yard(name, raw[name.trim_suffix("_hell")], "tool" if file == GEAR else "yard")
+		_files[file + str(baked)] = all
+	return _files[file + str(baked)]
 
 
 static func put(file: String, name: String, to: Node3D, at := Transform3D(), shadow := true) -> MeshInstance3D:

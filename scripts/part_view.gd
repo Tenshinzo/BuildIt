@@ -47,7 +47,7 @@ func setup(p: Plan.Part, s: Site) -> void:
 	_holo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_holo.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	_holo.visibility_range_end = 90.0
-	if p.shape in [&"stone", &"beam", &"plank", &"panel", &"girder", &"sheet"]:
+	if p.shape in [&"stone", &"beam", &"plank", &"panel", &"girder", &"sheet"] and not Craft.part(p):
 		_holo.set_instance_shader_parameter("half_size", p.size * 0.5)
 	add_child(_holo)
 	for i in range(1, p.steps.size()):
@@ -253,6 +253,8 @@ func _rebuild(step: int, open: bool) -> void:
 	if part.shape in [&"glass", &"pane"]:
 		_solid.material_override = Mats.glass() if part.shape == &"glass" else Mats.clear()
 		_solid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif Craft.part(part):
+		_solid.material_override = Craft.material(Craft.part(part)[1], step == 0, part.steps[0].act)
 	else:
 		_solid.material_override = Mats.build(part.material, step == 0, part.steps[0].act)
 	if _trim:
@@ -616,7 +618,7 @@ func _sink(step: int) -> void:
 func _build_collar() -> void:
 	var m := MeshInstance3D.new()
 	var k := MeshKit.new()
-	var s := part.size
+	var s := part.size if part.label != "Lamp post" else Vector3(part.size.x, 0.095, 0.095)
 	for y: float in [-1.0, 1.0]:
 		k.box(Vector3(0.25, y * (s.y * 0.5 + 0.006), 0), Vector3(0.05, 0.010, s.z + 0.022), Basis(), 0.002)
 		k.box(Vector3(0.25, 0, y * (s.z * 0.5 + 0.006)), Vector3(0.05, s.y + 0.022, 0.010), Basis(), 0.002)
