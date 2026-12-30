@@ -140,7 +140,11 @@ static func _panelled(m: MeshKit, r: Rect2, z: float, back: float, stile: float,
 			m.face(Rect2(x, rows[i].x, r.end.x - x, rows[i].y - rows[i].x), z)
 			y = rows[i].y
 	for q: Rect2 in holes:
-		m.coffer(q, z, minf(0.022, (z - back) * 0.5), rim, field)
+		var own := field
+		if field.a > 0.7:      # Furnier: Jede Füllung ist aus einem anderen Stück
+			var k := fposmod(sin(q.position.x * 91.7 + q.position.y * 47.3 + r.size.x * 313.0) * 43.7, 1.0)
+			own = Color(field.r * lerpf(0.80, 1.08, k), field.g * lerpf(0.84, 1.06, k), field.b * lerpf(0.90, 1.02, k), field.a)
+		m.coffer(q, z, minf(0.022, (z - back) * 0.5), rim, own)
 	# Kanten und Rückseite
 	m.frame(r, [Vector2(0, back), Vector2(0, z)])
 	m.xf = m.xf * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
@@ -170,7 +174,8 @@ static func _cornice(m: MeshKit, v: Vector3) -> void:
 	for f in 2:
 		_side(m, PI * f)
 		m.tone = NONE
-		m.run(-h.x, h.x, [Vector2(-h.y, h.z - 0.030), Vector2(-h.y + 0.045, h.z - 0.030), Vector2(-h.y + 0.045, h.z - 0.024), Vector2(-h.y + 0.092, h.z - 0.024), Vector2(-h.y + 0.100, h.z - 0.012), Vector2(-h.y + 0.112, h.z - 0.012), Vector2(-h.y + 0.112, h.z - 0.030), Vector2(h.y - 0.085, h.z - 0.030), Vector2(h.y - 0.080, h.z + 0.012), Vector2(h.y - 0.050, h.z + 0.016), Vector2(h.y - 0.030, h.z + 0.040), Vector2(h.y - 0.008, h.z + 0.046), Vector2(h.y, h.z + 0.040), Vector2(h.y, 0)])
+		# beginnt in der Mitte: Unten steht der Balken über den Stein vor, sonst schaut man dort hinein und hindurch
+		m.run(-h.x, h.x, [Vector2(-h.y, 0), Vector2(-h.y, h.z - 0.030), Vector2(-h.y + 0.045, h.z - 0.030), Vector2(-h.y + 0.045, h.z - 0.024), Vector2(-h.y + 0.092, h.z - 0.024), Vector2(-h.y + 0.100, h.z - 0.012), Vector2(-h.y + 0.112, h.z - 0.012), Vector2(-h.y + 0.112, h.z - 0.030), Vector2(h.y - 0.085, h.z - 0.030), Vector2(h.y - 0.080, h.z + 0.012), Vector2(h.y - 0.050, h.z + 0.016), Vector2(h.y - 0.030, h.z + 0.040), Vector2(h.y - 0.008, h.z + 0.046), Vector2(h.y, h.z + 0.040), Vector2(h.y, 0)])
 		m.tone = Mats.HONEY
 		_dentils(m, -h.x + 0.01, h.x - 0.01, h.y - 0.108, h.z - 0.014, Vector3(0.034, 0.044, 0.034))
 		m.tone = Mats.BRASS
@@ -897,6 +902,26 @@ static func _leaf(m: MeshKit, v: Vector3) -> void:
 	m.box(Vector3(h.x + 0.0008, 0, 0), Vector3(0.008, v.y - 0.01, 0.040))
 
 
+## Beschlagblech mit gerolltem Rand und Schlitzschrauben. many: Schrauben entlang der oberen und unteren Kante
+static func _plate(m: MeshKit, r: Rect2, z: float, many: int) -> void:
+	m.frame(r, [Vector2(0, z - 0.001), Vector2(0, z + 0.0030), Vector2(0.0025, z + 0.0055), Vector2(0.0070, z + 0.0055), Vector2(0.0095, z + 0.0030)])
+	m.face(r.grow(-0.0095), z + 0.0030)
+	var was := m.xf
+	var tone := m.tone
+	var turn := 0.4
+	for y: float in [r.position.y + 0.019, r.end.y - 0.019]:
+		for i in many:
+			var at := Vector3(lerpf(r.position.x + 0.019, r.end.x - 0.019, float(i) / (many - 1)), y, z + 0.0030)
+			turn += 1.3
+			m.xf = was * Transform3D(Basis(Vector3.BACK, turn) * Basis(Vector3.RIGHT, PI * 0.5), at)
+			m.tone = tone
+			m.lathe(Vector3.ZERO, [Vector2(0.0062, 0), Vector2(0.0058, 0.0013), Vector2(0.0036, 0.0023), Vector2(0, 0.0026)], 12)
+			m.tone = Mats.SOOT
+			m.box(Vector3(0, 0.0024, 0), Vector3(0.0110, 0.0006, 0.0013), Basis(), 0.0001)
+	m.xf = was
+	m.tone = tone
+
+
 ## Beschläge: Trittblech, Griffstange mit Kugeln, Schlossplatte und Türbänder
 static func _handles(m: MeshKit, v: Vector3) -> void:
 	var h := v * 0.5
@@ -905,8 +930,8 @@ static func _handles(m: MeshKit, v: Vector3) -> void:
 		var s := 1.0 - 2.0 * f
 		var x := s * (h.x - 0.065)
 		m.tone = Mats.BRASS
-		m.box(Vector3(0, -h.y + 0.15, h.z + 0.002), Vector3(v.x - 0.08, 0.24, 0.006), Basis(), 0.002)
-		m.box(Vector3(x, -h.y + 1.28, h.z + 0.002), Vector3(0.075, 0.66, 0.008), Basis(), 0.003)
+		_plate(m, Rect2(-h.x + 0.04, -h.y + 0.03, v.x - 0.08, 0.24), h.z, 5)
+		_plate(m, Rect2(x - 0.0375, -h.y + 0.95, 0.075, 0.66), h.z, 2)
 		m.tube(PackedVector3Array([Vector3(x, -h.y + 1.04, h.z + 0.055), Vector3(x, -h.y + 1.52, h.z + 0.055)]), 0.013, 12)
 		for y: float in [1.03, 1.53]:
 			m.tube(PackedVector3Array([Vector3(x, -h.y + y, h.z), Vector3(x, -h.y + y, h.z + 0.055)]), 0.009, 8)

@@ -117,7 +117,12 @@ void fragment() {
 		const vec3 LUMA = vec3(0.30, 0.59, 0.11);
 		vec3 c = pow(COLOR.rgb, vec3(2.2));
 		float g = dot(a, LUMA) / (triplanar || calm <= 0.0 ? max(dot(base, LUMA), 0.01) : packed ? 0.068 : max(dot(textureLod(tex_albedo, vec2(0.5), 12.0).rgb, LUMA), 0.01));
-		if (COLOR.a > 0.70) { a = c * mix(1.0, g, 0.9); polish = 0.85; }
+		if (COLOR.a > 0.70) {     // Furnier: dunklere und hellere Wolken quer durch die Fläche
+			vec2 vq = (abs(N.x) > 0.6 ? lp.zy : lp.xy) + part.xy * 5.0;
+			float cloud = textureLod(noise_tex, vq * vec2(0.33, 0.13), 3.0).r;
+			a = c * mix(1.0, g, 0.9) * mix(0.74, 1.18, smoothstep(0.30, 0.70, cloud));
+			polish = mix(0.95, 0.75, cloud);
+		}
 		else if (COLOR.a > 0.50) { a = c * mix(1.0, g, 0.12); n = normalize(mix(N, n, 0.30)); polish = 0.55; }
 		else if (COLOR.a > 0.30) {
 			vec2 vq = abs(N.y) > 0.6 ? lp.xz : (abs(N.x) > 0.6 ? lp.zy : lp.xy);
@@ -129,7 +134,14 @@ void fragment() {
 			a = c * (1.0 - 0.40 * smoothstep(0.030, 0.0, vein) * smoothstep(0.35, 0.65, cloud)) * (0.86 + 0.28 * cloud);
 			n = N; polish = 0.42;
 		}
-		else { a = c; n = normalize(mix(N, n, 0.25)); shine = 0.92; polish = 0.45; }
+		else {                    // Metall: Anlauffarben, Putzstreifen und Griffspuren
+			vec2 vq = abs(N.y) > 0.6 ? lp.xz : (abs(N.x) > 0.6 ? lp.zy : lp.xy);
+			float dull = textureLod(noise_tex, vq * 0.45 + part.xy, 3.0).r * 0.7 + textureLod(noise_tex, vq * 2.6, 2.0).r * 0.3;
+			float wipe = textureLod(noise_tex, vq * vec2(9.0, 1.1), 1.0).r;
+			dull = smoothstep(0.36, 0.72, dull);
+			a = mix(c * mix(0.88, 1.06, wipe), c * c * vec3(0.75, 0.70, 0.70), dull * 0.45);
+			n = normalize(mix(N, n, 0.25)); shine = mix(0.95, 0.78, dull); polish = mix(0.42, 0.85, dull) + (wipe - 0.5) * 0.3;
+		}
 	}
 	ALBEDO = a * tint * (1.0 + (part.x - 0.5) * 2.0 * vary) * mix(vec3(1.0), vec3(1.05, 1.0, 0.93), (part.y - 0.5) * vary * 4.0);
 	ROUGHNESS = clamp(o.g * rough_mul * polish, 0.06, 1.0);
@@ -164,6 +176,8 @@ void light() {
 	float V = 0.5 / max(mix(2.0 * nl * nv, nl + nv, al), 1e-4);
 	vec3 F0 = mix(vec3(0.036), ALBEDO, METALLIC);
 	vec3 F = F0 + (1.0 - F0) * pow(1.0 - lh, 5.0);
-	DIFFUSE_LIGHT += nl * L / PI * (1.0 - METALLIC);
+	// Lampen haben keine Schatten: Was Boden und Wände zurückwerfen, hellt die abgewandte Seite etwas auf, sonst ist sie nachts schwarz.
+	float fill = LIGHT_IS_DIRECTIONAL ? 0.0 : 0.11 * (1.0 - nl);
+	DIFFUSE_LIGHT += (nl + fill) * L / PI * (1.0 - METALLIC);
 	SPECULAR_LIGHT += min(D * V, 60.0) * F * nl * L * SPECULAR_AMOUNT;
 }
