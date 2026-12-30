@@ -13,9 +13,9 @@ const FIELDS := {
 const LIST := {
 	"Hammer": [["stamp", Vector3(0.008, 0.0, 0.02), Vector3.BACK, Vector3.UP, 0.060, 2], ["stamp", Vector3(0.008, 0.0, -0.02), Vector3.FORWARD, Vector3.UP, 0.060, 2]],
 	"Circular_saw": [
-		["battery", Vector3(-0.140, 0.085, -0.036), Vector3.LEFT, Vector3.UP, 0.036, 7],
-		["brand", Vector3(-0.064, 0.041, 0.012), Vector3.BACK, Vector3.UP, 0.040, 5], ["warning", Vector3(0.054, 0.045, 0.012), Vector3.BACK, Vector3.UP, 0.032, 5],
-		["scale", Vector3(-0.015, 0.010, 0.030), Vector3.UP, Vector3.FORWARD, 0.150, 1],
+		["battery", Vector3(-0.140, 0.085, 0.036), Vector3.LEFT, Vector3.UP, 0.036, 7],
+		["brand", Vector3(-0.0335, 0.0960, -0.012), Vector3.FORWARD, Vector3(-0.513, 0.858, 0), 0.036, 5], ["warning", Vector3(0.0290, 0.0983, -0.012), Vector3.FORWARD, Vector3(0.446, 0.895, 0), 0.028, 5],
+		["scale", Vector3(-0.015, 0.010, -0.030), Vector3.UP, Vector3.BACK, 0.150, 1],
 	],
 	"Powerdrill": [
 		["brand", Vector3(0.030, 0.156, 0.002), Vector3.RIGHT, Vector3.FORWARD, 0.032, 6], ["brand", Vector3(-0.030, 0.156, 0.002), Vector3.LEFT, Vector3.FORWARD, 0.032, 6],

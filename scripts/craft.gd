@@ -45,9 +45,10 @@ const PALETTE: Array[Color] = [
 	Color(0.60, 0.13, 0.08),         # 19 Rot
 	Color(0.17, 0.09, 0.05),         # 20 Leder
 	Color(0.95, 0.74, 0.49),         # 21 helles Holz
-	Color(0.42, 0.45, 0.49),         # 22 Sägeblatt
+	Color(0.66, 0.68, 0.71),         # 22 Sägeblatt
 	Color(0.05, 0.05, 0.055),        # 23 tiefes Schwarz
-	Color(0.03, 0.17, 0.19),          # 24 Schneidmatte
+	Color(0.03, 0.17, 0.19),        # 24 Schneidmatte
+	Color(0.55, 0.40, 0.22),         # 25 gealtertes Messing
 ]
 
 ## Materialnamen aus Blender -> [Material, Farbe]. Was hier fehlt, bleibt, wie es in Blender eingestellt ist.
@@ -94,7 +95,7 @@ static func material(kind := "tool", reveal := false, act := 0) -> ShaderMateria
 		m.set_shader_parameter("palette", all)
 		m.set_shader_parameter("labels", load("res://textures/craft/labels.webp"))
 		var set: Dictionary = {
-			"tool": {"stain": 0.45, "dirt": 0.75, "used": 0.85},
+			"tool": {"stain": 0.62, "dirt": 0.75, "used": 0.85},
 			"arm": {"grain": 5.0, "used": 0.8, "dirt": 0.7, "stain": 0.6},
 			# Der Pfahl liegt im Bauplan entlang seiner x-Achse
 			"post": {"grain": 2.2, "dirt": 0.75, "used": 0.45, "foot": 0.16, "up": Vector4(1, 0, 0, Plan.GIRDER.x * 0.5 - Plan.DEEP)},
@@ -129,8 +130,8 @@ static func part(p: Plan.Part) -> Array:
 
 
 ## Netze mit Blender-Materialien zu einer einzigen Fläche verbinden. parts: [[Netz, Lage]], grip: wo die Hand sitzt, dort ist alles speckig
-## other: andere Zuordnung für einzelne Materialien, null lässt sie weg
-static func forge(k: MeshKit, parts: Array, grip := Vector3.INF, axis := Vector3.UP, other := {}) -> void:
+## other: andere Zuordnung für einzelne Materialien, null lässt sie weg. called: Name, unter dem ToolParts.CUT Stücke wegnimmt
+static func forge(k: MeshKit, parts: Array, grip := Vector3.INF, axis := Vector3.UP, other := {}, called := "") -> void:
 	for q: Array in parts:
 		var mesh: Mesh = q[0]
 		var at: Transform3D = q[1]
@@ -146,7 +147,10 @@ static func forge(k: MeshKit, parts: Array, grip := Vector3.INF, axis := Vector3
 			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 			var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] else PackedVector2Array()
+			var gone := ToolParts.dropped(called, names[s], v, a[Mesh.ARRAY_INDEX])
 			for i: int in a[Mesh.ARRAY_INDEX]:
+				if gone.has(i):
+					continue
 				var p := at * v[i]
 				var held := 0.0
 				if grip != Vector3.INF:
@@ -174,10 +178,19 @@ static func models(only := PackedStringArray()) -> Dictionary:
 			var mine: Array = m.parts.filter(func(q: Array) -> bool: return q[2] == tag)
 			if mine and not skip.call(ToolModels.FILES[key] + tag):
 				var k := MeshKit.new()
-				forge(k, mine, m.grip if tag == "" else Vector3.INF, m.axis)
+				forge(k, mine, m.grip * m.flip if tag == "" else Vector3.INF, m.axis * m.flip, {"Spiel_Messing": [BRASS, 25]}, ToolModels.FILES[key] + tag)
+				ToolParts.add(k, ToolModels.FILES[key] + tag)
+				if key in ToolModels.MIRRORED:
+					_mirror(k)
 				ToolDetails.add(k, ToolModels.FILES[key] + tag)
 				out[ToolModels.FILES[key] + tag] = k
-	for piece: String in ["Oberarm_rechts", "Unterarm_rechts", "Faust", "Faust_Finger"]:
+	for q: Array in [["Faust", ToolParts.palm], ["Faust_Finger", ToolParts.fingers]]:
+		if skip.call(q[0]):
+			continue
+		var k := MeshKit.new()
+		q[1].call(k)
+		out[q[0]] = k
+	for piece: String in ["Oberarm_rechts", "Unterarm_rechts"]:
 		if skip.call(piece):
 			continue
 		var k := MeshKit.new()
@@ -204,6 +217,18 @@ static func models(only := PackedStringArray()) -> Dictionary:
 		_planks(k)
 		out[q[0]] = k
 	return out
+
+
+## Vorn und hinten tauschen
+static func _mirror(k: MeshKit) -> void:
+	for i in k._v.size():
+		k._v[i].z = -k._v[i].z
+		k._n[i].z = -k._n[i].z
+	for i in range(0, k._v.size(), 3):
+		var v := k._v[i + 1]; k._v[i + 1] = k._v[i + 2]; k._v[i + 2] = v
+		var n := k._n[i + 1]; k._n[i + 1] = k._n[i + 2]; k._n[i + 2] = n
+		var u := k._u[i + 1]; k._u[i + 1] = k._u[i + 2]; k._u[i + 2] = u
+		var c := k._c[i + 1]; k._c[i + 1] = k._c[i + 2]; k._c[i + 2] = c
 
 
 static func _planks(k: MeshKit) -> void:

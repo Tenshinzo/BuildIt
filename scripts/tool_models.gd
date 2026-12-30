@@ -18,6 +18,9 @@ const FILES := {
 ## Nach einer Änderung an der .blend-Datei tools/bake_craft.gd laufen lassen.
 const CRAFTED: Array[int] = [0, 13, 22]
 
+## Seitenverkehrt zur .blend-Datei: Das Sägeblatt sitzt links, so sieht man es beim Tragen und beim Sägen.
+const MIRRORED: Array[int] = [13]
+
 static var _made := {}          ## Tätigkeit * 10 + Stufe -> {parts, spin, grip, axis}, damit jede Figur dieselben Netze benutzt
 
 
@@ -42,15 +45,15 @@ static func _load(key: int) -> Dictionary:
 ## So, wie es aus Blender kommt
 static func blender(key: int) -> Dictionary:
 	var scene: Node3D = (load("res://models/tools/%s.glb" % FILES[key]) as PackedScene).instantiate()
-	var m := {"parts": [], "spin": Vector3.ZERO, "grip": Vector3.ZERO, "axis": Vector3.UP}
+	var m := {"parts": [], "spin": Vector3.ZERO, "grip": Vector3.ZERO, "axis": Vector3.UP, "flip": Vector3(1, 1, -1) if key in MIRRORED else Vector3.ONE}
 	var hub: Node3D = scene.find_child("Dreht", true, false)
 	if hub:
 		m.spin = _inside(hub, scene).origin
 	var grip: Node3D = scene.find_child("Griff", true, false)
 	if grip:
 		var x := _inside(grip, scene)
-		m.grip = x.origin
-		m.axis = x.basis.y.normalized()
+		m.grip = x.origin * m.flip
+		m.axis = x.basis.y.normalized() * m.flip
 	for i: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var moving := hub != null and hub.is_ancestor_of(i)
 		Blend.dress(i.mesh)

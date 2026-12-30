@@ -50,9 +50,23 @@ func gloves(on: bool, climb := false) -> void:
 		_cuff.visible = climb
 
 
+## Leder für Teile ohne Craft-Oberfläche
+static func leather() -> Material:
+	if not _m.has("leather"):
+		_m.leather = Mats.paint(Color(0.62, 0.40, 0.19), 0.75)
+	return _m.leather
+
+
+## Lederhandschuh: dieselbe Hand, nur die Farben von Schale und Guss sind Leder
 static func glove() -> Material:
 	if not _m.has("glove"):
-		_m.glove = Mats.paint(Color(0.62, 0.40, 0.19), 0.75)
+		var m: ShaderMaterial = Craft.material("arm").duplicate()
+		var all: Array = m.get_shader_parameter("palette").duplicate()
+		all[15] = Color(0.60, 0.38, 0.17)
+		all[16] = Color(0.34, 0.20, 0.09)
+		all[7] = Color(0.22, 0.13, 0.07)
+		m.set_shader_parameter("palette", all)
+		_m.glove = m
 	return _m.glove
 
 

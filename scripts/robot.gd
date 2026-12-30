@@ -316,7 +316,7 @@ func equip(on: Dictionary, tiers: Array) -> void:
 		put.call("head", "Suchantenne")
 	if on.mk:
 		add.call("lower0", "Klettermanschette_links")
-	_left.material_override = Mats.rubber() if on.mk else Arm.glove() if on.t0 else null
+	_left.material_override = Mats.rubber() if on.mk else Arm.leather() if on.t0 else null
 	_arm.gloves(on.t0, on.mk)
 	for i in 3:
 		var at := _slot(i, tiers[i], 0.345 if on.v3 else 0.170 if rack else 0.115)

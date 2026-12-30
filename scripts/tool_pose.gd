@@ -15,6 +15,23 @@ static func carried(tool: int, tier: int) -> Basis:
 	return Basis()
 
 
+## In der Hand, wenn gerade nichts zu tun ist, vom Auge aus
+static func rest(tool: int, t: int) -> Transform3D:
+	if t > 1:            # elektrische Werkzeuge liegen am Griff in der Hand
+		var hold := Basis(Vector3.UP, 0.14) * Basis(Vector3.RIGHT, 0.10) * carried(tool, t)
+		var at: Vector3 = [Vector3(0.27, -0.27, -0.44), Vector3(0.24, -0.20, -0.50), Vector3(0.25, -0.25, -0.50)][tool]
+		if tool == Plan.SAW and t == 3:      # Kreissäge: etwas zur Seite gekippt, damit man Blatt und Haube sieht
+			hold = Basis(Vector3.UP, 0.62) * Basis(Vector3.BACK, -0.34) * Basis(Vector3.RIGHT, 0.10) * carried(tool, t)
+			at = Vector3(0.25, -0.15, -0.54)
+		if tool == Plan.HAMMER and t >= 3:
+			at = Vector3(0.27, -0.24, -0.34)
+		return Transform3D(hold, at - hold * ToolModels.grip(tool, t)[0])
+	match tool:
+		Plan.HAMMER: return Transform3D(Basis(Vector3.RIGHT, -0.42) * Basis(Vector3.BACK, 0.10) * Basis(Vector3.UP, -1.25), Vector3(0.29, -0.13, -0.56))
+		Plan.SAW: return Transform3D(Basis(Vector3.UP, PI * 0.5 + 0.35) * Basis(Vector3.BACK, 0.35) * Basis(Vector3.RIGHT, 0.25), Vector3(0.17, -0.22, -0.52))
+	return Transform3D(Basis(Vector3.UP, 0.22) * Basis(Vector3.RIGHT, 1.85), Vector3(0.21, -0.17, -0.74))
+
+
 static func _down(at: Vector3, normal: Vector3, eye: Vector3, side: Vector3) -> Vector3:
 	var d := (eye - at) - normal * (eye - at).dot(normal)
 	return d.normalized() if d.length() > 0.05 else side
