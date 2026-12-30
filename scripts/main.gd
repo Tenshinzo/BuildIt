@@ -201,8 +201,9 @@ func _ready() -> void:
 			player.sip = Player.SIP
 			sounds.play("take_screws"))
 	site.paid.connect(func(kind: String, amount: float) -> void:
-		hud.earn({"donation": "Visitors donated", "section": "Section bonus"}.get(kind, "Extra"), amount)
-		sounds.play("buy", 1.25))
+		hud.earn({"donation": "Visitors donated", "section": "Section bonus", "steel": "Steel delivered"}.get(kind, "Extra"), amount)
+		if kind != "steel":          # das Einsetzen klingt schon selbst
+			sounds.play("buy", 1.25))
 	player.hooked.connect(func() -> void: sounds.play("swap", 1.5))
 	menu.closed.connect(func() -> void:
 		menu.visible = false
