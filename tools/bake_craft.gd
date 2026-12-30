@@ -37,18 +37,27 @@ static func split(k: MeshKit, most: float) -> MeshKit:
 	var half := func(a: Array, b: Array) -> Array: return [(a[0] + b[0]) * 0.5, (a[1] + b[1]).normalized(), (a[2] + b[2]) * 0.5, a[3]]
 	while not work.is_empty():
 		var t: Array = work.pop_back()
-		var l := [t[0][0].distance_to(t[1][0]), t[1][0].distance_to(t[2][0]), t[2][0].distance_to(t[0][0])]
-		var e := 0 if l[0] >= l[1] and l[0] >= l[2] else 1 if l[1] >= l[2] else 2
-		if l[e] <= most:
+		# Ob eine Kante geteilt wird, hängt nur an ihr selbst: Beide Nachbarn teilen gleich, es bleiben keine Ritzen.
+		var cut := range(3).filter(func(e: int) -> bool: return t[e][0].distance_to(t[(e + 1) % 3][0]) > most)
+		if cut.is_empty():
 			for q: Array in t:
 				out.corner(q[0], q[1], q[2], q[3])
 			continue
-		var a: Array = t[e]
-		var b: Array = t[(e + 1) % 3]
-		var c: Array = t[(e + 2) % 3]
-		var m: Array = half.call(a, b)
-		work.append([a, m, c])
-		work.append([m, b, c])
+		var first: int = cut[0] if cut.size() != 2 or cut[1] == cut[0] + 1 else 2
+		var a: Array = t[first]
+		var b: Array = t[(first + 1) % 3]
+		var c: Array = t[(first + 2) % 3]
+		var ab: Array = half.call(a, b)
+		if cut.size() == 1:
+			work.append_array([[a, ab, c], [ab, b, c]])
+			continue
+		var bc: Array = half.call(b, c)
+		work.append([ab, b, bc])
+		if cut.size() == 2:
+			work.append_array([[a, ab, bc], [a, bc, c]])
+			continue
+		var ca: Array = half.call(c, a)
+		work.append_array([[a, ab, ca], [ca, bc, c], [ab, bc, ca]])
 	return out
 
 
