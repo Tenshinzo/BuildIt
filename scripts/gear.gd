@@ -386,7 +386,7 @@ func _lift_deck(x: Transform3D, i: int) -> void:
 	c.shape = b
 	c.position.z = -LIFT_MORE * 0.5
 	deck.add_child(c)
-	Blend.put(Blend.SITE, "Aufzug_Plattform", deck, Transform3D(Basis().scaled(Vector3(1, 1, 1.0 + LIFT_MORE / 0.98)), Vector3(0, 0, -LIFT_MORE * 0.5)))
+	Blend.put(Blend.SITE, "Aufzug_Plattform", deck)
 	deck.collision_layer = 1
 	deck.collision_mask = 0
 	deck.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON

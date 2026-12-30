@@ -52,6 +52,10 @@ const LIST := {
 	"Lager_Schrauben": [["brand", Vector3(0.130, 0.330, 0.410), Vector3.BACK, Vector3.UP, 0.190, 7], ["brand", Vector3(0.130, 0.330, -0.410), Vector3.FORWARD, Vector3.UP, 0.190, 7]],
 	"Lager_Glas": [["warning", Vector3(-0.240, 1.802, 0.0), Vector3.RIGHT, Vector3.UP, 0.120, 7]],
 	"Lager_Holz": [["warning", Vector3(0.460, 1.200, 0.30), Vector3.RIGHT, Vector3.UP, 0.120, 7], ["brand", Vector3(0.460, 1.200, -0.20), Vector3.RIGHT, Vector3.UP, 0.170, 7]],
+	"Materialkiste": [["brand", Vector3(0.038, 0.239, -0.260), Vector3.FORWARD, Vector3.UP, 0.080, 7], ["brand", Vector3(-0.038, 0.239, 0.260), Vector3.BACK, Vector3.UP, 0.080, 7]],
+	"Flutlichtmast": [["brand", Vector3(0.0, 0.235, -0.240), Vector3.FORWARD, Vector3.UP, 0.230, 17], ["brand", Vector3(0.0, 0.380, 0.240), Vector3.BACK, Vector3.UP, 0.260, 17], ["warning", Vector3(0.222, 0.410, -0.240), Vector3.FORWARD, Vector3.UP, 0.070, 7]],
+	"Drohne": [["brand", Vector3(0.0, 0.100, -0.045), Vector3.UP, Vector3.FORWARD, 0.050, 7]],
+	"Aufzug_Rahmen": [["warning", Vector3(0.601, 1.420, -0.350), Vector3.BACK, Vector3.UP, 0.060, 7], ["warning", Vector3(-0.601, 1.420, -0.350), Vector3.BACK, Vector3.UP, 0.060, 7]],
 	"Lager_Stein": [["brand", Vector3(-0.750, 0.130, -0.12), Vector3.LEFT, Vector3.UP, 0.150, 7]],
 	"Stufe3": [["brand", Vector3(0.300, 1.173, 0.230), Vector3.FORWARD, Vector3.UP, 0.045, 7]],
 	"Laser_saw": [
