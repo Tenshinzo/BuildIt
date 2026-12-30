@@ -4,7 +4,7 @@ extends RefCounted
 ## Die Nummer eines Bauteils ist sein Platz in der Liste. Spielstände und später das Netz
 ## verlassen sich darauf, also neue Teile nur mit neuer VERSION einbauen.
 
-const VERSION := 10          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof. 6: Stein wird nur noch schräg gesägt. 7: Innenausbau am Bahnhof. 8: schmalere Tore. 9: Straßenlaternen am Bahnhof. 10: Gleise 2 bis 4 und Bahnsteig 3
+const VERSION := 11          ## 2: Glas wird erst eingesetzt, dann verschraubt. 3: schwere Teile dauern länger, manche haben zwei Schnitte. 4: Unterstand aus Stahl. 5: Empfangsgebäude, andere Schnitte am Bahnhof. 6: Stein wird nur noch schräg gesägt. 7: Innenausbau am Bahnhof. 8: schmalere Tore. 9: Straßenlaternen am Bahnhof. 10: Gleise 2 bis 4 und Bahnsteig 3. 11: Bretter und Stahlplatten auf dem Bahnhofsdach, Laternen geschweißt
 
 const HAMMER := 0
 const SAW := 1
@@ -59,6 +59,7 @@ class Part:
 	var prior := 0.0                       ## Punkte vor Version 5, wenn sich die Arbeitsgänge seitdem geändert haben
 	var held := 0.0                        ## dasselbe für Version 6
 	var last := 0.0                        ## dasselbe für Version 8
+	var past := 0.0                        ## dasselbe für Version 11
 	var since := 1                         ## Version, seit der es das Teil gibt
 	var late := false                      ## Hologramm erst zeigen, wenn der Abschnitt dran ist
 	var trim := &""                        ## Metall am Teil, siehe Shapes.trim. Leer: richtet sich nach der Form
@@ -76,7 +77,7 @@ class Part:
 
 	## Was hier eingesetzt wird: Site.GLASS, BEAM oder PLATE
 	func piece() -> int:
-		return Site.BEAM if shape in [&"girder", &"rails"] else (Site.PLATE if shape == &"sheet" else Site.GLASS)
+		return Site.BEAM if shape in [&"girder", &"rails", &"roofrail"] else (Site.PLATE if shape in [&"sheet", &"ridgesheet"] else Site.GLASS)
 
 	## Die Sägelinie zu diesem Arbeitsgang, leer wenn hier nicht gesägt wird
 	func cut_of(step: int) -> Dictionary:

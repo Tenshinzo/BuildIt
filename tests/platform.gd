@@ -107,13 +107,13 @@ func _shot(name: String, fast: bool) -> void:
 	game.hud.visible = false
 	game.guide.visible = false
 	var at := name.split(":")            # frei gewählter Blick im fertigen Bahnhof: name:x:y:z:x:y:z[:shut]
-	var again: bool = game.site.stage >= 6
+	var again: bool = game.site.stage >= 7
 	if at.size() >= 7:
 		name = at[0]
 		_build(2, 0)
 		if game.yard._scaffold:
 			game.yard._scaffold.visible = false
-		_build(6, 0)
+		_build(7, 0)
 		game.site.field.doors = [at.size() > 7, at.size() > 7]
 		if "deco" in OS.get_cmdline_user_args():
 			_deco()
@@ -130,7 +130,7 @@ func _shot(name: String, fast: bool) -> void:
 			game.railway.run_train(-1, minf(Arrival.START + t - 0.5 + i / 60.0, Freight.LEAVE - 1.1), 1.0 / 60.0)
 		a.show_at(t)
 	if name.begins_with("carry"):                # carry13: das Stück aus dem Katalog in den eigenen Händen, carryout13: von außen
-		_build(6, 0)
+		_build(7, 0)
 		var item := int(name.trim_prefix("carry").trim_prefix("out"))
 		var f: Freight = game.site.field.freight
 		f.pieces[90] = {"item": item, "state": Freight.LOOSE, "spot": Freight.SPOTS.find_custom(func(q: Dictionary) -> bool: return q.kind in Decor.LIST[item].fits), "by": game.player.pid, "at": Freight.beside(0)}
@@ -208,7 +208,7 @@ func _shot(name: String, fast: bool) -> void:
 			_build(2, 0)
 			var raft: int = game.site.plan.first("Rafter", 2)
 			for p: Plan.Part in game.site.plan.parts:
-				if p.stage == 2 and p.label not in ["Rafter", "Slate field", "Ridge cap"]:
+				if p.stage == 2 and p.label not in ["Rafter", "Roof boarding", "Eaves board", "Ridge boards"]:
 					game.site.done[p.id] = p.total()
 			for v: PartView in game.views:
 				v.refresh()
@@ -219,7 +219,7 @@ func _shot(name: String, fast: bool) -> void:
 		"room", "room_back", "waiting", "cafe", "tickets", "tickets_back", "room_night", "clock":
 			_build(2, 0)
 			var old: Node3D = game.yard._scaffold
-			_build(6, 0)
+			_build(7, 0)
 			if old:                  # für das Bild gleich weg, statt es abzubauen
 				old.visible = false
 			match name:
@@ -275,13 +275,13 @@ func _shot(name: String, fast: bool) -> void:
 			var c: Vector3 = Station.TO.affine_inverse() * game.site.plan.parts[g].xform.origin
 			_view(c + Vector3(1.5, -0.7, 0.5), c + Vector3(0, -1.35, -0.45))
 		"house_window":
-			_build(6, 0)
+			_build(7, 0)
 			var back := Station.TO.affine_inverse()
 			_view(back * Vector3(0.5, 2.0, -1.7), back * Vector3(0.45, 1.65, -2.9))
 		"truss":              # Dachstuhl von innen, noch ohne Schiefer auf der einen Seite
 			_build(2, 0)
 			for p: Plan.Part in game.site.plan.parts:
-				if p.stage == 2 and p.label not in ["Slate field", "Ridge cap"]:
+				if p.stage == 2 and p.label not in ["Roof boarding", "Eaves board", "Ridge boards"]:
 					game.site.done[p.id] = p.total()
 			for v: PartView in game.views:
 				v.refresh()
@@ -316,7 +316,7 @@ func _shot(name: String, fast: bool) -> void:
 			game.player.global_position = Vector3(6.5, 1.2, 11.5)
 			game.player.face(Vector3(2.5, 0, 0))
 		"housepost":
-			_build(5, 1)
+			_build(6, 1)
 			game.player.set_physics_process(false)
 			game.player.global_position = Vector3(6.9, 0.0, 3.5)
 			game.player.face(Vector3(6.4, 0, 1.9))
@@ -335,7 +335,7 @@ func _shot(name: String, fast: bool) -> void:
 			_view(Vector3(27, 5.4, 12.4), Vector3(0, 4.2, 14.5))
 			game.player.cam.fov = 60.0
 		"housecard":
-			_build(6, 0)
+			_build(7, 0)
 			game.player.set_physics_process(false)
 			game.player.global_position = Vector3(7.8, 0.6, 9.4)
 			game.player.face(Vector3(1.4, 2.0, 0))

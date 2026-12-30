@@ -36,6 +36,7 @@ func _ready() -> void:
 		if a.begins_with("labels="):     # labels=Door leaf,Fanlight: nur diese Teile
 			labels = a.trim_prefix("labels=").split(",")
 	var turn := 0
+	var was := -1
 	while not s.finished():
 		var id := -1
 		for p in s.plan.parts:
@@ -47,20 +48,21 @@ func _ready() -> void:
 			bad += 1
 			break
 		var mine: bool = id % every == 0 and id >= only and (labels.is_empty() or s.plan.parts[id].label in labels)
-		turn += int(mine)
+		turn += int(mine and id != was)          # alle Arbeitsgänge eines Teils gehören zum selben Durchgang
+		was = id
 		if not mine or turn % int(share[1]) != int(share[0]):
 			while not s.is_done(id):
 				s.push(1, id)
 			continue
 		await get_tree().physics_frame
 		await get_tree().physics_frame
-		if wide and s.stage == 2 and not high:
+		if wide and s.stage in [2, Station.STEEL] and not high:
 			high = true
 			for i in 20:             # Gerüst steht erst nach dem Abschluss
 				await get_tree().physics_frame
 			if not _climb():
 				bad += 1
-		if wide and high and s.stage != 2:           # das Gerüst ist wieder weg, danach kommen erst die übrigen Gleise
+		if wide and high and s.stage not in [2, Station.STEEL]:           # das Gerüst ist wieder weg, danach kommen erst die übrigen Gleise
 			for i in 20:
 				await get_tree().physics_frame
 			high = false
@@ -77,7 +79,12 @@ func _ready() -> void:
 				c = s.plan.parts[id].xform * s.plan.parts[id].plates[0][0].origin
 			middle = Vector3(c.x, 0, c.z)
 			across = Rect2i(-26, -9, 53, 19) if high else Rect2i(-12, -14, 25, 29)
+			var canopy: bool = s.plan.parts[id].label.begins_with("Canopy")
+			if canopy:                   # vom Bahnsteig über den Treppenturm auf das Dach
+				high = false
+				across = Rect2i(-72, -11, 145, 23)
 			spots = _spots()
+			high = high or canopy
 		elif layout < 0 or checked % 8 == 0 or s.stage != layout:
 			layout = s.stage
 			spots = _spots()

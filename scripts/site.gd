@@ -848,14 +848,14 @@ func _check_stage() -> void:
 		stage_done.emit(stage - 1)
 
 
-## Am Haus stehen die Gerüste nur, solange am Dach gebaut wird.
+## Am Haus stehen die Gerüste nur, solange am Dach gebaut wird. Am Bahnhof kommen sie für das Stahldach noch einmal.
 func scaffold() -> bool:
-	return plan.kind in Plan.SITES and stage == 2 or plan.kind == Plan.TEST
+	return plan.kind in Plan.SITES and stage == 2 or plan.kind == Plan.STATION and stage == Station.STEEL or plan.kind == Plan.TEST
 
 
 ## Das Gerüst ist weg: Was darauf stand, kommt heil auf den Boden.
 func _clear_scaffold() -> void:
-	if plan.kind not in Plan.SITES or stage < 3:
+	if plan.kind not in Plan.SITES or stage < 3 or scaffold():
 		return
 	field.clear_scaffold()
 	for id: int in panes:
@@ -1354,6 +1354,8 @@ func from_dict(d: Dictionary) -> bool:
 			points *= plan.parts[i].total() / plan.parts[i].held
 		elif int(d.plan) < 8 and plan.parts[i].last > 0.0:
 			points *= plan.parts[i].total() / plan.parts[i].last
+		if int(d.plan) < 11 and plan.parts[i].past > 0.0:
+			points *= plan.parts[i].total() / plan.parts[i].past
 		done[i] = clampf(points, 0.0, plan.parts[i].total())
 	for i in range(known, plan.parts.size()):          # was zu einem schon fertigen Abschnitt dazukam, ist mit ihm fertig
 		var beside := range(known).filter(func(k: int) -> bool: return plan.parts[k].stage == plan.parts[i].stage)

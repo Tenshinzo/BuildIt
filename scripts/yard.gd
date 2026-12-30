@@ -246,7 +246,7 @@ const STEEL_TONE := Color(0.62, 0.74, 0.88)
 
 
 ## Zwei Gerüste mit Treppe an den Traufseiten, damit das Dach ohne Jetpack erreichbar ist
-func raise_scaffold(station := false) -> void:
+func raise_scaffold(station := false, towers := false) -> void:
 	if _scaffold:
 		return
 	_scaffold = Node3D.new()
@@ -258,6 +258,8 @@ func raise_scaffold(station := false) -> void:
 	if station:
 		_scaffold.transform = Transform3D(Basis(), -World.DEPOT) * Station.TO
 		_station_scaffold()
+		if towers:
+			_towers()
 		return
 	var rail := MeshKit.new()
 	var wood := MeshKit.new()
@@ -426,6 +428,40 @@ func _station_scaffold() -> void:
 	_put(steel.mesh(), Mats.bright(), Transform3D(), _scaffold)
 	_put(rail.mesh(), Mats.bright(), Transform3D(), _ends)
 	_joints(joints)
+
+
+## Kleine Treppentürme an den Bahnsteigdächern, damit man Stahl hinauftragen kann
+func _towers() -> void:
+	var wood := MeshKit.new()
+	var steel := MeshKit.new()
+	var base := Station.TOP
+	var deck := Station.TOWER_LONG.x
+	var run := Station.TOWER_LONG.y
+	for t in Station.TOWERS:
+		var top := Station.tower_top(t.z)
+		var at := func(x: float, y: float, z: float) -> Vector3: return Vector3(t.x + t.y * (x + 0.10), y, t.z + z)
+		for i in 4:
+			wood.box(at.call(deck * 0.5, top - 0.022, -0.375 + i * 0.25), Vector3(deck, 0.045, 0.24), Basis(), 0.006, Vector2(i * 0.6, t.x))
+		_wall(at.call(deck * 0.5, top - 0.025, 0.0), Vector3(deck, 0.05, 1.0))
+		for z: float in [-0.5, 0.5]:
+			for x: float in [0.03, deck - 0.03]:
+				steel.tube(MeshKit.seg(at.call(x, base, z), at.call(x, top + 1.03, z)), 0.028, 8)
+			steel.tube(MeshKit.seg(at.call(0.03, base + 0.15, z), at.call(deck - 0.03, top - 0.1, z)), 0.020, 6)
+			_rail(steel, at.call(0.0, top, z), at.call(deck, top, z))
+		var rise := top - base
+		var long := Vector2(run, rise).length()
+		var turn := Basis(Vector3.BACK, -atan2(rise, run) * t.y)
+		for i in 15:
+			var u := (i + 0.5) / 15.0
+			wood.box(at.call(deck + run * (1.0 - u), base + rise * (i + 1) / 15.0 - 0.022, 0.0), Vector3(0.28, 0.04, 0.90), Basis(), 0.005, Vector2(i, t.z))
+		_wall(at.call(deck + run * 0.5, base + rise * 0.5 - 0.025, 0.0), Vector3(long + 0.06, 0.05, 0.98), turn)
+		for z: float in [-0.47, 0.47]:
+			wood.box(at.call(deck + run * 0.5, base + rise * 0.5 - 0.08, z), Vector3(long, 0.20, 0.05), turn, 0.008)
+			steel.tube(MeshKit.seg(at.call(deck, top + 1.0, z), at.call(deck + run, base + 1.0, z)), 0.022, 8)
+			steel.tube(MeshKit.seg(at.call(deck + run, base, z), at.call(deck + run, base + 1.0, z)), 0.022, 8)
+			_wall(at.call(deck + run * 0.5, base + rise * 0.5 + 0.5, signf(z) * 0.5), Vector3(long, 1.0, 0.05), turn, true)
+	_put(wood.mesh(), Mats.build(&"oak"), Transform3D(), _scaffold)
+	_put(steel.mesh(), Mats.bright(), Transform3D(), _scaffold)
 
 
 ## Geländer aus zwei Rohren samt Kollision

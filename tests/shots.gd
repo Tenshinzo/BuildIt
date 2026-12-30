@@ -177,11 +177,11 @@ func _shot(name: String) -> void:
 			_stand(Vector3(1.5, 0.56, -13.5), Vector3(-3.0, 7.5, -30))
 		"hallout":
 			_stand(Vector3(-27, 0, 3), Vector3(0, 7, -22))
-		"station0", "station1", "station2", "station3", "station6":       # mit kind=station: leer, Gleis 1 fertig, Bahnsteige fertig (Gerüst steht), auch das Empfangsgebäude, alles fertig
+		"station0", "station1", "station2", "station3", "station5", "station7":       # mit kind=station: leer, Gleis 1 fertig, Bahnsteige fertig (Gerüst steht), auch das Empfangsgebäude, Stahldach offen, alles fertig
 			_build(int(name.right(1)))
 			_stand(Station.TO * Vector3(6.2, 0.6, 4.2), Station.TO * Vector3(24, 1.3, 7.0))
 		"roomhall", "roomwait", "roomtickets", "roomnight":       # mit kind=station: die fertigen Säle mit Möbeln und Lampen
-			_build(6)
+			_build(7)
 			var q: Array = {"roomwait": [Vector3(-4.6, 0.5, 10.3), Vector3(-8, 1.6, 0)], "roomtickets": [Vector3(-4.6, 0.5, 23.8), Vector3(-9.5, 1.7, 30)]}.get(name, [Vector3(-3.4, 0.5, 21.5), Vector3(-8.6, 2.3, 8)])
 			if name == "roomnight":
 				game.site.clock = 0.95
@@ -190,7 +190,7 @@ func _shot(name: String) -> void:
 			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
 		# mit kind=station: Bahnsteig 1 und 3 und der Vorplatz vor den Loks am fertigen Bahnhof, mit "deco" steht ein Zug da
 		"platform", "platformnight", "platform3", "platform3night", "court", "courtnight":
-			_build(6)
+			_build(7)
 			if name.ends_with("night"):
 				game.site.clock = 0.95
 			game.hud.visible = false
@@ -199,7 +199,7 @@ func _shot(name: String) -> void:
 			_stand(Station.TO * (q[0] as Vector3), Station.TO * (q[1] as Vector3))
 		# mit kind=station deco: neben der Lok, unter der Rauchfahne und mittendrin
 		"lok", "loknight", "fahne", "fahnenight", "imrauch", "imrauchnight":
-			_build(6)
+			_build(7)
 			if name.ends_with("night"):
 				game.site.clock = 0.95
 			game.hud.visible = false
