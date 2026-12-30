@@ -6,16 +6,12 @@ extends RefCounted
 ## Was aus dem Blender-Modell wegfällt, weil add() es ersetzt: Werkzeug -> [[Material, Kasten]].
 ## Es fällt nur weg, was zusammenhängt und ganz im Kasten liegt.
 const WHOLE := ["Hammer"]        ## ersetzt add() ganz
+const ALL := AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 const CUT := {
-	"Circular_saw": [
-		["Gehaeuse_orange", AABB(Vector3(-0.087, 0.018, -0.0175), Vector3(0.174, 0.109, 0.035))],
-		["Kunststoff_dunkel", AABB(Vector3(-0.065, 0.05, 0.015), Vector3(0.13, 0.06, 0.005))],
-		["Spiel_Stahl_dunkel", AABB(Vector3(-0.031, 0.009, 0.009), Vector3(0.062, 0.062, 0.012))],
-		["Spiel_Messing", AABB(Vector3(0.02, 0.09, 0.015), Vector3(0.04, 0.03, 0.01))],
-	],
+	"Circular_saw": [["Gehaeuse_orange", ALL], ["Kunststoff_dunkel", ALL], ["Spiel_Stahl_dunkel", ALL], ["Spiel_Messing", ALL], ["Gummi", ALL], ["LED_gruen", ALL]],
 	"Powerdrill": [
-		["Gummi", AABB(Vector3(-0.032, 0.212, -0.034), Vector3(0.064, 0.032, 0.068))],
-		["Gummi", AABB(Vector3(-0.037, 0.172, -0.014), Vector3(0.074, 0.033, 0.028))],
+		["Gummi", ALL], ["Kunststoff_dunkel", ALL], ["Spiel_Messing", ALL], ["Spiel_Stahl_dunkel", ALL],
+		["Gehaeuse_violett", AABB(Vector3(-0.04, 0.11, -0.04), Vector3(0.08, 0.13, 0.081))], ["Gehaeuse_violett", AABB(Vector3(-0.04, 0.11, 0.15), Vector3(0.08, 0.13, 0.08))],
 	],
 }
 
@@ -51,8 +47,10 @@ static func dropped(name: String, material: String, v: PackedVector3Array, index
 static func add(k: MeshKit, name: String) -> void:
 	match name:
 		"Hammer": ToolHammer.add(k)
-		"Circular_saw": _guard(k)
-		"Powerdrill": _drill(k)
+		"Circular_saw": ToolSaw.add(k)
+		"Circular_sawSpin": ToolSaw.blade(k)
+		"Powerdrill": ToolDrill.add(k)
+		"PowerdrillSpin": ToolDrill.chuck(k)
 
 
 # --- Formen ---
@@ -89,6 +87,79 @@ static func loft(k: MeshKit, rows: Array, soft := 4.0, sides := 16) -> void:
 		for i in sides:
 			var h := (i + 1) % sides
 			k.quads(g[j][i], g[j][h], g[j + 1][h], g[j + 1][i], no[j][i], no[j][h], no[j + 1][h], no[j + 1][i], Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+
+
+## Rohr mit wechselndem Querschnitt in der xy-Ebene, z ist die Mitte. keys: [x, y, halbe Dicke, halbe Tiefe], dazwischen läuft es rund.
+## from und to zählen die Stützstellen, grow macht es dicker (für Auflagen), thin setzt eine feste halbe Tiefe (für die Fuge)
+static func sweep(k: MeshKit, keys: Array, z: float, from: float, to: float, steps: int, grow := 0.0, soft := 3.4, thin := 0.0) -> void:
+	var at := func(t: float) -> Vector4:
+		var i := clampi(int(t), 0, keys.size() - 2)
+		var q := []
+		for j in range(i - 1, i + 3):
+			var e: Array = keys[clampi(j, 0, keys.size() - 1)]
+			q.append(Vector4(e[0], e[1], e[2], e[3]))
+		var f := t - i
+		return ((q[1] as Vector4) * 2.0 + (q[2] - q[0]) * f + (q[0] * 2.0 - q[1] * 5.0 + q[2] * 4.0 - q[3]) * f * f + (q[1] * 3.0 - q[0] - q[2] * 3.0 + q[3]) * f * f * f) * 0.5
+	var rows := []
+	for j in range(-1, steps + 2):
+		var t := lerpf(from, to, clampf(float(j) / steps, 0.0, 1.0))
+		var p: Vector4 = at.call(t)
+		var d: Vector4 = at.call(minf(t + 0.02, keys.size() - 1.0)) - at.call(maxf(t - 0.02, 0.0))
+		var side := Vector3(-d.y, d.x, 0).normalized()
+		var g := grow if j >= 0 and j <= steps else -0.0015      # Enden der Auflage tauchen in den Griff
+		rows.append([Vector3(p.x, p.y, z), side * (p.z + g), Vector3(0, 0, thin if thin > 0.0 else p.w + g)])
+	loft(k, rows, soft, 28)
+
+
+## Blech oder Platte aus einem Umriss: liegt in der xy-Ebene von at, halbe Dicke half, Kanten mit Fase
+static func plate(k: MeshKit, poly: PackedVector2Array, at: Transform3D, half: float, bevel := 0.0004) -> void:
+	if Geometry2D.is_polygon_clockwise(poly):
+		poly.reverse()
+	var was := k.xf
+	k.xf = was * at
+	var n := poly.size()
+	var inner := PackedVector2Array()
+	var out := []
+	for i in n:
+		var a := (poly[i] - poly[i - 1]).normalized()
+		var b := (poly[(i + 1) % n] - poly[i]).normalized()
+		var m := (Vector2(a.y, -a.x) + Vector2(b.y, -b.x)).normalized()
+		inner.append(poly[i] - m * bevel / maxf(m.dot(Vector2(b.y, -b.x)), 0.4))
+		out.append([Vector2(a.y, -a.x), m, Vector2(b.y, -b.x)])
+	for s: float in [-1.0, 1.0]:
+		var top := Vector3(0, 0, s)
+		var ids := Geometry2D.triangulate_polygon(inner)
+		for i in range(0, ids.size(), 3):
+			k.tri(Vector3(inner[ids[i]].x, inner[ids[i]].y, s * half), Vector3(inner[ids[i + 1]].x, inner[ids[i + 1]].y, s * half), Vector3(inner[ids[i + 2]].x, inner[ids[i + 2]].y, s * half), top, top, top)
+		for i in n:
+			var j := (i + 1) % n
+			var o: Vector2 = out[i][2]
+			var nn := (Vector3(o.x, o.y, 0) + top).normalized()
+			k.quad(Vector3(inner[i].x, inner[i].y, s * half), Vector3(inner[j].x, inner[j].y, s * half), Vector3(poly[j].x, poly[j].y, s * (half - bevel)), Vector3(poly[i].x, poly[i].y, s * (half - bevel)), nn)
+	for i in n:
+		var j := (i + 1) % n
+		var o: Vector2 = out[i][2]
+		var no := Vector3(o.x, o.y, 0)
+		var na: Vector3 = no if o.dot(out[i][0]) < 0.8 else Vector3(out[i][1].x, out[i][1].y, 0)
+		var nb: Vector3 = no if o.dot(out[j][2]) < 0.8 else Vector3(out[j][1].x, out[j][1].y, 0)
+		var h := half - bevel
+		k.quads(Vector3(poly[i].x, poly[i].y, -h), Vector3(poly[j].x, poly[j].y, -h), Vector3(poly[j].x, poly[j].y, h), Vector3(poly[i].x, poly[i].y, h), na, nb, nb, na)
+	k.xf = was
+
+
+## Lage, in der die y-Achse eines Drehteils nach out zeigt
+static func facing(at: Vector3, out: Vector3) -> Transform3D:
+	out = out.normalized()
+	var x := out.cross(Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).normalized()
+	return Transform3D(Basis(x, out, x.cross(out)), at)
+
+
+## Drehteil, dessen Achse nach out zeigt
+static func turned(k: MeshKit, at: Vector3, out: Vector3, pr: Array, sides := 24) -> void:
+	var was := k.xf
+	k.xf = was * facing(at, out)
+	k.lathe(Vector3.ZERO, pr, sides)
+	k.xf = was
 
 
 ## Punkt auf einem Kreis um den Griff: 0 Grad zeigt zum Handgelenk, 90 Grad nach rechts
@@ -208,102 +279,3 @@ static func fingers(k: MeshKit) -> void:
 	k.tone = Craft.tone(Craft.SHELL, 16)        # Daumenballen
 	bow(k, 0.0440, 0.0335, -14, -58, 0.0120, 0.0088)
 
-
-# --- Werkzeuge ---
-
-## Sägehaube: hinten zu, vorn um die Nabe offen, damit man das Blatt sieht. In den Koordinaten aus Blender liegt das Blatt vorn (+z).
-static func _guard(k: MeshKit) -> void:
-	const HUB := Vector3(0, 0.04, 0)
-	var outer := [Vector2(0.0520, 0.0155), Vector2(0.0790, 0.0155), Vector2(0.0832, 0.0140), Vector2(0.0848, 0.0105), Vector2(0.0848, -0.0105), Vector2(0.0832, -0.0140), Vector2(0.0790, -0.0155), Vector2(0.0, -0.0155)]
-	var inner := [Vector2(0.0520, 0.0125), Vector2(0.0780, 0.0125), Vector2(0.0806, 0.0115), Vector2(0.0818, 0.0090), Vector2(0.0818, -0.0090), Vector2(0.0806, -0.0115), Vector2(0.0780, -0.0125), Vector2(0.0, -0.0125)]
-	const FROM := 22.0
-	const TO := 197.0
-	const STEPS := 40
-	var at := func(p: Vector2, i: int) -> Vector3:
-		var a := deg_to_rad(lerpf(FROM, TO, float(i) / STEPS))
-		return HUB + Vector3(cos(a) * p.x, sin(a) * p.x, p.y)
-	var sweep := func(p: Vector2, q: Vector2, np: Vector2, nq: Vector2) -> void:
-		for i in STEPS:
-			var n := []
-			for e: Array in [[np, i], [np, i + 1], [nq, i + 1], [nq, i]]:
-				n.append((at.call(e[0], e[1]) - HUB as Vector3).normalized())
-			k.quads(at.call(p, i), at.call(p, i + 1), at.call(q, i + 1), at.call(q, i), n[0], n[1], n[2], n[3], Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
-	k.tone = Craft.tone(Craft.SHELL, 5)
-	for side in 2:
-		var pr: Array = [outer, inner][side]
-		k.tone = Craft.tone(Craft.SHELL, 5) if side == 0 else Craft.tone(Craft.DARK, 2)
-		var flat := []
-		for i in pr.size() - 1:
-			var d: Vector2 = pr[i + 1] - pr[i]
-			flat.append(Vector2(-d.y, d.x).normalized() * (1.0 if side == 0 else -1.0))
-		for i in pr.size() - 1:
-			var np: Vector2 = flat[i] if i == 0 else (flat[i] + flat[i - 1]).normalized()
-			var nq: Vector2 = flat[i] if i == pr.size() - 2 else (flat[i] + flat[i + 1]).normalized()
-			if (pr[i] - pr[i + 1] as Vector2).length() > 0.015:      # ebene Wände bleiben eben
-				np = flat[i]
-				nq = flat[i]
-			sweep.call(pr[i], pr[i + 1], np, nq)
-	k.tone = Craft.tone(Craft.STEEL, 1)          # blanker Rand um die Öffnung
-	sweep.call(Vector2(0.0520, 0.0166), Vector2(0.0520, 0.0120), Vector2(-1, 0), Vector2(-1, 0))
-	sweep.call(Vector2(0.0520, 0.0166), Vector2(0.0545, 0.0166), Vector2(0, 1), Vector2(0, 1))
-	sweep.call(Vector2(0.0545, 0.0166), Vector2(0.0545, 0.0150), Vector2(1, 0), Vector2(1, 0))
-	k.tone = Craft.tone(Craft.SHELL, 5)
-	for i: int in [0, STEPS]:
-		var a := deg_to_rad(FROM if i == 0 else TO)
-		var n := Vector3(sin(a), -cos(a), 0) * (1.0 if i == 0 else -1.0)
-		for j in outer.size() - 1:
-			k.quad(at.call(outer[j], i), at.call(outer[j + 1], i), at.call(inner[j + 1], i), at.call(inner[j], i), n)
-	# Spannflansch mit Sechskantschraube, klein genug, dass das Blatt frei liegt
-	var was := k.xf
-	k.xf = was * Transform3D(Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN), HUB)
-	k.tone = Craft.tone(Craft.DARK, 2)
-	k.lathe(Vector3.ZERO, [Vector2(0.0185, 0.0015), Vector2(0.0185, 0.0050), Vector2(0.0172, 0.0066), Vector2(0.0120, 0.0070), Vector2(0.0110, 0.0085), Vector2(0, 0.0085)], 32)
-	k.tone = Craft.tone(Craft.STEEL, 1)
-	k.lathe(Vector3.ZERO, [Vector2(0.0082, 0.0080), Vector2(0.0082, 0.0138), Vector2(0.0072, 0.0148), Vector2(0, 0.0148)], 6)
-	k.xf = was
-	for a: float in [40.0, 92.0, 150.0, 186.0]:
-		screw(k, HUB + Vector3(cos(deg_to_rad(a)) * 0.0725, sin(deg_to_rad(a)) * 0.0725, 0.0156), Vector3.BACK, 0.0026)
-
-
-## Akkuschrauber: Lüftungsgitter an beiden Seiten und eine verschraubte Endkappe. Das Gehäuse läuft entlang y, oben ist -z.
-static func _drill(k: MeshKit) -> void:
-	for s: float in [-1.0, 1.0]:
-		var mid := 90.0 * s
-		k.tone = Craft.tone(Craft.RUBBER, 23)
-		bow(k, 0.1885, 0.0325, mid - 25, mid + 25, 0.0155, 0.0022, 1.0, 9.0, 24)
-		k.tone = Craft.tone(Craft.SHELL, 7)       # Rahmen
-		for e: float in [-1.0, 1.0]:
-			bow(k, 0.1885 + e * 0.0158, 0.0335, mid - 28, mid + 28, 0.0014, 0.0024, 1.0, 4.0, 10)
-			bow(k, 0.1885, 0.0335, mid + e * 26.6 - 1.7, mid + e * 26.6 + 1.7, 0.0165, 0.0024, 1.0, 6.0, 12)
-		k.tone = Craft.tone(Craft.SHELL, 6)       # schräge Lamellen
-		for i in 5:
-			var y := 0.1885 + (i - 2) * 0.0056
-			var rows := []
-			for j in 9:
-				var a := mid + lerpf(-25.0, 25.0, j / 8.0)
-				var out := _on(a, 1.0, 0.0)
-				rows.append([_on(a, 0.0341, y), (Vector3.UP * 0.8 + out * 0.6) * 0.0019, (out * 0.8 - Vector3.UP * 0.6) * 0.0006])
-			loft(k, rows, 3.0, 8)
-	# Endkappe mit Fuge, Rand und Gitter
-	var cap := func(list: Array) -> void:
-		var rows := []
-		for q: Vector2 in list:
-			rows.append([Vector3(0, q.y, 0), Vector3.RIGHT * 0.0318 * q.x, Vector3.BACK * 0.0338 * q.x])
-		loft(k, rows, 2.5, 40)
-	k.tone = Craft.tone(Craft.RUBBER, 23)
-	cap.call([Vector2(0.93, 0.2050), Vector2(0.93, 0.2200)])
-	k.tone = Craft.tone(Craft.RUBBER, 7)
-	cap.call([Vector2(0.90, 0.2146), Vector2(0.985, 0.2146), Vector2(1.0, 0.2156), Vector2(1.0, 0.2200), Vector2(0.985, 0.2270), Vector2(0.945, 0.2335), Vector2(0.90, 0.2362), Vector2(0.87, 0.2370)])
-	k.tone = Craft.tone(Craft.SHELL, 7)
-	cap.call([Vector2(0.87, 0.2370), Vector2(0.60, 0.2376)])
-	k.tone = Craft.tone(Craft.BRASS, 25)
-	cap.call([Vector2(0.60, 0.2370), Vector2(0.60, 0.2384), Vector2(0.58, 0.2388), Vector2(0.55, 0.2388), Vector2(0.54, 0.2370), Vector2(0.54, 0.2355)])
-	k.tone = Craft.tone(Craft.RUBBER, 23)
-	cap.call([Vector2(0.56, 0.2358), Vector2(0.0, 0.2358)])
-	k.tone = Craft.tone(Craft.SHELL, 7)
-	for i in 5:
-		var z := (i - 2) * 0.0064
-		var half := sqrt(maxf(0.0178 * 0.0178 - z * z, 0.0)) * 0.96
-		k.box(Vector3(0, 0.2370, z), Vector3(half * 2.0, 0.0030, 0.0030), Basis(Vector3.RIGHT, 0.5), 0.0005)
-	for a: float in [45.0, 135.0, 225.0, 315.0]:
-		screw(k, Vector3(cos(deg_to_rad(a)) * 0.0246, 0.2371, sin(deg_to_rad(a)) * 0.0262), Vector3.UP, 0.0027)

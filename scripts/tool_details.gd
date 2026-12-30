@@ -18,8 +18,8 @@ const LIST := {
 		["scale", Vector3(-0.015, 0.010, -0.030), Vector3.UP, Vector3.BACK, 0.150, 1],
 	],
 	"Powerdrill": [
-		["brand", Vector3(0.030, 0.156, 0.002), Vector3.RIGHT, Vector3.FORWARD, 0.032, 6], ["brand", Vector3(-0.030, 0.156, 0.002), Vector3.LEFT, Vector3.FORWARD, 0.032, 6],
-		["gears", Vector3(0, 0.165, -0.030), Vector3.FORWARD, Vector3.DOWN, 0.017, 7],
+		["brand", Vector3(0.030, 0.1435, 0.002), Vector3.RIGHT, Vector3.FORWARD, 0.032, 6], ["brand", Vector3(-0.030, 0.1435, 0.002), Vector3.LEFT, Vector3.FORWARD, 0.032, 6],
+		["gears", Vector3(0, 0.166, -0.030), Vector3.FORWARD, Vector3.DOWN, 0.017, 7],
 		["battery", Vector3(-0.030, 0.185, 0.198), Vector3.LEFT, Vector3.FORWARD, 0.034, 7], ["plate", Vector3(0.0, 0.165, 0.210), Vector3.BACK, Vector3.LEFT, 0.052, 6],
 	],
 }
