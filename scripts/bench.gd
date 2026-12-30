@@ -57,10 +57,7 @@ func show_level(l: int) -> void:
 		_part("Stufe1")
 		_lamp(Vector3(0.80, TOP + 0.25, -0.05), Color(1.0, 0.86, 0.66), 1.2, 5.0)
 	else:
-		var steel := _part("Stufe2")
-		if l >= 3:
-			for s in Blend.surfaces(steel.mesh, "Spiel_Schublade"):
-				steel.set_surface_override_material(s, Mats.shell())
+		_part("Stufe2_hell" if l >= 3 else "Stufe2")       # ab hier weiße Schubladen
 		_part("Lochwand_Loecher", false).visibility_range_end = 14.0
 		_lamp(Vector3(-0.5, 1.80, 0.02), Color(1.0, 0.92, 0.80), 0.9, 3.8)
 		_lamp(Vector3(0.5, 1.80, 0.02), Color(1.0, 0.92, 0.80), 0.9, 3.8)

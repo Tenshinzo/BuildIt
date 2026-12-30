@@ -57,7 +57,18 @@ const BLENDER := {
 	"Ring_blau": [LACQUER, 4], "Ring_orange": [LACQUER, 5], "Ring_violett": [LACQUER, 6],
 	"LED_gruen": [GLOW, 10], "LED_weiss": [GLOW, 11], "Glut_blau": [GLOW, 12], "Glut_orange": [GLOW, 13], "Glut_violett": [GLOW, 14], "Laserstrahl": [GLOW, 13],
 	"Figur_hell": [BONE, 15], "Leder": [CLOTH, 20], "Lack_rot": [LACQUER, 19],
+	"Spiel_Graphit": [LACQUER, 16], "Spiel_Orange": [LACQUER, 17], "Spiel_Schublade": [LACQUER, 17], "Spiel_Weiss": [LACQUER, 9], "Spiel_Holz": [WOOD, 21],
+	"Kiste_blau": [LACQUER, 4], "Lochwand_grau": [LACQUER, 16], "Schraubstock_blau": [CAST, 4], "Schneidmatte": [RUBBER, 18], "Schraubenkasten": [SHELL, 6],
+	"Kasten_blau": [SHELL, 4], "Kasten_orange": [SHELL, 5], "Kasten_violett": [SHELL, 6], "Kaffee_Huelle": [SHELL, 8],
 }
+
+## Lager, Werkbank und Geräte: Diese Teile haben ein gebackenes Netz in models/craft/yard. Schilder, Lampen und Hologramme behalten eigene Flächen.
+const YARD := {
+	Blend.YARD: ["Lager_Stein", "Lager_Holz", "Lager_Schrauben", "Lager_Glas", "Schild_Stein", "Schild_Holz", "Schild_Schrauben", "Schild_Glas", "Schild_Werkbank"],
+	Blend.BENCH: ["Stufe1", "Stufe2", "Stufe2_hell", "Stufe3", "Stufe4", "Stufe5"],
+	Blend.SITE: ["Materialkiste", "Baustrahler", "Flutlichtmast", "Drohne", "Drohnenrotor", "Drohnenladung", "Kaffeetisch", "Seilpfosten", "Aufzug_Rahmen", "Aufzug_Plattform", "Spendenbox"],
+}
+const PLANK := 0.235             ## Die Maserung von Handgriffen ist feiner als die von Brettern
 
 static var _mats := {}
 static var _meshes := {}
@@ -87,6 +98,7 @@ static func material(kind := "tool", reveal := false, act := 0) -> ShaderMateria
 			# Der Pfahl liegt im Bauplan entlang seiner x-Achse
 			"post": {"grain": 2.2, "dirt": 0.75, "used": 0.45, "foot": 0.16, "up": Vector4(1, 0, 0, Plan.GIRDER.x * 0.5 - Plan.DEEP)},
 			"lantern": {"grain": 2.6, "dirt": 0.6, "used": 0.40},
+			"yard": {"grain": 2.6, "dirt": 0.7, "used": 0.62, "stain": 0.6},
 		}[kind]
 		for k: String in set:
 			m.set_shader_parameter(k, set[k])
@@ -116,16 +128,19 @@ static func part(p: Plan.Part) -> Array:
 
 
 ## Netze mit Blender-Materialien zu einer einzigen Fläche verbinden. parts: [[Netz, Lage]], grip: wo die Hand sitzt, dort ist alles speckig
-static func forge(k: MeshKit, parts: Array, grip := Vector3.INF, axis := Vector3.UP) -> void:
+## other: andere Zuordnung für einzelne Materialien, null lässt sie weg
+static func forge(k: MeshKit, parts: Array, grip := Vector3.INF, axis := Vector3.UP, other := {}) -> void:
 	for q: Array in parts:
 		var mesh: Mesh = q[0]
 		var at: Transform3D = q[1]
 		var names: Array = mesh.get_meta("names")
 		for s in mesh.get_surface_count():
+			if other.has(names[s]) and other[names[s]] == null:
+				continue
 			if not BLENDER.has(names[s]):
 				push_error("Craft.BLENDER kennt %s nicht" % names[s])
 				continue
-			var kind: Array = BLENDER[names[s]]
+			var kind: Array = other.get(names[s], BLENDER[names[s]])
 			var a := mesh.surface_get_arrays(s)
 			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
@@ -140,9 +155,12 @@ static func forge(k: MeshKit, parts: Array, grip := Vector3.INF, axis := Vector3
 
 
 ## Was tools/bake_craft.gd baut: Name -> MeshKit
-static func models() -> Dictionary:
+static func models(only := PackedStringArray()) -> Dictionary:
+	var skip := func(name: String) -> bool: return not only.is_empty() and not name in only
 	var out := {}
 	for name: String in ["lamp_post", "lantern"]:
+		if skip.call(name):
+			continue
 		var k := MeshKit.new()
 		if name == "lamp_post":
 			StreetLamp.post(k)
@@ -153,13 +171,56 @@ static func models() -> Dictionary:
 		var m := ToolModels.blender(key)
 		for tag: String in ["", "Spin", "Head"]:
 			var mine: Array = m.parts.filter(func(q: Array) -> bool: return q[2] == tag)
-			if mine:
+			if mine and not skip.call(ToolModels.FILES[key] + tag):
 				var k := MeshKit.new()
 				forge(k, mine, m.grip if tag == "" else Vector3.INF, m.axis)
 				ToolDetails.add(k, ToolModels.FILES[key] + tag)
 				out[ToolModels.FILES[key] + tag] = k
 	for piece: String in ["Oberarm_rechts", "Unterarm_rechts", "Faust", "Faust_Finger"]:
+		if skip.call(piece):
+			continue
 		var k := MeshKit.new()
 		forge(k, [[Robot.part(piece), Transform3D()]])
 		out[piece] = k
+	for file: String in YARD:
+		for name: String in YARD[file]:
+			if skip.call("yard/" + name):
+				continue
+			var from: Mesh = Blend.parts(file, false)[name.trim_suffix("_hell")]
+			var other := {"Spiel_Schublade": [LACQUER, 9]} if name.ends_with("_hell") else {}
+			for n: String in from.get_meta("names"):
+				if not BLENDER.has(n):
+					other[n] = null
+			var k := MeshKit.new()
+			forge(k, [[from, Transform3D()]], Vector3.INF, Vector3.UP, other)
+			_planks(k)
+			out["yard/" + name] = k
+	for q: Array in [["handcar", Handcar.body], ["handcar_wheel", Handcar.wheel], ["handcar_lever", Handcar.lever], ["steel_rack", Yard.steel_rack]]:
+		if skip.call(q[0]):
+			continue
+		var k := MeshKit.new()
+		q[1].call(k)
+		_planks(k)
+		out[q[0]] = k
 	return out
+
+
+static func _planks(k: MeshKit) -> void:
+	for i in k._u.size():
+		if roundi(k._c[i].r * 32.0) == WOOD:
+			k._u[i] *= PLANK
+
+
+## Gebackenes Netz für ein Teil aus Blender: Fläche 0 ist Craft, dahinter kommt, was Craft nicht kennt (Lampen, Schilder, Stein).
+static func yard(name: String, from: Mesh) -> Mesh:
+	var mesh: ArrayMesh = (load(DIR + "yard/" + name + ".res") as ArrayMesh).duplicate()
+	mesh.surface_set_material(0, material("yard"))
+	var names: Array = from.get_meta("names")
+	var all := ["Craft"]
+	for s in names.size():
+		if not BLENDER.has(names[s]):
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, from.surface_get_arrays(s))
+			mesh.surface_set_material(mesh.get_surface_count() - 1, from.surface_get_material(s))
+			all.append(names[s])
+	mesh.set_meta("names", all)
+	return mesh

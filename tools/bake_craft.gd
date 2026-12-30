@@ -10,17 +10,16 @@ var _dirs := PackedVector3Array()
 
 
 func _init() -> void:
-	DirAccess.make_dir_recursive_absolute(Craft.DIR)
+	DirAccess.make_dir_recursive_absolute(Craft.DIR + "yard")
 	for i in RAYS:                   # gleichmäßig auf der Halbkugel, zur Mitte hin dichter
 		var u := (i + 0.5) / RAYS
 		var a := i * 2.399963
 		_dirs.append(Vector3(cos(a) * sqrt(u), sin(a) * sqrt(u), sqrt(1.0 - u)))
 	var only := OS.get_cmdline_user_args()
-	var all := Craft.models()
+	var all := Craft.models(only)
 	for file: String in all:
-		if not only.is_empty() and not file in only:
-			continue
-		var m := Decor.lods(shade((all[file] as MeshKit).mesh(), REACH.get(file, 0.05), _dirs))
+		var big := file.begins_with("yard/") or file.begins_with("handcar") or file == "steel_rack"
+		var m := Decor.lods(shade(split(all[file], 0.24 if file == "handcar" else 0.50).mesh() if big else (all[file] as MeshKit).mesh(), REACH.get(file, 0.14 if big else 0.05), _dirs, 0.14 if big else 0.0))
 		var a := m.surface_get_arrays(0)
 		print("%s: %d Ecken, %d Dreiecke, %s" % [file, a[Mesh.ARRAY_VERTEX].size(), a[Mesh.ARRAY_INDEX].size() / 3, m.get_aabb()])
 		var err := ResourceSaver.save(m, Craft.DIR + file + ".res", ResourceSaver.FLAG_COMPRESS)
@@ -29,7 +28,31 @@ func _init() -> void:
 	quit()
 
 
-static func shade(m: ArrayMesh, reach: float, dirs: PackedVector3Array) -> ArrayMesh:
+## Teilt große Flächen, bis keine Kante länger als most ist. Sonst reicht der Schatten einer Ecke über das ganze Brett.
+static func split(k: MeshKit, most: float) -> MeshKit:
+	var out := MeshKit.new()
+	var work := []
+	for i in range(0, k._v.size(), 3):
+		work.append([[k._v[i], k._n[i], k._u[i], k._c[i]], [k._v[i + 1], k._n[i + 1], k._u[i + 1], k._c[i + 1]], [k._v[i + 2], k._n[i + 2], k._u[i + 2], k._c[i + 2]]])
+	var half := func(a: Array, b: Array) -> Array: return [(a[0] + b[0]) * 0.5, (a[1] + b[1]).normalized(), (a[2] + b[2]) * 0.5, a[3]]
+	while not work.is_empty():
+		var t: Array = work.pop_back()
+		var l := [t[0][0].distance_to(t[1][0]), t[1][0].distance_to(t[2][0]), t[2][0].distance_to(t[0][0])]
+		var e := 0 if l[0] >= l[1] and l[0] >= l[2] else 1 if l[1] >= l[2] else 2
+		if l[e] <= most:
+			for q: Array in t:
+				out.corner(q[0], q[1], q[2], q[3])
+			continue
+		var a: Array = t[e]
+		var b: Array = t[(e + 1) % 3]
+		var c: Array = t[(e + 2) % 3]
+		var m: Array = half.call(a, b)
+		work.append([a, m, c])
+		work.append([m, b, c])
+	return out
+
+
+static func shade(m: ArrayMesh, reach: float, dirs: PackedVector3Array, hidden := 0.0) -> ArrayMesh:
 	var a := m.surface_get_arrays(0)
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
@@ -53,7 +76,8 @@ static func shade(m: ArrayMesh, reach: float, dirs: PackedVector3Array) -> Array
 				if not hit.is_empty():
 					far = minf(far, from.distance_to(hit.position))
 				free += far / reach
-			mine.append(free / RAYS)
+			free /= RAYS
+			mine.append(free if free > hidden else 0.6)      # steckt in einem anderen Teil: Sonst wird die ganze Fläche bis dahin schwarz
 		out[part] = mine
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(work, parts))
 	var i := 0

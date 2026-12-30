@@ -151,32 +151,95 @@ func _glass_rack(at: Vector3) -> void:
 
 ## Regal mit Stahlträgern und dahinter ein Ständer mit Stahlplatten
 func _steel_rack(at: Vector3) -> void:
-	var frame := MeshKit.new()
-	var feet := MeshKit.new()
-	for z: float in [-0.95, 0.0, 0.95]:            # Kragarme
-		frame.box(at + Vector3(-0.32, 0.62, z), Vector3(0.09, 1.24, 0.10), Basis(), 0.008)
-		feet.box(at + Vector3(0.02, 0.05, z), Vector3(0.82, 0.10, 0.12), Basis(), 0.01)
-		for y: float in [0.40, 0.86]:
-			frame.box(at + Vector3(0.02, y, z), Vector3(0.62, 0.06, 0.07), Basis(), 0.008)
-			feet.box(at + Vector3(0.335, y + 0.03, z), Vector3(0.022, 0.12, 0.07), Basis(), 0.006)
-	for y: float in [0.24, 1.18]:
-		frame.box(at + Vector3(-0.32, y, 0), Vector3(0.05, 0.06, 1.96), Basis(), 0.008)
+	_put(Craft.mesh("steel_rack"), Craft.material("yard"), Transform3D(Basis(), at))
 	var turn := Basis(Vector3.UP, PI * 0.5)
 	for q: Array in [[0.43, -0.17], [0.43, 0.0], [0.43, 0.17], [0.89, -0.09], [0.89, 0.09], [1.05, 0.0]]:
 		_put(Panes.mesh(Site.BEAM), Panes.material(Site.BEAM), Transform3D(turn, at + Vector3(q[1], q[0], 0)))
 	_usable(Transform3D(Basis(), at + Vector3(0, 0.65, 0)), Vector3(0.85, 1.30, 2.64), "rack", Site.BEAM)
-	var p := at + Vector3(0.05, 0, 2.35)
-	for z: float in [-0.45, 0.45]:
-		feet.box(p + Vector3(0, 0.05, z), Vector3(0.70, 0.10, 0.10), Basis(), 0.01)
-		frame.box(p + Vector3(-0.26, 0.55, z), Vector3(0.06, 1.0, 0.07), Basis(Vector3.BACK, 0.12), 0.008)
-		feet.box(p + Vector3(0.31, 0.13, z), Vector3(0.05, 0.10, 0.10), Basis(), 0.008)
-	frame.box(p + Vector3(-0.31, 0.98, 0), Vector3(0.05, 0.06, 1.0), Basis(), 0.008)
+	var p := at + PLATES
 	for i in 5:
 		_put(Panes.mesh(Site.PLATE), Panes.material(Site.PLATE), Transform3D(Basis(Vector3.BACK, 0.12) * turn, p + Vector3(-0.10 + i * 0.07, 0.10, 0)))
 	_usable(Transform3D(Basis(), p + Vector3(0, 0.72, 0)), Vector3(0.80, 1.44, 1.34), "rack", Site.PLATE)
-	_put(frame.mesh(), Mats.safety())
-	_put(feet.mesh(), Mats.graphite())
 	_sign(at + Vector3(-0.15, 0, -1.50), "Steel", STEEL_TONE, PI * 0.5)
+
+
+const PLATES := Vector3(0.05, 0, 2.35)       ## hier steht der Plattenständer neben dem Regal
+
+
+## Gestell beider Regale, nur zum Backen (tools/bake_craft.gd)
+static func steel_rack(k: MeshKit) -> void:
+	var paint := Craft.tone(Craft.LACQUER, 17)
+	var dark := Craft.tone(Craft.LACQUER, 16)
+	var iron := Craft.tone(Craft.DARK, 2)
+	var beam := func(c: Vector3, long: float, axis: int, wide: float, deep: float, bas := Basis()) -> void:      # Doppel-T: zwei Flansche und ein Steg
+		var s := Vector3(wide, wide, wide)
+		s[axis] = long
+		var out := 0 if axis != 0 else 1             # Richtung, in der die Flansche auseinanderliegen
+		var web := s
+		web[out] = deep - 0.012
+		web[3 - axis - out] = 0.010
+		k.box(c, web, bas, 0.001)
+		for q: float in [-1.0, 1.0]:
+			var f := s
+			f[out] = 0.010
+			var o := Vector3.ZERO
+			o[out] = q * (deep * 0.5 - 0.005)
+			k.box(c + bas * o, f, bas, 0.002)
+	for z: float in [-0.95, 0.0, 0.95]:            # Kragarme
+		k.tone = paint
+		beam.call(Vector3(-0.32, 0.67, z), 1.14, 1, 0.09, 0.10)
+		k.tone = dark
+		beam.call(Vector3(0.02, 0.055, z), 0.82, 0, 0.12, 0.09)
+		k.tone = iron
+		k.box(Vector3(-0.32, 0.105, z), Vector3(0.18, 0.012, 0.16), Basis(), 0.002)
+		for x: float in [-0.075, 0.075]:
+			for y: float in [-0.055, 0.055]:
+				Handcar._hex(k, Vector3(-0.32 + x, 0.111, z + y), Vector3.UP, 0.009)
+		for x: float in [-0.36, 0.38]:
+			k.box(Vector3(x, 0.005, z), Vector3(0.10, 0.010, 0.18), Basis(), 0.002)
+			for q: float in [-0.075, 0.075]:
+				Handcar._hex(k, Vector3(x, 0.010, z + q), Vector3.UP, 0.008)
+		k.tone = paint
+		k.box(Vector3(-0.32, 1.246, z), Vector3(0.10, 0.008, 0.10), Basis(), 0.002)
+		for y: float in [0.40, 0.86]:
+			k.tone = paint
+			beam.call(Vector3(0.03, y, z), 0.60, 0, 0.07, 0.06)
+			k.box(Vector3(-0.263, y, z), Vector3(0.014, 0.15, 0.10), Basis(), 0.003)
+			k.box(Vector3(-0.20, y - 0.055, z), Vector3(0.14, 0.010, 0.05), Basis(Vector3.BACK, 0.65), 0.002)      # Knagge
+			k.tone = dark
+			k.box(Vector3(0.335, y + 0.03, z), Vector3(0.022, 0.12, 0.074), Basis(), 0.006)
+			k.tone = Craft.tone(Craft.RUBBER, 7)
+			k.box(Vector3(0.03, y + 0.031, z), Vector3(0.52, 0.006, 0.05), Basis(), 0.001)
+			k.tone = iron
+			for q: float in [-1.0, 1.0]:
+				for r: float in [-0.055, 0.055]:
+					Handcar._hex(k, Vector3(-0.256, y + r, z + q * 0.036), Vector3.RIGHT, 0.007)
+	k.tone = paint
+	for y: float in [0.24, 1.18]:
+		k.box(Vector3(-0.375, y, 0), Vector3(0.012, 0.07, 1.99), Basis(), 0.002)
+	k.tone = iron
+	for s: float in [-1.0, 1.0]:                    # Zugstangen über Kreuz
+		k.tube(PackedVector3Array([Vector3(-0.385, 0.28, -0.93 * s), Vector3(-0.385, 1.14, 0.93 * s)]), 0.007, 8)
+		for y: float in [0.24, 1.18]:
+			for q: float in [-0.03, 0.03]:
+				Handcar._hex(k, Vector3(-0.381, y, s * 0.95 + q), Vector3.LEFT, 0.008)
+	# Ständer für die Platten
+	for z: float in [-0.45, 0.45]:
+		k.tone = dark
+		beam.call(PLATES + Vector3(0, 0.05, z), 0.70, 0, 0.10, 0.09)
+		k.tone = paint
+		beam.call(PLATES + Vector3(-0.26, 0.55, z), 1.0, 1, 0.07, 0.06, Basis(Vector3.BACK, 0.12))
+		k.box(PLATES + Vector3(-0.27, 0.17, z), Vector3(0.10, 0.012, 0.06), Basis(Vector3.BACK, 0.9), 0.002)
+		k.tone = dark
+		k.box(PLATES + Vector3(0.31, 0.13, z), Vector3(0.05, 0.10, 0.10), Basis(), 0.008)
+		k.tone = Craft.tone(Craft.RUBBER, 7)
+		k.box(PLATES + Vector3(0.02, 0.098, z), Vector3(0.52, 0.008, 0.07), Basis(), 0.002)
+		k.tone = iron
+		for x: float in [-0.31, 0.31]:
+			Handcar._hex(k, PLATES + Vector3(x, 0.095 if x < 0.0 else 0.18, z), Vector3.UP, 0.009)
+	k.tone = paint
+	for y: float in [0.45, 0.98]:
+		k.box(PLATES + Vector3(-0.29 - (y - 0.55) * 0.12, y, 0), Vector3(0.030, 0.06, 0.90), Basis(Vector3.BACK, 0.12), 0.006)
 
 
 const STEEL_TONE := Color(0.62, 0.74, 0.88)

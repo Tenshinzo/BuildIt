@@ -431,37 +431,15 @@ func _build_car(id: int) -> void:
 	c.shape = b
 	c.position.y = Station.CAR_DECK - 0.15
 	deck.add_child(c)
-	_show(deck, _mesh("car_wood", func(k: MeshKit) -> void:
-		for i in 9:
-			k.box(Vector3(-1.51 + i * 0.3775, Station.CAR_DECK - 0.03, 0), Vector3(0.366, 0.06, 2.7), Basis(), 0.006, Vector2(i * 0.4, i * 0.9))
-		for z: float in [-0.62, 0.62]:
-			k.box(Vector3(0, Station.CAR_DECK - 0.15, z), Vector3(3.2, 0.18, 0.14), Basis(), 0.01)
-		for x: float in [0.75, 1.55]:              # Ladekasten
-			k.box(Vector3(x, Station.CAR_DECK + 0.19, 0), Vector3(0.04, 0.38, 1.5), Basis(), 0.006)
-		for z: float in [-0.75, 0.75]:
-			k.box(Vector3(1.15, Station.CAR_DECK + 0.19, z), Vector3(0.84, 0.38, 0.04), Basis(), 0.006)), Mats.build(&"offcut"))
-	_show(deck, _mesh("car_steel", func(k: MeshKit) -> void:
-		for x: float in [-1.05, 1.05]:
-			k.tube(PackedVector3Array([Vector3(x, 0.70, -0.78), Vector3(x, 0.70, 0.78)]), 0.035, 10)
-			for z: float in [-0.62, 0.62]:
-				k.box(Vector3(x, 0.70, z), Vector3(0.20, 0.16, 0.16), Basis(), 0.01)
-		for z: float in [-0.16, 0.16]:             # Bock für den Pumphebel
-			k.box(Vector3(-0.45, Station.CAR_DECK + 0.42, z), Vector3(0.10, 0.84, 0.05), Basis(), 0.008)
-		k.box(Vector3(-0.45, Station.CAR_DECK + 0.02, 0), Vector3(0.50, 0.04, 0.50), Basis(), 0.006)), Mats.graphite())
+	_show(deck, Craft.mesh("handcar"), Craft.material("yard"))
 	var wheels := []
 	for x: float in [-1.05, 1.05]:
 		for z: float in [-0.74, 0.74]:
-			wheels.append(_show(deck, _mesh("car_wheel", func(k: MeshKit) -> void:
-				k.lathe(Vector3.ZERO, [Vector2(0.0, -0.05), Vector2(0.155, -0.05), Vector2(0.17, -0.04), Vector2(0.17, 0.03), Vector2(0.0, 0.03)], 28)
-				for i in 5:
-					k.box(Basis(Vector3.UP, TAU * i / 5.0) * Vector3(0.09, 0.035, 0), Vector3(0.11, 0.02, 0.035), Basis(Vector3.UP, TAU * i / 5.0), 0.004)), Mats.dark(), Transform3D(Basis(Vector3.RIGHT, PI * 0.5 * signf(z)), Vector3(x, 0.70, z))))
+			wheels.append(_show(deck, Craft.mesh("handcar_wheel"), Craft.material("yard"), Transform3D(Basis(Vector3.RIGHT, PI * 0.5 * signf(z)), Vector3(x, 0.70, z))))
 	var lever := Node3D.new()
 	lever.position = Vector3(-0.45, Station.CAR_DECK + 0.80, 0)
 	deck.add_child(lever)
-	_show(lever, _mesh("car_lever", func(k: MeshKit) -> void:
-		k.tube(PackedVector3Array([Vector3(-0.80, 0.04, 0), Vector3(0, 0.0, 0), Vector3(0.80, 0.04, 0)]), 0.032, 10)
-		for x: float in [-0.80, 0.80]:
-			k.tube(PackedVector3Array([Vector3(x, 0.04, -0.42), Vector3(x, 0.04, 0.42)]), 0.024, 10)), Mats.safety())
+	_show(lever, Craft.mesh("handcar_lever"), Craft.material("yard"))
 	_body(deck, Vector3(-0.45, Station.CAR_DECK + 0.45, 0), Vector3(1.7, 0.95, 0.9), Yard.USE_LAYER, "lift", 0)
 	_body(deck, Vector3(1.15, Station.CAR_DECK + 0.20, 0), Vector3(0.84, 0.42, 1.54), Yard.USE_LAYER | CAR_LAYER, "thing", id)
 	_car = {"deck": deck, "lever": lever, "wheels": wheels, "x": 1.0 if site.field.lifts[0] else 0.0, "track": site.field.car_track()}
