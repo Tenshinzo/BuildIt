@@ -67,6 +67,7 @@ Godot 4.8, GDScript.
 - `addons/webrtc_native` ist [webrtc-native](https://github.com/godotengine/webrtc-native/releases/tag/1.2.2-stable) 1.2.2-stable aus `godot-extension-webrtc_native.zip` (SHA-256 laut GitHub `98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5`), übernommen aus Speed Game und auf Windows und Linux x86_64 gekürzt. Größe und CRC-32 der vier Bibliotheken stimmen mit diesem Zip überein. Die Lizenzen liegen daneben.
 
 - `scripts/craft.gd` hält Material und Farben für Werkzeug, Laternen und Geräte bereit: Ein Modell ist ein Zeichenaufruf, `shaders/craft.gdshaderinc` rechnet Muster, Abrieb und Staub. Die Modelle in `models/craft` sind gebacken, nach einer Änderung `godot --headless --path . -s tools/bake_craft.gd` laufen lassen.
+- `tools/statues` baut die beiden Ganzkörperstatuen (Körper, Haltung, Stoffsimulation, Backen), Anleitung in `tools/statues/LIESMICH.md`. Braucht nur, wer sie ändern will.
 
 Prüfungen (mit der Konsolenversion von Godot):
 
