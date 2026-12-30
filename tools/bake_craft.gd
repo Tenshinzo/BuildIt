@@ -4,7 +4,7 @@ extends SceneTree
 ## godot --headless --path . -s tools/bake_craft.gd [-- nur diese Modelle]
 
 const RAYS := 28
-const REACH := {"lamp_post": 0.25, "lantern": 0.18}      ## so weit weg darf etwas sein, das noch abdunkelt
+const REACH := {"lamp_post": 0.25, "lantern": 0.18}      ## so weit weg darf etwas sein, das noch abdunkelt, sonst 5 cm
 
 var _dirs := PackedVector3Array()
 
@@ -20,7 +20,7 @@ func _init() -> void:
 	for file: String in all:
 		if not only.is_empty() and not file in only:
 			continue
-		var m := Decor.lods(shade((all[file] as MeshKit).mesh(), REACH[file], _dirs))
+		var m := Decor.lods(shade((all[file] as MeshKit).mesh(), REACH.get(file, 0.05), _dirs))
 		var a := m.surface_get_arrays(0)
 		print("%s: %d Ecken, %d Dreiecke, %s" % [file, a[Mesh.ARRAY_VERTEX].size(), a[Mesh.ARRAY_INDEX].size() / 3, m.get_aabb()])
 		var err := ResourceSaver.save(m, Craft.DIR + file + ".res", ResourceSaver.FLAG_COMPRESS)

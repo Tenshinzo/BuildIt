@@ -25,13 +25,13 @@ func _init() -> void:
 		_build()
 	for n: Node3D in [_upper, _sleeve, _hand]:
 		add_child(n)
-	Robot._show(_upper, Robot.part("Oberarm_rechts"))
-	Robot._show(_sleeve, Robot.part("Unterarm_rechts"))
+	Robot._show(_upper, Craft.mesh("Oberarm_rechts", "arm"))
+	Robot._show(_sleeve, Craft.mesh("Unterarm_rechts", "arm"))
 	for i in STAGES:
 		_stages.append(Robot._show(self, _m.stage, Mats.bright()))
 		_rings.append(Robot._show(self, _m.ring, Mats.brass() if i == STAGES - 1 else Mats.dark()))
-	Robot._show(_hand, Robot.part("Faust"))
-	_fingers = Robot._show(_hand, Robot.part("Faust_Finger"))
+	Robot._show(_hand, Craft.mesh("Faust", "arm"))
+	_fingers = Robot._show(_hand, Craft.mesh("Faust_Finger", "arm"))
 
 
 func set_shadow(on: bool) -> void:

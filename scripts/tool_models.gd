@@ -14,6 +14,10 @@ const FILES := {
 	20: "Screwdriver", 21: "Ratchet", 22: "Powerdrill", 23: "Impact_driver", 24: "Magnet_driver",
 }
 
+## Diese Werkzeuge liegen fertig gebacken in models/craft: ein Zeichenaufruf je Teil, mit Abrieb, Staub und Aufklebern (siehe craft.gd).
+## Nach einer Änderung an der .blend-Datei tools/bake_craft.gd laufen lassen.
+const CRAFTED: Array[int] = [0, 13, 22]
+
 static var _made := {}          ## Tätigkeit * 10 + Stufe -> {parts, spin, grip, axis}, damit jede Figur dieselben Netze benutzt
 
 
@@ -23,6 +27,20 @@ static func _load(key: int) -> Dictionary:
 	if not ResourceLoader.exists("res://models/tools/%s.glb" % FILES[key]):      # noch kein eigenes Modell: eine Stufe darunter
 		_made[key] = _load(key - 1)
 		return _made[key]
+	var m := blender(key)
+	if key in CRAFTED:
+		var tags := {}
+		for q: Array in m.parts:
+			tags[q[2]] = true
+		m.parts = []
+		for tag: String in tags:
+			m.parts.append([Craft.mesh(FILES[key] + tag, "tool"), Transform3D(), tag])
+	_made[key] = m
+	return m
+
+
+## So, wie es aus Blender kommt
+static func blender(key: int) -> Dictionary:
 	var scene: Node3D = (load("res://models/tools/%s.glb" % FILES[key]) as PackedScene).instantiate()
 	var m := {"parts": [], "spin": Vector3.ZERO, "grip": Vector3.ZERO, "axis": Vector3.UP}
 	var hub: Node3D = scene.find_child("Dreht", true, false)
@@ -43,7 +61,6 @@ static func _load(key: int) -> Dictionary:
 			m.parts.append([cut[1], _inside(i, scene), "Spin" if key == 21 else "Head"])
 		m.parts.append([rest, _inside(i, hub if moving else scene), "Spin" if moving else ""])
 	scene.free()
-	_made[key] = m
 	return m
 
 

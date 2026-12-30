@@ -19,6 +19,7 @@ const GLOW := 8
 const BONE := 9
 const CLOTH := 10
 const GLASS := 11
+const LABEL := 12                ## Aufkleber und Gravur aus textures/craft/labels.webp, braucht UV
 
 ## Farben, stehen als Platz / 32 im Grün der Eckenfarbe. Nur hinten anfügen.
 const PALETTE: Array[Color] = [
@@ -26,9 +27,9 @@ const PALETTE: Array[Color] = [
 	Color(0.80, 0.79, 0.77),         # 1 Stahl
 	Color(0.27, 0.27, 0.285),        # 2 dunkler Stahl
 	Color(0.88, 0.67, 0.34),         # 3 Messing
-	Color(0.10, 0.42, 0.78),         # 4 Hämmern: Blau
-	Color(0.86, 0.33, 0.055),        # 5 Sägen: Orange
-	Color(0.46, 0.21, 0.70),         # 6 Schrauben: Violett
+	Color(0.085, 0.31, 0.56),        # 4 Hämmern: Blau
+	Color(0.72, 0.27, 0.055),        # 5 Sägen: Orange
+	Color(0.32, 0.17, 0.48),         # 6 Schrauben: Violett
 	Color(0.115, 0.12, 0.13),        # 7 Gummi und schwarzer Kunststoff
 	Color(0.50, 0.29, 0.16),         # 8 Griffholz
 	Color(0.80, 0.80, 0.77),         # 9 helles Gehäuse
@@ -42,7 +43,21 @@ const PALETTE: Array[Color] = [
 	Color(0.90, 0.42, 0.05),         # 17 Warnorange
 	Color(0.10, 0.34, 0.44),         # 18 Blau der Werkbank
 	Color(0.60, 0.13, 0.08),         # 19 Rot
+	Color(0.17, 0.09, 0.05),         # 20 Leder
+	Color(0.72, 0.50, 0.32),         # 21 helles Holz
+	Color(0.42, 0.45, 0.49),         # 22 Sägeblatt
+	Color(0.05, 0.05, 0.055),        # 23 tiefes Schwarz
 ]
+
+## Materialnamen aus Blender -> [Material, Farbe]. Was hier fehlt, bleibt, wie es in Blender eingestellt ist.
+const BLENDER := {
+	"Spiel_Stahl_dunkel": [DARK, 2], "Spiel_Stahl_hell": [STEEL, 1], "Spiel_Saegeblatt": [STEEL, 22], "Spiel_Messing": [BRASS, 3], "Spiel_Eiche": [WOOD, 8],
+	"Gehaeuse_blau": [SHELL, 4], "Gehaeuse_orange": [SHELL, 5], "Gehaeuse_violett": [SHELL, 6], "Gehaeuse_weiss": [SHELL, 9],
+	"Kunststoff_dunkel": [SHELL, 7], "Gummi": [RUBBER, 7], "Spiel_Gummi": [RUBBER, 7],
+	"Ring_blau": [LACQUER, 4], "Ring_orange": [LACQUER, 5], "Ring_violett": [LACQUER, 6],
+	"LED_gruen": [GLOW, 10], "LED_weiss": [GLOW, 11], "Glut_blau": [GLOW, 12], "Glut_orange": [GLOW, 13], "Glut_violett": [GLOW, 14], "Laserstrahl": [GLOW, 13],
+	"Figur_hell": [BONE, 15], "Leder": [CLOTH, 20], "Lack_rot": [LACQUER, 19],
+}
 
 static var _mats := {}
 static var _meshes := {}
@@ -65,8 +80,10 @@ static func material(kind := "tool", reveal := false, act := 0) -> ShaderMateria
 		var all := PALETTE.duplicate()
 		all.resize(24)
 		m.set_shader_parameter("palette", all)
+		m.set_shader_parameter("labels", load("res://textures/craft/labels.webp"))
 		var set: Dictionary = {
-			"tool": {},
+			"tool": {"stain": 0.45, "dirt": 0.75, "used": 0.85},
+			"arm": {"grain": 5.0, "used": 0.8, "dirt": 0.7, "stain": 0.6},
 			# Der Pfahl liegt im Bauplan entlang seiner x-Achse
 			"post": {"grain": 2.2, "dirt": 0.75, "used": 0.45, "foot": 0.16, "up": Vector4(1, 0, 0, Plan.GIRDER.x * 0.5 - Plan.DEEP)},
 			"lantern": {"grain": 2.6, "dirt": 0.6, "used": 0.40},
@@ -80,9 +97,12 @@ static func material(kind := "tool", reveal := false, act := 0) -> ShaderMateria
 
 
 ## Fertig gebackenes Modell samt Fernstufen
-static func mesh(name: String) -> Mesh:
+## kind: Dieses Material gehört fest zum Netz, sonst setzt es, wer das Netz zeigt.
+static func mesh(name: String, kind := "") -> Mesh:
 	if not _meshes.has(name):
 		_meshes[name] = load(DIR + name + ".res")
+		if kind:
+			(_meshes[name] as Mesh).surface_set_material(0, material(kind))
 	return _meshes[name]
 
 
@@ -95,6 +115,30 @@ static func part(p: Plan.Part) -> Array:
 	return []
 
 
+## Netze mit Blender-Materialien zu einer einzigen Fläche verbinden. parts: [[Netz, Lage]], grip: wo die Hand sitzt, dort ist alles speckig
+static func forge(k: MeshKit, parts: Array, grip := Vector3.INF, axis := Vector3.UP) -> void:
+	for q: Array in parts:
+		var mesh: Mesh = q[0]
+		var at: Transform3D = q[1]
+		var names: Array = mesh.get_meta("names")
+		for s in mesh.get_surface_count():
+			if not BLENDER.has(names[s]):
+				push_error("Craft.BLENDER kennt %s nicht" % names[s])
+				continue
+			var kind: Array = BLENDER[names[s]]
+			var a := mesh.surface_get_arrays(s)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+			var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] else PackedVector2Array()
+			for i: int in a[Mesh.ARRAY_INDEX]:
+				var p := at * v[i]
+				var held := 0.0
+				if grip != Vector3.INF:
+					var d := p - grip
+					held = smoothstep(0.085, 0.045, absf(d.dot(axis))) * smoothstep(0.075, 0.045, (d - axis * d.dot(axis)).length())
+				k.corner(p, (at.basis * n[i]).normalized(), u[i] if u else Vector2.ZERO, tone(kind[0], kind[1], held))
+
+
 ## Was tools/bake_craft.gd baut: Name -> MeshKit
 static func models() -> Dictionary:
 	var out := {}
@@ -105,4 +149,17 @@ static func models() -> Dictionary:
 		else:
 			StreetLamp.head(k, Station.LANTERN)
 		out[name] = k
+	for key: int in ToolModels.CRAFTED:
+		var m := ToolModels.blender(key)
+		for tag: String in ["", "Spin", "Head"]:
+			var mine: Array = m.parts.filter(func(q: Array) -> bool: return q[2] == tag)
+			if mine:
+				var k := MeshKit.new()
+				forge(k, mine, m.grip if tag == "" else Vector3.INF, m.axis)
+				ToolDetails.add(k, ToolModels.FILES[key] + tag)
+				out[ToolModels.FILES[key] + tag] = k
+	for piece: String in ["Oberarm_rechts", "Unterarm_rechts", "Faust", "Faust_Finger"]:
+		var k := MeshKit.new()
+		forge(k, [[Robot.part(piece), Transform3D()]])
+		out[piece] = k
 	return out

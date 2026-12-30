@@ -11,10 +11,12 @@ uniform sampler2D brushed : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D paint : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D wood_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D wood_n : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D labels : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 palette[24] : source_color;
 uniform float grain = 6.0;       // wie fein die Strukturen sind: Handwerkzeug 6, Laternen 1,6
 uniform float dirt = 0.5;        // Staub in Winkeln und auf allem, was nach oben zeigt
 uniform float used = 0.6;        // blanke Kanten und Kratzer
+uniform float stain = 1.0;       // Anlauffarben und Flecken auf blankem Stahl und Messing
 uniform float foot = 0.0;        // unten kommt Spritzwasser dazu, Höhe in Metern
 uniform vec4 up = vec4(0.0, 1.0, 0.0, 0.0);   // wo im Modell oben ist, w: Höhe des Nullpunkts über dem Boden
 
@@ -34,7 +36,10 @@ void fragment() {
 	if (front < 0.0) discard;
 #endif
 	int id = int(round(info.r * 32.0));
-	vec3 tint = palette[int(round(info.g * 32.0))];
+	int slot = int(round(info.g * 32.0));
+	vec3 tint = palette[slot];
+	bool label = id == 12;
+	if (label) id = slot == 1 ? 1 : slot == 2 ? 2 : 4;
 	vec3 n0 = normalize(nor);
 	vec3 an = abs(n0);
 	vec3 dx = dFdx(pos);
@@ -73,7 +78,7 @@ void fragment() {
 	if (id == 1 || id == 3) {        // blanker Stahl, Messing
 		vec4 d = textureGrad(brushed, uv * 1.4, ux * 1.4, uy * 1.4);
 		n = normalize(n0 + (t * (d.x * 2.0 - 1.0) - b * (d.y * 2.0 - 1.0)) * 0.45);
-		float k = clamp(d.a * 0.50 + big.a * 0.30 + (1.0 - open) * 0.80 - edge * 0.5 - 0.05, 0.0, 1.0);
+		float k = clamp((d.a * 0.50 + big.a * 0.30) * stain + (1.0 - open) * 0.80 - edge * 0.5 - 0.05, 0.0, 1.0);
 		vec3 old = id == 1 ? tint * vec3(0.42, 0.34, 0.27) : tint * vec3(0.34, 0.31, 0.32);
 		color = mix(tint, old, k);
 		metal = mix(1.0, 0.55, k);
@@ -96,15 +101,16 @@ void fragment() {
 	} else if (id == 4 || id == 9) { // Kunststoff mit Narbung, 9: glatter und heller, die Knochen der Robos
 		vec4 d = textureGrad(cast, uv * 5.5, ux * 5.5, uy * 5.5);
 		vec4 e = textureGrad(paint, uv * 0.55, ux * 0.55, uy * 0.55);
-		n = normalize(n0 + (t * (d.x * 2.0 - 1.0) - b * (d.y * 2.0 - 1.0)) * (id == 4 ? 0.30 : 0.12) * (1.0 - edge * 0.7));
+		n = normalize(n0 + (t * (d.x * 2.0 - 1.0) - b * (d.y * 2.0 - 1.0)) * (id == 4 ? 0.55 : 0.20) * (1.0 - edge * 0.7));
 		color = tint * mix(0.90, 1.06, d.b);
 		rough = (id == 4 ? 0.47 : 0.36) + d.b * 0.14 + (e.b - 0.4) * 0.2;
 		// Kanten sind blankgerieben und heller, dazu feine Schrammen
 		float rub = clamp(edge * used * (0.35 + big.b), 0.0, 1.0);
 		color = mix(color, color * 1.28 + 0.030, rub * 0.75);
 		rough = mix(rough, 0.33, rub * 0.7);
-		float scuff = smoothstep(0.52, 0.80, e.a * 0.6 + big.a * 0.45) * used;
-		color = mix(color, color * 0.80 + 0.016, scuff * 0.45);
+		float scuff = smoothstep(0.42, 0.74, e.a * 0.6 + big.a * 0.45) * used;
+		color = mix(color, color * 0.66 + 0.018, scuff * 0.65);
+		color *= mix(1.0, 0.80 + 0.4 * big.b, 0.7);
 		rough = mix(rough, 0.66, scuff * 0.6);
 	} else if (id == 5) {            // Gummi und weicher Griff
 		vec4 d = textureGrad(cast, uv * 7.0, ux * 7.0, uy * 7.0);
@@ -171,6 +177,13 @@ void fragment() {
 		rough = 0.05;
 		shine = 0.8;
 		hold = 0.35;
+	}
+	if (label) {                     // Aufkleber, wo er durchsichtig ist, bleibt das Gehäuse. Auf Stahl ist es eingeschlagen.
+		vec4 l = texture(labels, UV);
+		float ink = l.a * (1.0 - 0.8 * used * smoothstep(0.60, 0.72, textureGrad(paint, uv * 0.9, ux * 0.9, uy * 0.9).a * 0.55 + big.a * 0.40));
+		color = mix(color, id == 4 ? l.rgb : color * 0.12, ink);
+		rough = mix(rough, id == 4 ? 0.36 : 0.75, ink);
+		metal *= 1.0 - ink;
 	}
 	// Staub in Winkeln und auf dem, was nach oben zeigt, dazu dunkler Schmutz in engen Fugen
 	vec4 m = textureGrad(cast, uv * 0.45, ux * 0.45, uy * 0.45);
