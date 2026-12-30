@@ -206,10 +206,12 @@ static func models(only := PackedStringArray()) -> Dictionary:
 			var from: Mesh = Blend.parts(file, false)[name.trim_suffix("_hell")]
 			var other := {"Spiel_Schublade": [LACQUER, 9]} if name.ends_with("_hell") else {}
 			for n: String in from.get_meta("names"):
-				if not BLENDER.has(n):
+				if not BLENDER.has(n) or (YardParts.KEEP.has(name) and not n in YardParts.KEEP[name]):
 					other[n] = null
 			var k := MeshKit.new()
 			forge(k, [[from, Transform3D()]], Vector3.INF, Vector3.UP, other)
+			YardParts.add(k, name)
+			ToolDetails.add(k, name)
 			_planks(k)
 			out["yard/" + name] = k
 	for q: Array in [["handcar", Handcar.body], ["handcar_wheel", Handcar.wheel], ["handcar_lever", Handcar.lever], ["steel_rack", Yard.steel_rack]]:
