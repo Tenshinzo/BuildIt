@@ -18,6 +18,11 @@ uniform float vary = 0.12;          // Farbunterschied von Teil zu Teil
 uniform bool carried = false;       // bewegt sich: Zufall nicht aus dem Ort ableiten
 uniform vec3 base : source_color = vec3(1.0);   // Grundfarbe moderner, gleichmäßiger Oberflächen
 uniform float calm = 0.0;           // wie stark sie die Farbe der Textur ersetzt, die Helligkeitszeichnung bleibt
+uniform bool packed = false;        // neue Oberflächen: zwei Texturen statt vier, siehe tools/surface_textures.py
+uniform bool colored = true;        // gepackt und mit eigener Farbtextur, sonst zählt nur base
+uniform float lum = 0.13;           // mittlere Helligkeit der Farbtextur
+uniform float draw = 0.45;          // wie deutlich ihre Zeichnung unter der Grundfarbe bleibt
+uniform float chip = 0.0;           // hell abgestoßene Kanten
 uniform vec3 edge_color : source_color = vec3(0.16, 0.72, 1.0);
 
 varying vec3 lp;
@@ -47,7 +52,40 @@ void fragment() {
 #endif
 	vec3 N = normalize(ln);
 	vec3 a; vec3 o; vec3 n; float m;
-	if (triplanar) {
+	if (packed) {
+		vec3 dx = dFdx(lp), dy = dFdy(lp);
+		vec2 uv, ux, uy;
+		vec3 T, B;
+		if (triplanar) {      // eine Seite statt dreier: Bauteile sind fast überall eben
+			vec3 q = lp + part * 7.0, w = abs(N);
+			if (w.x > w.y && w.x > w.z) { uv = q.zy; ux = dx.zy; uy = dy.zy; T = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0); }
+			else if (w.y > w.z) { uv = q.xz; ux = dx.xz; uy = dy.xz; T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 0.0, 1.0); }
+			else { uv = q.xy; ux = dx.xy; uy = dy.xy; T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 1.0, 0.0); }
+			uv *= scale; ux *= scale; uy *= scale;
+		} else {
+			uv = UV * scale + part.xy; ux = dFdx(uv); uy = dFdy(uv);
+			vec3 r1 = cross(dy, N), r2 = cross(N, dx);
+			T = r1 * ux.x + r2 * uy.x; B = r1 * ux.y + r2 * uy.y;
+			float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-14));
+			T *= im; B *= im;
+		}
+		vec4 s = textureGrad(tex_normal, uv, ux, uy);
+		vec4 c = colored ? textureGrad(tex_albedo, uv, ux, uy) : vec4(base, 1.0);
+		vec2 t = (s.xy * 2.0 - 1.0) * normal_strength;
+		n = normalize(N + T * t.x - B * t.y);
+		a = c.rgb;
+		o = vec3(c.a, s.b, 0.0);
+		m = 0.0;
+		if (calm > 0.0) {
+			float l = colored ? dot(a, vec3(0.30, 0.59, 0.11)) / lum : 0.70 + 0.6 * s.b;
+			a = mix(colored ? a : base, base * max(mix(1.0, l, draw), 0.15), calm);
+		}
+		if (chip > 0.0) {     // Wölbung aus dem Nachbarpixel: An Kanten ist Stein ausgebrochen, Lack abgerieben
+			float bend = (dot(dFdx(N), dx) + dot(dFdy(N), dy)) / max(dot(dx, dx) + dot(dy, dy), 1e-10);
+			float worn = smoothstep(12.0, 45.0, bend) * smoothstep(0.012, 0.004, max(length(dx), length(dy))) * smoothstep(0.35, 0.65, s.a);
+			a = mix(a, a * 1.35 + 0.02, worn * chip);
+		}
+	} else if (triplanar) {
 		vec3 q = lp + part * 7.0;
 		vec3 w = pow(abs(N), vec3(6.0));
 		w /= w.x + w.y + w.z;
@@ -68,7 +106,7 @@ void fragment() {
 		float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
 		n = normalize(N + (T * t.x - B * t.y) * im);
 	}
-	if (calm > 0.0) {
+	if (calm > 0.0 && !packed) {
 		const vec3 LUM = vec3(0.30, 0.59, 0.11);
 		float mid = dot(textureLod(tex_albedo, vec2(0.5), 12.0).rgb, LUM);
 		a = mix(a, base * mix(1.0, dot(a, LUM) / max(mid, 0.01), 0.45), calm);
@@ -78,7 +116,7 @@ void fragment() {
 	if (COLOR.a < 0.95) {
 		const vec3 LUMA = vec3(0.30, 0.59, 0.11);
 		vec3 c = pow(COLOR.rgb, vec3(2.2));
-		float g = dot(a, LUMA) / max(dot(triplanar || calm <= 0.0 ? base : textureLod(tex_albedo, vec2(0.5), 12.0).rgb, LUMA), 0.01);
+		float g = dot(a, LUMA) / (triplanar || calm <= 0.0 ? max(dot(base, LUMA), 0.01) : packed ? 0.068 : max(dot(textureLod(tex_albedo, vec2(0.5), 12.0).rgb, LUMA), 0.01));
 		if (COLOR.a > 0.70) { a = c * mix(1.0, g, 0.9); polish = 0.85; }
 		else if (COLOR.a > 0.50) { a = c * mix(1.0, g, 0.12); n = normalize(mix(N, n, 0.30)); polish = 0.55; }
 		else if (COLOR.a > 0.30) {

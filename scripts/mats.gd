@@ -6,23 +6,27 @@ const TONES: Array[Color] = [Color(0.16, 0.62, 1.0), Color(1.0, 0.50, 0.10), Col
 
 ## Bauteil-Material -> [Textur, Einstellungen]. Farbe und Muster hängen bei oak und stone vom Ort ab, damit jedes
 ## Teil anders aussieht. Was sich bewegt, braucht offcut (Holz) oder rubble (Stein), sonst rutscht die Textur.
+## rock, veneer, shale und cast sind gepackt und brauchen zwei Zugriffe (cast einen), die übrigen bis zu zwölf.
 const BUILD := {
-	&"stone": ["plain", {"scale": 0.7, "normal_strength": 0.7, "base": Color(0.66, 0.68, 0.70), "calm": 0.8, "rough_mul": 1.05, "age": 0.2, "vary": 0.07}],
-	&"plaster": ["plain", {"scale": 0.45, "base": Color(0.93, 0.93, 0.91), "calm": 0.92, "rough_mul": 1.1, "normal_strength": 0.4, "vary": 0.01, "age": 0.06}],
-	&"oak": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "vary": 0.10}],
-	&"offcut": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "vary": 0.0, "carried": true}],
-	&"rubble": ["plain", {"scale": 0.7, "normal_strength": 0.7, "base": Color(0.66, 0.68, 0.70), "calm": 0.8, "rough_mul": 1.05, "vary": 0.0, "carried": true}],
-	&"walnut": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.43, 0.29, 0.19), "calm": 0.62, "rough_mul": 0.8, "vary": 0.08}],
-	&"mahogany": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.55, 0.29, 0.19), "calm": 0.70, "rough_mul": 0.7, "vary": 0.06}],
-	&"maple": ["oak", {"triplanar": false, "scale": 0.8, "base": Color(0.90, 0.75, 0.54), "calm": 0.80, "rough_mul": 0.8, "vary": 0.06}],
-	&"limestone": ["plain", {"scale": 0.7, "normal_strength": 0.7, "base": Color(0.83, 0.77, 0.66), "calm": 0.8, "rough_mul": 1.0, "vary": 0.07}],
-	&"steel": ["plain", {"scale": 0.8, "base": Color(0.30, 0.345, 0.40), "calm": 0.95, "rough_mul": 0.62, "normal_strength": 0.35, "vary": 0.05, "age": 0.04}],
-	&"iron": ["plain", {"scale": 0.8, "base": Color(0.115, 0.13, 0.145), "calm": 0.96, "rough_mul": 0.6, "normal_strength": 0.3, "vary": 0.03, "age": 0.04}],
+	&"stone": ["rock", {"scale": 0.8, "normal_strength": 0.9, "base": Color(0.66, 0.68, 0.70), "calm": 0.86, "draw": 0.75, "chip": 0.7, "rough_mul": 1.0, "age": 0.2, "vary": 0.07}],
+	&"plaster": ["rock", {"scale": 0.6, "base": Color(0.93, 0.93, 0.91), "calm": 0.97, "draw": 0.12, "rough_mul": 1.05, "normal_strength": 0.28, "vary": 0.01, "age": 0.06}],
+	&"oak": ["veneer", {"triplanar": false, "scale": 0.8, "normal_strength": 1.6, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "draw": 1.3, "rough_mul": 1.2, "vary": 0.10}],
+	&"offcut": ["veneer", {"triplanar": false, "scale": 0.8, "normal_strength": 1.6, "base": Color(0.80, 0.62, 0.42), "calm": 0.72, "draw": 1.3, "rough_mul": 1.2, "vary": 0.0, "carried": true}],
+	&"rubble": ["rock", {"scale": 0.8, "normal_strength": 0.9, "base": Color(0.66, 0.68, 0.70), "calm": 0.86, "draw": 0.75, "rough_mul": 1.0, "vary": 0.0, "carried": true}],
+	&"walnut": ["veneer", {"triplanar": false, "scale": 0.8, "normal_strength": 1.4, "base": Color(0.34, 0.215, 0.135), "calm": 0.90, "draw": 1.5, "rough_mul": 0.95, "vary": 0.08}],
+	&"mahogany": ["veneer", {"triplanar": false, "scale": 0.8, "normal_strength": 1.4, "base": Color(0.50, 0.25, 0.16), "calm": 0.92, "draw": 1.4, "rough_mul": 0.85, "vary": 0.06}],
+	&"maple": ["veneer", {"triplanar": false, "scale": 0.8, "normal_strength": 1.2, "base": Color(0.90, 0.75, 0.54), "calm": 0.85, "draw": 1.0, "rough_mul": 0.95, "vary": 0.06}],
+	&"limestone": ["rock", {"scale": 0.8, "normal_strength": 0.75, "base": Color(0.83, 0.77, 0.66), "calm": 0.88, "draw": 0.65, "chip": 0.6, "rough_mul": 0.95, "vary": 0.07}],
+	&"steel": ["cast", {"scale": 1.6, "base": Color(0.30, 0.345, 0.40), "calm": 0.9, "draw": 0.6, "chip": 0.8, "rough_mul": 0.80, "normal_strength": 0.30, "vary": 0.05, "age": 0.04}],
+	&"iron": ["cast", {"scale": 1.6, "base": Color(0.115, 0.13, 0.145), "calm": 0.9, "draw": 0.3, "chip": 0.9, "rough_mul": 0.80, "normal_strength": 0.3, "vary": 0.03, "age": 0.04}],
 	&"gravel": ["gravel", {"scale": 0.625, "normal_strength": 1.4, "tint": Color(1.18, 1.17, 1.15), "age": 0.15, "vary": 0.05}],
-	&"pebble": ["plain", {"scale": 1.6, "normal_strength": 1.0, "base": Color(0.40, 0.385, 0.365), "calm": 0.55, "rough_mul": 1.1, "age": 0.15, "vary": 0.16}],
-	&"slate": ["plain", {"scale": 0.9, "base": Color(0.20, 0.215, 0.24), "calm": 0.95, "rough_mul": 0.9, "normal_strength": 0.5, "vary": 0.12, "age": 0.05}],
-	&"slate_plain": ["plain", {"scale": 1.0, "base": Color(0.14, 0.15, 0.17), "calm": 1.0, "rough_mul": 0.7, "normal_strength": 0.2, "age": 0.05}],
+	&"pebble": ["rock", {"scale": 1.6, "normal_strength": 1.0, "base": Color(0.40, 0.385, 0.365), "calm": 0.8, "draw": 1.0, "rough_mul": 1.1, "age": 0.15, "vary": 0.16}],
+	&"slate": ["shale", {"scale": 1.1, "base": Color(0.20, 0.215, 0.24), "calm": 0.93, "draw": 0.8, "chip": 0.5, "rough_mul": 0.80, "normal_strength": 0.8, "vary": 0.12, "age": 0.05}],
+	&"slate_plain": ["shale", {"scale": 1.0, "base": Color(0.14, 0.15, 0.17), "calm": 1.0, "draw": 0.4, "rough_mul": 0.7, "normal_strength": 0.3, "age": 0.05}],
 }
+
+## Gepackte Texturen (tools/surface_textures.py) und ihre mittlere Helligkeit, 0: ohne Farbtextur
+const PACKED := {"rock": 0.127, "veneer": 0.245, "shale": 0.055, "cast": 0.0}
 
 ## Oberflächen, die ein Modell selbst mitbringt (MeshKit.tone). So hat ein einziges Teil mehrere Hölzer, Lack und Messing
 ## und braucht trotzdem nur einen Zeichenaufruf. Der Alphawert sagt dem Shader, was es ist.
@@ -54,9 +58,17 @@ static func tex(name: String) -> Texture2D:
 static func pbr(name: String, opts := {}, reveal := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/%s.gdshader" % ("pbr_reveal" if reveal else "pbr"))
-	m.set_shader_parameter("tex_albedo", tex(name + "_a"))
-	m.set_shader_parameter("tex_normal", tex(name + "_n"))
-	m.set_shader_parameter("tex_orm", tex(name + "_o"))
+	if PACKED.has(name):
+		m.set_shader_parameter("packed", true)
+		m.set_shader_parameter("tex_normal", tex("train/cast" if name == "cast" else "build/%s_s" % name))
+		m.set_shader_parameter("colored", PACKED[name] > 0.0)
+		if PACKED[name] > 0.0:
+			m.set_shader_parameter("tex_albedo", tex("build/%s_c" % name))
+			m.set_shader_parameter("lum", PACKED[name])
+	else:
+		m.set_shader_parameter("tex_albedo", tex(name + "_a"))
+		m.set_shader_parameter("tex_normal", tex(name + "_n"))
+		m.set_shader_parameter("tex_orm", tex(name + "_o"))
 	if name == "iron":
 		m.set_shader_parameter("tex_metal", tex("iron_m"))
 	for k: String in opts:
