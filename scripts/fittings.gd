@@ -26,7 +26,6 @@ static func shape(m: MeshKit, p: Plan.Part) -> bool:
 		&"archpost": _arch_post(m, v)
 		&"dial": _dial(m, v)
 		&"lamp": _lamp(m, v)
-		&"lantern": _lantern(m, v)
 		&"tiles": _tiles(m, v)
 		&"entablature": _entablature(m, v)
 		&"gateleaf": _leaf(m, v)
@@ -663,28 +662,6 @@ static func _lamp(m: MeshKit, v: Vector3) -> void:
 	var h := v * 0.5
 	m.frame(Rect2(-h.x, -h.y, v.x, v.y), [Vector2(0, -h.z), Vector2(0, h.z - 0.016), Vector2(0.010, h.z - 0.010), Vector2(0.018, h.z), Vector2(0.024, h.z)])
 	m.face(Rect2(-h.x, -h.y, v.x, v.y).grow(-0.024), h.z)
-
-
-## Straßenlaterne: Hülse über dem Pfahl, Kelch, vier geschwungene Streben um die Glaskugel, Haube mit Spitze
-static func _lantern(m: MeshKit, v: Vector3) -> void:
-	var y := -v.y * 0.5
-	m.box(Vector3(0, y + 0.045, 0), Vector3(0.17, 0.09, 0.17), Basis(), 0.012)
-	m.lathe(Vector3(0, y, 0), [Vector2(0.095, 0.085), Vector2(0.098, 0.100), Vector2(0.060, 0.118), Vector2(0.040, 0.150), Vector2(0.036, 0.190), Vector2(0.052, 0.200), Vector2(0.052, 0.214), Vector2(0.040, 0.224), Vector2(0.070, 0.250), Vector2(0.112, 0.272), Vector2(0.118, 0.290), Vector2(0.0, 0.292)], 28)
-	for i in 4:
-		var b := Basis(Vector3.UP, PI * (0.25 + 0.5 * i))
-		var bar := PackedVector3Array()
-		for k in 9:
-			var u := k / 8.0
-			bar.append(b * Vector3(lerpf(0.108, 0.140, u) + 0.028 * sin(u * PI), y + 0.285 + u * 0.290, 0))
-		m.tube(bar, 0.0075, 8)
-		var curl := PackedVector3Array()
-		for k in 14:                 # Ranke unter dem Kelch
-			var a := k / 13.0 * TAU * 0.80
-			var r := 0.040 * (1.0 - k / 13.0 * 0.65)
-			curl.append(b * Vector3(0.078 + cos(a + 2.4) * r, y + 0.190 + sin(a + 2.4) * r, 0))
-		m.tube(curl, 0.0050, 6)
-	m.lathe(Vector3(0, y, 0), [Vector2(0.130, 0.568), Vector2(0.172, 0.570), Vector2(0.178, 0.582), Vector2(0.170, 0.594), Vector2(0.148, 0.604), Vector2(0.136, 0.634), Vector2(0.096, 0.672), Vector2(0.050, 0.692), Vector2(0.032, 0.700), Vector2(0.034, 0.716), Vector2(0.018, 0.728), Vector2(0.014, 0.744), Vector2(0.022, 0.758), Vector2(0.014, 0.776), Vector2(0.0, 0.800)], 32)
-	m.lathe(Vector3(0, y, 0), [Vector2(0.0, 0.575), Vector2(0.135, 0.569)], 32)
 
 
 ## Glas und Licht der fertigen Laterne. Was in der Gruppe "night" ist, schaltet gear.gd am Abend ein.

@@ -8,6 +8,9 @@ static var _cache := {}
 ## holo: ohne den Mörtelkern, der im durchsichtigen Hologramm stören würde
 ## layer: nur diese Lage, wenn das Teil mit jedem Sägegang wächst (Bank, Geländer). -1: alles
 static func body(p: Plan.Part, holo := false, layer := -1) -> Mesh:
+	var made := Craft.part(p)
+	if made:
+		return Craft.mesh(made[0])
 	var varied := p.shape == &"stone" or p.shape == &"slates"
 	holo = p.shape == &"stone" and holo
 	var flush := p.shape == &"stone" and not p.cuts.is_empty()      # an einer Schnittfläche steht kein Mörtel über
