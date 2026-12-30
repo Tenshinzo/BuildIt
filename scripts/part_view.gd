@@ -57,7 +57,7 @@ func setup(p: Plan.Part, s: Site) -> void:
 		elif cut:
 			_stubs.append({"step": i, "real": _stub(p.cut_of(i)), "holo": _stub(p.cut_of(i), Mats.holo())})
 
-	if p.shape in [&"gable", &"gablewall", &"birdfront", &"birdback"]:
+	if p.shape in [&"gable", &"gablewall", &"birdfront", &"birdback", &"ridge", &"ridgesheet"]:
 		_shape.shape = mesh.create_convex_shape()
 	else:
 		var b := BoxShape3D.new()
@@ -717,6 +717,13 @@ func _stand_kit(kit: Node3D) -> void:
 	if not is_instance_valid(kit) or not is_inside_tree():
 		return
 	var x := part.xform
+	if part.stage == Station.STEEL and site.plan.kind == Plan.STATION:       # auf dem Dach steht es mitten auf der Platte
+		var up := x.basis.z if part.shape == &"sheet" else x.basis.y
+		var on := x.origin + up * part.size.z * 0.5 if part.shape == &"sheet" else x * Vector3(0, 0.042, 0)
+		kit.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, 0.6), on)
+		kit.visible = _kit_out
+		kit.reset_physics_interpolation()
+		return
 	var wide := (x.basis.x * part.size.x).abs() * 0.5 + (x.basis.y * part.size.y).abs() * 0.5 + (x.basis.z * part.size.z).abs() * 0.5
 	var at := x.origin
 	if wide.y > 0.1 or at.y < 1.0:       # steht oder liegt am Boden, sonst direkt darunter

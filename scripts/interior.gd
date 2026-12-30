@@ -3,7 +3,7 @@ extends RefCounted
 ## Der Innenausbau des Empfangsgebäudes: in der Mitte die Halle von Tor zu Tor, nach vorn der Wartesaal mit Café, nach hinten der Fahrkartensaal.
 ## Alles steht auf dem Hallenboden und ist von dort zu erreichen. Maße wie in Station, im Levelplan.
 
-const STAGE := 5
+const STAGE := 6
 const WALLS: Array[float] = [11.2, 22.8]         ## Mitte der beiden Zwischenwände in z
 const DEEP := 0.36                               ## so dick sind sie
 const COURSE := 0.80

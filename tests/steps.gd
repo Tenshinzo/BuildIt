@@ -14,7 +14,7 @@ func _ready() -> void:
 	await _wait(0.5)
 	var f := s.field
 	f.things[900] = {"kind": Field.CRATE, "by": 0, "at": Transform3D(Basis(), Station.TO * Vector3(-7, 0, 20)), "bag": [1, 0, 0], "auto": true}
-	_raise(func(q: Plan.Part) -> bool: return q.label not in ["Gable", "Ceiling beam", "Rafter", "Purlin", "Slate field", "Ridge cap"])
+	_raise(func(q: Plan.Part) -> bool: return q.label not in ["Gable", "Ceiling beam", "Rafter", "Purlin", "Roof boarding", "Eaves board", "Ridge boards"] and q.stage != Station.STEEL)
 	await _wait(0.5)
 	check(is_equal_approx(f.things[900].at.origin.y, Station.TOP), "Kiste steht auf dem neuen Boden")
 	f.things.erase(900)
@@ -58,6 +58,21 @@ func _ready() -> void:
 		f.changed.emit()
 		await _wait(0.2)
 	await _doors()
+	# Stahldach: mit einem Träger in den Händen über die Treppentürme auf die Bahnsteigdächer, vom Gerüst auf das Gebäudedach
+	_raise(func(q: Plan.Part) -> bool: return q.stage < Station.STEEL)
+	await _wait(0.5)
+	game.arrival.running = false
+	await _wait(1.0)
+	check(s.stage == Station.STEEL and game.yard._scaffold != null, "Gerüst steht zum Stahldach wieder")
+	check(s.pane_take(1, Site.BEAM), "Träger in den Händen")
+	for t: Vector3 in Station.TOWERS:
+		await _put(Station.TO * Vector3(t.x + t.y * 5.4, 0, t.z) + Vector3.UP * (Station.TOP + 0.02))
+		for x: float in [0.6, -2.0]:
+			await walk(Station.TO * Vector3(t.x + t.y * x, 0, t.z), 0.4, 9.0)
+		var p: Vector3 = game.player.global_position
+		var goal := Station.TO * Vector3(t.x - t.y * 2.0, 0, t.z)
+		check(Vector2(p.x - goal.x, p.z - goal.z).length() < 0.8 and p.y > 3.2, "Treppenturm %s, Höhe %.2f, Rest %.2f" % [t, p.y, Vector2(p.x - goal.x, p.z - goal.z).length()])
+	s.pane_return(1)
 	var last: int = s.plan.parts.filter(func(q: Plan.Part) -> bool: return q.stage == Interior.STAGE)[-1].id           # die letzte Lampe fehlt, sonst öffnet sich die Abschlusstafel
 	_raise(func(q: Plan.Part) -> bool: return q.id != last)
 	await _wait(0.5)

@@ -766,8 +766,13 @@ func _stage_look(stage: int) -> void:
 	if sandbox:
 		return
 	if plan.kind == Plan.STATION:
-		if stage == 1 and site.scaffold():
-			yard.raise_scaffold(true)
+		if stage in [1, Station.STEEL - 1] and site.scaffold():
+			yard.raise_scaffold(true, stage == Station.STEEL - 1)
+		elif stage == Station.STEEL:
+			yard.drop_scaffold()
+			for v: PartView in views:            # den Schatten wirft längst das schlichte Dach
+				if v.part.stage == stage:
+					v.hide_shadow()
 		elif stage == 2:
 			yard.drop_scaffold()
 			Station.close_shell(_house, views)

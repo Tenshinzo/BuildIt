@@ -156,7 +156,7 @@ func _crates(plan: Plan) -> void:
 ## Die Texte der Werkzeuge nennen das Tempo gegenüber der Stufe davor.
 ## Stoßwelle und Kettenimpuls erreichen auch große Platten, deren Mitten weiter als 1,5 m auseinander liegen.
 func _shock() -> void:
-	for q: Array in [[Plan.STATION, "Slate field"], [Plan.STATION, "Ridge cap"], [Plan.STATION, "Floor slab"], [Plan.HOUSE, "Slate tiles"], [Plan.HOUSE, "Ridge cap"]]:
+	for q: Array in [[Plan.STATION, "Floor slab"], [Plan.HOUSE, "Slate tiles"], [Plan.HOUSE, "Ridge cap"]]:
 		var s := Site.new(Plan.new(q[0]))
 		s.join(1)
 		s.players[1].bag[Plan.HAMMER] = 50
