@@ -60,12 +60,12 @@ func _ready() -> void:
 				await get_tree().physics_frame
 			if not _climb():
 				bad += 1
+		if wide and high and s.stage != 2:           # das Gerüst ist wieder weg, danach kommen erst die übrigen Gleise
+			for i in 20:
+				await get_tree().physics_frame
+			high = false
+			layout = -1
 		if wide and s.stage == Interior.STAGE:       # die ganze Halle, vom Platz hinter dem Gebäude aus
-			if high:
-				for i in 20:
-					await get_tree().physics_frame
-				high = false
-				layout = -1
 			middle = Station.TO * Vector3(-7.5, 0, 17)
 			across = Rect2i(-30, -64, 61, 129)
 			if layout < 0 or checked % 10 == 0:
