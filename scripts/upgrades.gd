@@ -85,7 +85,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "vb", "sub": "Crates", "name": "Large crates", "group": "Material", "price": 310, "need": ["vk"], "shared": true, "text": "Three crates instead of one, and each holds 100 pieces instead of 60."},
 	{"id": "vh", "sub": "Crates", "name": "Crate hoist", "group": "Material", "price": 510, "need": ["vb", "ma"], "shared": true, "text": "Crates set down at the foot of the scaffold ride up on their own."},
 	{"id": "vd", "sub": "Drones", "name": "Delivery drone", "group": "Material", "price": 720, "need": ["vk", "r1"], "text": "Call it and it brings a load for the tool in your hand, to you or to the teammate you look at."},
-	{"id": "vx", "sub": "Drones", "name": "Drone swarm", "group": "Material", "price": 1440, "need": ["vd", "vb"], "shared": true, "text": "Drones add 10 pieces to every crate each minute. Look at a crate and press {drone} to leave it out."},
+	{"id": "vx", "sub": "Drones", "name": "Drone swarm", "group": "Material", "price": 1440, "need": ["vd", "vb"], "shared": true, "text": "Drones add 10 pieces to every crate each minute, mostly of what is running low. Look at a crate and press {drone} to leave it out."},
 	{"id": "wn", "sub": "Welding", "name": "Steady hand", "group": "Steel", "price": 90, "need": [], "text": "You can be twice as far off the seam and still get the bonus for steady welding."},
 	{"id": "w4", "sub": "Welding", "name": "Shielding gas set", "group": "Steel", "price": 220, "need": [], "text": "Welds 50% faster than the simple welding set."},
 	{"id": "w5", "sub": "Welding", "name": "Laser welding set", "group": "Steel", "price": 480, "need": ["w4"], "text": "Welds 53% faster than the Shielding gas set."},

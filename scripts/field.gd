@@ -14,7 +14,7 @@ const CART := 4                ## Stahlwagen, bag ist hier [Träger, Platten, Sc
 const CART_ROOM := 6
 const CAR := 5                 ## Kiste auf der Draisine am Bahnhof, fährt auf Gleis 1 hin und her, solange dessen Bahnsteig noch nicht fertig ist
 const CRANE := Vector3(-9.0, 0, 25.0)          ## Fuß des Krans, neben dem Lager
-const CRANE_FAR := 38.0        ## so weit reicht er
+const CRANE_FAR := 38.0        ## so weit reicht er mindestens, siehe crane_far()
 const CRANE_PILE := 4          ## so viele Stücke dürfen an der Stelle warten
 const CRANE_NEED := 8.0        ## nur Bauteile in diesem Umkreis der Stelle beliefert er
 const CRANE_SAME := 2.0        ## eine neue Markierung so nah an der alten entfernt sie
@@ -26,6 +26,7 @@ const BOT_HOME := Vector3(-1.2, 0, 20.6)
 const DRONE_OUT := 5.0                         ## Sekunden vom Lager zum Ziel
 const DRONE_LOAD := 20
 const DRONE_PAUSE := 45.0
+const MIXED := -1                              ## Ladung für eine Kiste: Was fehlt, zeigt sich erst beim Abladen
 const ZIP_LONG := 45.0
 const LIFT_X := 3.67                           ## Aufzüge an den hinteren Enden der beiden Gerüste
 const LIFT_Z := -3.78
@@ -45,7 +46,7 @@ var bots := {}                   ## Kennung -> {own, act, nr, state, path, t, pa
 var orders := {}                 ## Spieler -> Stelle, an der seine Robos zuerst arbeiten
 var crane := {}                  ## leer oder {at: markierte Stelle, t: seit der letzten Lieferung, kind: was gerade am Haken hängt, sonst -1}
 var maps := {}                   ## Spieler -> wo seine Karte ausgerollt liegt
-var drones := {}                 ## Nummer -> {to: Spieler, thing: Nummer oder -1, material, count, t}
+var drones := {}                 ## Nummer -> {to: Spieler, thing: Nummer oder -1, material oder MIXED, count, t}
 var riding := Callable()         ## beim Host: steht gerade jemand auf der Draisine?
 var _next := 1
 var _roster := 0.0
@@ -232,14 +233,28 @@ func rack_cart(pid: int, kind: int, count: int) -> bool:
 
 # --- Kran ---
 
-## Stelle, an die der Kran liefert
+## So weit reicht der Kran auf dieser Baustelle: bis zum letzten Glas- oder Stahlteil und noch etwas dahinter, wo man die Stelle markiert.
+## Kommen Bauteile dazu, wächst er mit.
+func crane_far() -> float:
+	if _reach_plan != site.plan:
+		_reach_plan = site.plan
+		_reach = CRANE_FAR
+		for p in site.plan.parts:
+			if p.steps.any(func(q: Dictionary) -> bool: return q.act == Plan.PLACE):
+				_reach = maxf(_reach, ceilf(Vector2(p.xform.origin.x - CRANE.x, p.xform.origin.z - CRANE.z).length() + CRANE_NEED + 2.0))
+	return _reach
+
+var _reach := CRANE_FAR
+var _reach_plan: Plan
+
+
 ## Meint diese Stelle die schon markierte?
 func near_crane(at: Vector3) -> bool:
 	return not crane.is_empty() and at.distance_to(crane.at.origin) < CRANE_SAME
 
 
 func set_crane(_pid: int, at: Transform3D) -> bool:
-	if not site.shared.has("wk") or not at.is_finite() or not _sane(at.origin) or Vector2(at.origin.x - CRANE.x, at.origin.z - CRANE.z).length() > CRANE_FAR:
+	if not site.shared.has("wk") or not at.is_finite() or not _sane(at.origin) or Vector2(at.origin.x - CRANE.x, at.origin.z - CRANE.z).length() > crane_far():
 		return false
 	if site.remote.is_valid():
 		site.remote.call(&"set_crane", [at])
@@ -631,17 +646,23 @@ func tick(delta: float) -> void:
 			_refill = 60.0
 			for id: int in things:
 				if things[id].kind == CRATE and things[id].auto and load_of(id) < room(id):
-					var b: Array = things[id].bag
-					_send(0, id, b.find(b.min()), 10)
+					_send(0, id, MIXED, 10)
 
 
 func _deliver(d: Dictionary) -> void:
 	if d.thing >= 0:
 		if things.has(d.thing):
-			things[d.thing].bag[d.material] += mini(d.count, maxi(0, room(d.thing) - load_of(d.thing)))
+			even_out(things[d.thing].bag, mini(d.count, maxi(0, room(d.thing) - load_of(d.thing))))
 			changed.emit()
 	elif site.players.has(d.to):
 		site.add(d.to, d.material, mini(d.count, maxi(0, site.space(d.to))))
+
+
+## Stück für Stück dorthin, wo am wenigsten ist. Bei Gleichstand entscheidet der Zufall.
+static func even_out(bag: Array, many: int) -> void:
+	for i in many:
+		var least: int = bag.min()
+		bag[range(bag.size()).filter(func(m: int) -> bool: return bag[m] == least).pick_random()] += 1
 
 
 const CREW := {Plan.HAMMER: "r1", Plan.SAW: "rs", Plan.SCREW: "rd", Plan.WELD: "wr"}       ## Tätigkeit -> Upgrade
@@ -1160,7 +1181,7 @@ func unpack(a: Array, moving: Array = []) -> void:
 		var flying := drones
 		drones = {}
 		for q: Variant in moving[1]:
-			if q is Array and q.size() == 6 and int(q[3]) in [0, 1, 2]:
+			if q is Array and q.size() == 6 and int(q[3]) in [MIXED, 0, 1, 2]:
 				drones[int(q[0])] = flying[int(q[0])] if flying.has(int(q[0])) else {"to": int(q[1]), "thing": int(q[2]), "material": int(q[3]), "count": int(q[4]), "t": float(q[5])}
 		orders = {}
 		for pid: Variant in moving[2]:

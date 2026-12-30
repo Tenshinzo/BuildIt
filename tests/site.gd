@@ -115,6 +115,16 @@ func _crates(plan: Plan) -> void:
 	for i in 60:
 		f.tick(0.1)
 	check(f.load_of(id) == 50, "Die Drohne liefert auch in die getragene Kiste: %d" % f.load_of(id))
+	check(f.things[id].bag == [40, 5, 5], "und bringt nur, was fehlt: %s" % [f.things[id].bag])
+	for i in 20:
+		var empty := [0, 0, 0]
+		Field.even_out(empty, 10)
+		empty.sort()
+		check(empty == [3, 3, 4], "leere Kiste: %s" % [empty]) if i == 0 or empty != [3, 3, 4] else null
+	var short := [9, 9, 2]
+	Field.even_out(short, 10)
+	check(short == [10, 10, 10], "das meiste geht zu dem, was fehlt: %s" % [short])
+	f.things[id].bag = [40, 5, 5]
 	check(f.let_go(1, Transform3D(Basis(), Vector3(5.5, 0, 1.0))) and f.load_of(id) == 50, "Abgestellt mit Inhalt")
 	var again := Site.new(plan)
 	f.set_auto(1, id, false)
@@ -399,6 +409,8 @@ func _steel(plan: Plan) -> void:
 	check(not f.set_crane(1, at), "ohne Kran keine Stelle")
 	s._own(1, "wk")
 	check(not f.set_crane(1, Transform3D(Basis(), Vector3(90, 0, 0))) and f.set_crane(1, at), "Stelle nur in Reichweite")
+	for kind: StringName in [Plan.HOUSE, Plan.STATION]:
+		_crane_reach(kind)
 	s.panes.clear()
 	f.things.clear()
 	for i in 115:
@@ -434,6 +446,28 @@ func _steel(plan: Plan) -> void:
 	check(s.is_done(post + 3), "Schweiß-Robo macht den Träger fertig")
 	for id: String in ["weld", "stow", "unstow", "rack_cart", "set_crane", "spot_weld"]:
 		s.request(1, StringName(id), [9999, -4, NAN, INF])
+
+
+## Der Kran erreicht rund um jedes Glas- und Stahlteil auch die Seite, die am weitesten weg ist, und liefert dann dafür.
+func _crane_reach(kind: StringName) -> void:
+	var s := Site.new(Plan.new(kind))
+	s.join(1)
+	s._own(1, "wk")
+	s._own(1, "wg")
+	var f := s.field
+	var many := 0
+	var missed := 0
+	var far := 0.0
+	for p in s.plan.parts:
+		if not p.steps.any(func(q: Dictionary) -> bool: return q.act == Plan.PLACE):
+			continue
+		var o := p.xform.origin * Vector3(1, 0, 1)
+		var out := (o - Field.CRANE * Vector3(1, 0, 1)).normalized() * (Field.CRANE_NEED - 0.5)
+		f.crane = {}
+		many += 1
+		missed += int(not f.set_crane(1, Transform3D(Basis(), o + out)))
+		far = maxf(far, o.distance_to(Field.CRANE))
+	check(many > 0 and missed == 0, "%s: Kran erreicht alle %d Teile, das fernste nach %.0f m, Reichweite %.0f m" % [kind, many, far, f.crane_far()])
 
 
 ## Kauft wie ein vernünftiger Spieler der Reihe nach. So sieht man, ob das Geld zu knapp oder zu reichlich ist.
