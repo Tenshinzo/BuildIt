@@ -5,8 +5,8 @@ extends RefCounted
 
 ## Was aus dem Blender-Modell wegfällt, weil add() es ersetzt: Werkzeug -> [[Material, Kasten]].
 ## Es fällt nur weg, was zusammenhängt und ganz im Kasten liegt.
+const WHOLE := ["Hammer"]        ## ersetzt add() ganz
 const CUT := {
-	"Hammer": [["Spiel_Messing", AABB(Vector3(-0.02, -0.07, -0.02), Vector3(0.04, 0.045, 0.04))]],
 	"Circular_saw": [
 		["Gehaeuse_orange", AABB(Vector3(-0.087, 0.018, -0.0175), Vector3(0.174, 0.109, 0.035))],
 		["Kunststoff_dunkel", AABB(Vector3(-0.065, 0.05, 0.015), Vector3(0.13, 0.06, 0.005))],
@@ -50,7 +50,7 @@ static func dropped(name: String, material: String, v: PackedVector3Array, index
 
 static func add(k: MeshKit, name: String) -> void:
 	match name:
-		"Hammer": _ferrule(k)
+		"Hammer": ToolHammer.add(k)
 		"Circular_saw": _guard(k)
 		"Powerdrill": _drill(k)
 
@@ -210,22 +210,6 @@ static func fingers(k: MeshKit) -> void:
 
 
 # --- Werkzeuge ---
-
-## Zwinge am Hammerstiel: gerollte Ränder, Rillen, zwei Niete
-static func _ferrule(k: MeshKit) -> void:
-	k.tone = Craft.tone(Craft.BRASS, 25)
-	var pr: Array = [Vector2(0.0160, -0.0660), Vector2(0.0180, -0.0660), Vector2(0.0191, -0.0650), Vector2(0.0191, -0.0636), Vector2(0.0182, -0.0626), Vector2(0.0178, -0.0600)]
-	for y: float in [-0.0585, -0.0555]:
-		pr.append_array([Vector2(0.0178, y - 0.0005), Vector2(0.0171, y), Vector2(0.0171, y + 0.0005), Vector2(0.0178, y + 0.0010)])
-	pr.append_array([Vector2(0.0177, -0.0420), Vector2(0.0184, -0.0405), Vector2(0.0187, -0.0390), Vector2(0.0182, -0.0372), Vector2(0.0172, -0.0365), Vector2(0.0150, -0.0365)])
-	k.lathe(Vector3.ZERO, pr, 40)
-	for s: float in [-1.0, 1.0]:
-		var was := k.xf
-		k.xf = was * Transform3D(Basis(Vector3.RIGHT, Vector3.BACK * s, Vector3.DOWN * s), Vector3(0, -0.0480, 0.0174 * s))
-		k.tone = Craft.tone(Craft.DARK, 2)
-		k.lathe(Vector3.ZERO, [Vector2(0.0030, 0), Vector2(0.0028, 0.0009), Vector2(0.0018, 0.0015), Vector2(0, 0.0017)], 14)
-		k.xf = was
-
 
 ## Sägehaube: hinten zu, vorn um die Nabe offen, damit man das Blatt sieht. In den Koordinaten aus Blender liegt das Blatt vorn (+z).
 static func _guard(k: MeshKit) -> void:

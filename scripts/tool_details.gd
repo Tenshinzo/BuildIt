@@ -11,7 +11,7 @@ const FIELDS := {
 
 ## Werkzeug -> [Feld, Punkt vor der Fläche, wohin es schaut, wo am Aufkleber oben ist, Breite in m, Farbe darunter]
 const LIST := {
-	"Hammer": [["stamp", Vector3(0.008, 0.0, 0.02), Vector3.BACK, Vector3.UP, 0.060, 2], ["stamp", Vector3(0.008, 0.0, -0.02), Vector3.FORWARD, Vector3.UP, 0.060, 2]],
+	"Hammer": [["stamp", Vector3(0.0, -0.0014, 0.02), Vector3.BACK, Vector3.UP, 0.055, 1], ["stamp", Vector3(0.0, -0.0014, -0.02), Vector3.FORWARD, Vector3.UP, 0.055, 1]],
 	"Circular_saw": [
 		["battery", Vector3(-0.140, 0.085, 0.036), Vector3.LEFT, Vector3.UP, 0.036, 7],
 		["brand", Vector3(-0.0335, 0.0960, -0.012), Vector3.FORWARD, Vector3(-0.513, 0.858, 0), 0.036, 5], ["warning", Vector3(0.0290, 0.0983, -0.012), Vector3.FORWARD, Vector3(0.446, 0.895, 0), 0.028, 5],
@@ -25,10 +25,17 @@ const LIST := {
 }
 
 
+const BIG := 100.0
+
+
 static func add(k: MeshKit, name: String) -> void:
 	if not LIST.has(name) or LIST[name].is_empty():
 		return
-	var tree := k.mesh().generate_triangle_mesh()
+	var big := PackedVector3Array()          # hundertfach vergrößert, winzige Dreiecke übersieht die Strahlprüfung sonst
+	for p in k._v:
+		big.append(p * BIG)
+	var tree := TriangleMesh.new()
+	tree.create_from_faces(big)
 	for q: Array in LIST[name]:
 		_stick(k, tree, FIELDS[q[0]], q[1], (q[2] as Vector3).normalized(), (q[3] as Vector3).normalized(), q[4], q[5], name + " " + q[0])
 
@@ -46,8 +53,9 @@ static func _stick(k: MeshKit, tree: TriangleMesh, field: Rect2, at: Vector3, ou
 			var from := at + side * wide * (float(i) / NX - 0.5) - up * high * (float(j) / NY - 0.5) + out * 0.05
 			var hit := {}
 			for tries in 6:              # genau auf einer Kante geht der Strahl manchmal hindurch
-				hit = tree.intersect_ray(from, (-out + (side * 0.0021 + up * 0.0013) * tries).normalized())
+				hit = tree.intersect_ray(from * BIG, (-out + (side * 0.0021 + up * 0.0013) * tries).normalized())
 				if not hit.is_empty():
+					hit.position /= BIG
 					break
 			if hit.is_empty() or from.distance_to(hit.position) > 0.10:
 				push_error("Aufkleber %s hängt in der Luft, %s: %s" % [what, from, hit])

@@ -178,7 +178,8 @@ static func models(only := PackedStringArray()) -> Dictionary:
 			var mine: Array = m.parts.filter(func(q: Array) -> bool: return q[2] == tag)
 			if mine and not skip.call(ToolModels.FILES[key] + tag):
 				var k := MeshKit.new()
-				forge(k, mine, m.grip * m.flip if tag == "" else Vector3.INF, m.axis * m.flip, {"Spiel_Messing": [BRASS, 25]}, ToolModels.FILES[key] + tag)
+				if not ToolModels.FILES[key] + tag in ToolParts.WHOLE:
+					forge(k, mine, m.grip * m.flip if tag == "" else Vector3.INF, m.axis * m.flip, {"Spiel_Messing": [BRASS, 25]}, ToolModels.FILES[key] + tag)
 				ToolParts.add(k, ToolModels.FILES[key] + tag)
 				if key in ToolModels.MIRRORED:
 					_mirror(k)
